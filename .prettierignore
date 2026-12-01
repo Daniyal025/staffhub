@@ -1,0 +1,8 @@
+mobile/
+docs/
+**/dist
+**/coverage
+**/node_modules
+api/openapi.json
+.superpowers/
+package-lock.json

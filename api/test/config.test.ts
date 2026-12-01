@@ -1,0 +1,37 @@
+import { loadEnv } from '../src/config/env';
+
+const valid = {
+  DATABASE_URL: 'postgres://u:p@localhost:5432/db',
+  JWT_ACCESS_SECRET: 'x'.repeat(32),
+};
+
+describe('loadEnv', () => {
+  it('parses a valid environment with defaults', () => {
+    const env = loadEnv(valid);
+    expect(env.PORT).toBe(4000);
+    expect(env.ACCESS_TOKEN_TTL_SECONDS).toBe(900);
+    expect(env.REFRESH_TOKEN_TTL_DAYS).toBe(7);
+    expect(env.CORS_ORIGINS).toEqual([]);
+    expect(env.DEMO_MODE).toBe(false);
+  });
+
+  it('splits CORS_ORIGINS on commas and trims', () => {
+    expect(
+      loadEnv({ ...valid, CORS_ORIGINS: 'http://a.test, http://b.test' }).CORS_ORIGINS,
+    ).toEqual(['http://a.test', 'http://b.test']);
+  });
+
+  it('defaults COOKIE_SECURE to true only in production', () => {
+    expect(loadEnv(valid).COOKIE_SECURE).toBe(false);
+    expect(loadEnv({ ...valid, NODE_ENV: 'production' }).COOKIE_SECURE).toBe(true);
+    expect(
+      loadEnv({ ...valid, NODE_ENV: 'production', COOKIE_SECURE: 'false' }).COOKIE_SECURE,
+    ).toBe(false);
+  });
+
+  it('names every invalid key in one error', () => {
+    expect(() => loadEnv({ JWT_ACCESS_SECRET: 'short' })).toThrow(
+      /DATABASE_URL[\s\S]*JWT_ACCESS_SECRET/,
+    );
+  });
+});

@@ -1,11 +1,13 @@
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
-import express, { type Express } from 'express';
+import express, { type Express, type Router } from 'express';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import type { Env } from './config/env';
 import type { Clock } from './lib/clock';
 import type { Logger } from './lib/logger';
+import { errorHandler, notFoundHandler } from './middleware/error-handler';
+import { genRequestId } from './middleware/request-id';
 
 /** Minimal database surface used by the app shell. Widened as features need more. */
 export interface AppDb {
@@ -17,6 +19,8 @@ export interface AppDeps {
   db: AppDb;
   clock: Clock;
   logger: Logger;
+  /** Extra routes mounted under /api/v1 (used by tests to exercise middleware). */
+  extraRouter?: Router;
 }
 
 /** Builds the Express application without listening, so tests can drive it directly. */
@@ -27,11 +31,11 @@ export function createApp(deps: AppDeps): Express {
   app.disable('x-powered-by');
   if (env.NODE_ENV === 'production') app.set('trust proxy', 1);
 
+  app.use(pinoHttp({ logger, genReqId: genRequestId }));
   app.use(helmet());
   app.use(cors({ origin: env.CORS_ORIGINS, credentials: true }));
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
-  app.use(pinoHttp({ logger }));
 
   app.get('/health', async (_req, res) => {
     try {
@@ -41,6 +45,11 @@ export function createApp(deps: AppDeps): Express {
       res.status(503).json({ status: 'degraded', db: 'down' });
     }
   });
+
+  if (deps.extraRouter) app.use('/api/v1', deps.extraRouter);
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
 
   return app;
 }

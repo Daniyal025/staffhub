@@ -1,14 +1,12 @@
 import { z } from 'zod';
 import { pageQuery, pageSchema } from '../../lib/pagination';
+import { extensionField, locationField, phoneField } from './contact-fields';
 import { publicUserSchema } from './users.schemas';
 
 const uuid = z.uuid();
 const email = z.string().trim().pipe(z.email().max(254));
 const fullName = z.string().trim().min(1).max(100);
 const jobTitle = z.string().trim().max(100);
-const phone = z.string().trim().max(40);
-const extension = z.string().trim().max(20);
-const location = z.string().trim().max(100);
 const hiredOn = z.iso.date();
 const role = z.enum(['employee', 'admin']);
 
@@ -56,9 +54,9 @@ export const updateAdminUserBody = z
     email: email.optional(),
     fullName: fullName.optional(),
     jobTitle: jobTitle.optional(),
-    phone: phone.nullable().optional(),
-    extension: extension.nullable().optional(),
-    location: location.nullable().optional(),
+    phone: phoneField.optional(),
+    extension: extensionField.optional(),
+    location: locationField.optional(),
     departmentId: uuid.nullable().optional(),
     managerId: uuid.nullable().optional(),
     role: role.optional(),

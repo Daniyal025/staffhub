@@ -119,3 +119,34 @@ export async function lockUser(q: Queryable, id: string, mode: 'share' | 'update
 export async function setUserActive(q: Queryable, id: string, active: boolean): Promise<void> {
   await q.query(`update users set is_active = $2 where id = $1`, [id, active]);
 }
+
+export interface ContactFields {
+  phone: string | null;
+  extension: string | null;
+  location: string | null;
+}
+
+export async function updateContactFields(
+  q: Queryable,
+  id: string,
+  fields: ContactFields,
+): Promise<void> {
+  await q.query(`update users set phone = $2, extension = $3, location = $4 where id = $1`, [
+    id,
+    fields.phone,
+    fields.extension,
+    fields.location,
+  ]);
+}
+
+export async function findAvatarKey(q: Queryable, id: string): Promise<string | null> {
+  const { rows } = await q.query<{ avatar_key: string | null }>(
+    `select avatar_key from users where id = $1`,
+    [id],
+  );
+  return rows[0]?.avatar_key ?? null;
+}
+
+export async function setAvatarKey(q: Queryable, id: string, key: string | null): Promise<void> {
+  await q.query(`update users set avatar_key = $2 where id = $1`, [id, key]);
+}

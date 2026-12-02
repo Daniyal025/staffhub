@@ -16,11 +16,15 @@ import { createAuthRouter } from './modules/auth/auth.routes';
 import { createDepartmentsAdminRouter } from './modules/departments/departments.admin.routes';
 import { createDepartmentsRouter } from './modules/departments/departments.routes';
 import { createDepartmentService } from './modules/departments/departments.service';
+import { createDirectoryRouter } from './modules/directory/directory.routes';
+import { createDirectoryService } from './modules/directory/directory.service';
 import { createFilesRouter } from './modules/files/files.routes';
 import { createPasswordTokensRouter } from './modules/password-tokens/password-tokens.routes';
 import { createPasswordTokenService } from './modules/password-tokens/password-tokens.service';
 import { createAdminUsersRouter } from './modules/users/admin-users.routes';
 import { createAdminUserService } from './modules/users/admin-users.service';
+import { createMeRouter } from './modules/users/me.routes';
+import { createMeService } from './modules/users/me.service';
 import { buildOpenApiDocument } from './openapi/document';
 
 export interface AppDeps {
@@ -99,6 +103,15 @@ export function createApp(deps: AppDeps): Express {
     '/api/v1/admin/users',
     createAdminUsersRouter({ env, db, clock: deps.clock, service: adminUsers }),
   );
+
+  const directory = createDirectoryService({ db, clock: deps.clock, storage: deps.storage });
+  app.use(
+    '/api/v1/directory',
+    createDirectoryRouter({ env, db, clock: deps.clock, service: directory }),
+  );
+
+  const me = createMeService({ db, clock: deps.clock, storage: deps.storage, logger, directory });
+  app.use('/api/v1/me', createMeRouter({ env, db, clock: deps.clock, service: me }));
 
   if (deps.extraRouter) app.use('/api/v1', deps.extraRouter);
 

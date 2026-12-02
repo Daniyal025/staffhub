@@ -37,6 +37,7 @@ const STATUS_TEXT: Record<number, string> = {
   404: 'Not found',
   409: 'Conflict',
   413: 'Payload too large',
+  415: 'Unsupported file type',
   422: 'Business rule violated',
   429: 'Too many requests',
 };

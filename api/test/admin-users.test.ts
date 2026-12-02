@@ -245,6 +245,14 @@ describe('PATCH /api/v1/admin/users/:id', () => {
     expect(await audits('user.updated')).toHaveLength(1);
   });
 
+  it('rejects contact values the employee form would reject, and clears blanks', async () => {
+    for (const body of [{ phone: 'call me' }, { extension: '12a' }, { location: 'x'.repeat(81) }]) {
+      await adminPatch(`${BASE}/${employee.id}`, body).expect(400);
+    }
+    const res = await adminPatch(`${BASE}/${employee.id}`, { phone: ' ' }).expect(200);
+    expect(res.body).toMatchObject({ phone: null });
+  });
+
   it('404 for a missing user', async () => {
     await adminPatch(`${BASE}/${MISSING}`, { fullName: 'x' }).expect(404);
   });

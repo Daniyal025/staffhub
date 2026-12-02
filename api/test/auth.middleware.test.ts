@@ -7,13 +7,14 @@ import { setUserActive } from '../src/modules/users/users.repository';
 import { buildTestApp } from './helpers/app';
 import { getTestDb, truncateAll } from './helpers/db';
 import { testEnv } from './helpers/env';
+import { createTestStorage } from './helpers/storage';
 import { createUser } from './helpers/factories';
 import type { Role } from '../src/lib/tokens';
 
 const db = getTestDb();
 const clock = new FixedClock('2026-12-02T09:00:00.000Z');
 const deps = { db, clock, env: testEnv };
-const auth = createAuthService(deps);
+const auth = createAuthService({ ...deps, storage: createTestStorage() });
 const requireAuth = createRequireAuth(deps);
 
 const extraRouter = Router();

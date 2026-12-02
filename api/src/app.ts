@@ -9,9 +9,11 @@ import type { Db } from './db/db';
 import type { Clock } from './lib/clock';
 import type { Logger } from './lib/logger';
 import type { Mailer } from './lib/mailer';
+import type { FileStorage } from './lib/storage';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { genRequestId } from './middleware/request-id';
 import { createAuthRouter } from './modules/auth/auth.routes';
+import { createFilesRouter } from './modules/files/files.routes';
 import { buildOpenApiDocument } from './openapi/document';
 
 export interface AppDeps {
@@ -20,6 +22,9 @@ export interface AppDeps {
   clock: Clock;
   logger: Logger;
   mailer: Mailer;
+  storage: FileStorage;
+  /** Set when files are stored locally; mounts the signed-URL file route. */
+  files?: { dir: string; secret: string };
   /** Extra routes mounted under /api/v1 (used by tests to exercise middleware). */
   extraRouter?: Router;
 }
@@ -53,7 +58,9 @@ export function createApp(deps: AppDeps): Express {
   });
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(openApi, { customSiteTitle: 'StaffHub API' }));
 
-  app.use('/api/v1/auth', createAuthRouter({ env, db, clock: deps.clock }));
+  if (deps.files) app.use('/files', createFilesRouter({ clock: deps.clock, files: deps.files }));
+
+  app.use('/api/v1/auth', createAuthRouter({ env, db, clock: deps.clock, storage: deps.storage }));
 
   if (deps.extraRouter) app.use('/api/v1', deps.extraRouter);
 

@@ -1,6 +1,6 @@
 import type { Queryable } from '../../db/db';
 import type { Role } from '../../lib/tokens';
-import type { PublicUser, UserRow } from './users.types';
+import type { UserRow } from './users.types';
 
 const USER_COLUMNS = `id, email, password_hash, full_name, job_title, phone, extension, location,
   avatar_key, department_id, manager_id, role, is_active, is_demo_protected, hired_on,
@@ -45,18 +45,6 @@ function mapUserRow(r: UserRecord): UserRow {
     hiredOn: r.hired_on,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
-  };
-}
-
-export function toPublicUser(row: UserRow): PublicUser {
-  return {
-    id: row.id,
-    email: row.email,
-    fullName: row.fullName,
-    role: row.role,
-    departmentId: row.departmentId,
-    jobTitle: row.jobTitle,
-    avatarUrl: null,
   };
 }
 

@@ -34,6 +34,8 @@ const envSchema = z
     /** Base URL of the web portal, used in emailed links. */
     APP_WEB_URL: z.url().default('http://localhost:5173'),
     MAIL_FROM: z.string().min(1).default('StaffHub <no-reply@staffhub.test>'),
+    /** Public base URL of this API, used in signed file links. */
+    PUBLIC_API_URL: z.url().default('http://localhost:4000'),
     /** Directory for locally stored uploads (avatars). */
     UPLOADS_DIR: z.string().min(1).default('./uploads'),
     /** Signs short-lived file URLs. */

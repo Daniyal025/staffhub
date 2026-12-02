@@ -3,6 +3,7 @@ import { createAuthService, type AuthService } from '../src/modules/auth/auth.se
 import { setUserActive } from '../src/modules/users/users.repository';
 import { getTestDb, truncateAll } from './helpers/db';
 import { testEnv } from './helpers/env';
+import { createTestStorage } from './helpers/storage';
 import { createUser, DEFAULT_PASSWORD } from './helpers/factories';
 
 const db = getTestDb();
@@ -14,7 +15,7 @@ const creds = { email: 'admin@staffhub.test', password: DEFAULT_PASSWORD };
 beforeEach(async () => {
   await truncateAll(db);
   clock = new FixedClock('2026-12-02T09:00:00.000Z');
-  auth = createAuthService({ db, clock, env: testEnv });
+  auth = createAuthService({ db, clock, env: testEnv, storage: createTestStorage() });
 });
 
 describe('login', () => {

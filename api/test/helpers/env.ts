@@ -7,6 +7,7 @@ export const testEnv: Env = loadEnv({
   JWT_ACCESS_SECRET: 'test-secret-'.padEnd(48, 'x'),
   APP_WEB_URL: 'http://localhost:5173',
   MAIL_FROM: 'StaffHub <no-reply@staffhub.test>',
+  PUBLIC_API_URL: 'http://localhost:4000',
   UPLOADS_DIR: './uploads-test',
   FILES_SIGNING_SECRET: 'test-files-secret-'.padEnd(48, 'y'),
   LOG_LEVEL: 'silent',

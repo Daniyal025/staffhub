@@ -1,0 +1,86 @@
+import request from 'supertest';
+import { FixedClock } from '../src/lib/clock';
+import { buildTestApp } from './helpers/app';
+import { getTestDb, truncateAll } from './helpers/db';
+import { createUser, DEFAULT_PASSWORD } from './helpers/factories';
+import { TEST_PUBLIC_URL } from './helpers/storage';
+
+const db = getTestDb();
+const clock = new FixedClock('2026-12-02T09:00:00.000Z');
+const { app, deps } = buildTestApp({ clock });
+const storage = deps.storage;
+const png = Buffer.from('89504e470d0a1a0a00', 'hex');
+
+const pathOf = (url: string): string => url.slice(TEST_PUBLIC_URL.length);
+const signed = (key: string): string =>
+  pathOf(storage.signedUrl(key, { ttlSeconds: 3600, now: clock.now() }));
+
+beforeEach(async () => {
+  await truncateAll(db);
+});
+
+describe('GET /files/*key', () => {
+  it('serves a stored file with a valid signature', async () => {
+    await storage.put('avatars/u1/a.png', png, 'image/png');
+    const res = await request(app).get(signed('avatars/u1/a.png')).responseType('blob');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toBe('image/png');
+    expect(res.headers['cache-control']).toBe('private, max-age=3600');
+    expect(Buffer.compare(res.body as Buffer, png)).toBe(0);
+  });
+
+  it('403 for a tampered signature and for an expired link', async () => {
+    await storage.put('avatars/u1/b.png', png, 'image/png');
+    const path = signed('avatars/u1/b.png');
+    const last = path.slice(-1);
+    const tampered = path.slice(0, -1) + (last === '0' ? '1' : '0');
+    const bad = await request(app).get(tampered);
+    expect(bad.status).toBe(403);
+    expect(bad.headers['content-type']).toMatch(/application\/problem\+json/);
+    expect(bad.body).toMatchObject({ code: 'FORBIDDEN' });
+
+    clock.advance(3 * 3600 * 1000);
+    expect((await request(app).get(path)).status).toBe(403);
+    clock.advance(-3 * 3600 * 1000);
+  });
+
+  it('403 when the signature params are missing', async () => {
+    expect((await request(app).get('/files/avatars/u1/b.png')).status).toBe(403);
+  });
+
+  it('404 for a validly signed key that does not exist', async () => {
+    const res = await request(app).get(signed('avatars/u1/missing.png'));
+    expect(res.status).toBe(404);
+    expect(res.body).toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('never serves a path-traversal key', async () => {
+    const res = await request(app).get('/files/..%2F..%2Fetc/passwd?exp=1&sig=00');
+    expect(res.status).not.toBe(200);
+  });
+});
+
+describe('avatarUrl on users', () => {
+  it('login response includes avatarUrl when the user has an avatar', async () => {
+    const { user } = await createUser(db);
+    await db.query('update users set avatar_key = $2 where id = $1', [
+      user.id,
+      `avatars/${user.id}/x.png`,
+    ]);
+    const res = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: user.email, password: DEFAULT_PASSWORD });
+    expect(res.status).toBe(200);
+    expect((res.body as { user: { avatarUrl: string } }).user.avatarUrl).toMatch(
+      /\/files\/avatars\//,
+    );
+  });
+
+  it('avatarUrl is null without an avatar', async () => {
+    const { user } = await createUser(db);
+    const res = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: user.email, password: DEFAULT_PASSWORD });
+    expect((res.body as { user: { avatarUrl: null } }).user.avatarUrl).toBeNull();
+  });
+});

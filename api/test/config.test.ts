@@ -17,6 +17,7 @@ describe('loadEnv', () => {
     expect(env.APP_WEB_URL).toBe('http://localhost:5173');
     expect(env.MAIL_FROM).toBe('StaffHub <no-reply@staffhub.test>');
     expect(env.UPLOADS_DIR).toBe('./uploads');
+    expect(env.PUBLIC_API_URL).toBe('http://localhost:4000');
   });
 
   it('requires a long FILES_SIGNING_SECRET', () => {

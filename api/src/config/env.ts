@@ -31,6 +31,13 @@ const envSchema = z
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),
+    /** Base URL of the web portal, used in emailed links. */
+    APP_WEB_URL: z.url().default('http://localhost:5173'),
+    MAIL_FROM: z.string().min(1).default('StaffHub <no-reply@staffhub.test>'),
+    /** Directory for locally stored uploads (avatars). */
+    UPLOADS_DIR: z.string().min(1).default('./uploads'),
+    /** Signs short-lived file URLs. */
+    FILES_SIGNING_SECRET: z.string().min(32, 'must be at least 32 characters'),
     DEMO_MODE: booleanString.default(false),
   })
   .transform((env) => ({

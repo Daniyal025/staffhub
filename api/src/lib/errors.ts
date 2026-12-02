@@ -19,7 +19,16 @@ export type ErrorCode =
   | 'REFRESH_RACE'
   | 'RATE_LIMITED'
   | 'PASSWORD_INCORRECT'
-  | 'DEMO_PROTECTED';
+  | 'DEMO_PROTECTED'
+  | 'EMAIL_TAKEN'
+  | 'DEPARTMENT_EXISTS'
+  | 'DEPARTMENT_NOT_EMPTY'
+  | 'LAST_ADMIN'
+  | 'CANNOT_MODIFY_SELF'
+  | 'MANAGER_CYCLE'
+  | 'PASSWORD_TOKEN_INVALID'
+  | 'FILE_TOO_LARGE'
+  | 'UNSUPPORTED_FILE_TYPE';
 
 export interface FieldError {
   path: string;

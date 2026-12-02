@@ -4,6 +4,7 @@ import { loadEnv } from './config/env';
 import { createDb } from './db/db';
 import { systemClock } from './lib/clock';
 import { createLogger } from './lib/logger';
+import { createConsoleMailer } from './lib/mailer';
 
 const env = loadEnv(process.env);
 const logger = createLogger(env);
@@ -14,7 +15,7 @@ const db = createDb(env.DATABASE_URL, {
   },
 });
 
-const app = createApp({ env, db, clock: systemClock, logger });
+const app = createApp({ env, db, clock: systemClock, logger, mailer: createConsoleMailer(logger) });
 const server = app.listen(env.PORT, () => {
   logger.info({ port: env.PORT }, 'StaffHub API listening');
 });

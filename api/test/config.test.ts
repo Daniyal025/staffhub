@@ -3,6 +3,7 @@ import { loadEnv } from '../src/config/env';
 const valid = {
   DATABASE_URL: 'postgres://u:p@localhost:5432/db',
   JWT_ACCESS_SECRET: 'x'.repeat(32),
+  FILES_SIGNING_SECRET: 'y'.repeat(32),
 };
 
 describe('loadEnv', () => {
@@ -13,6 +14,18 @@ describe('loadEnv', () => {
     expect(env.REFRESH_TOKEN_TTL_DAYS).toBe(7);
     expect(env.CORS_ORIGINS).toEqual([]);
     expect(env.DEMO_MODE).toBe(false);
+    expect(env.APP_WEB_URL).toBe('http://localhost:5173');
+    expect(env.MAIL_FROM).toBe('StaffHub <no-reply@staffhub.test>');
+    expect(env.UPLOADS_DIR).toBe('./uploads');
+  });
+
+  it('requires a long FILES_SIGNING_SECRET', () => {
+    expect(() => loadEnv({ ...valid, FILES_SIGNING_SECRET: undefined })).toThrow(
+      /FILES_SIGNING_SECRET/,
+    );
+    expect(() => loadEnv({ ...valid, FILES_SIGNING_SECRET: 'short' })).toThrow(
+      /FILES_SIGNING_SECRET/,
+    );
   });
 
   it('splits CORS_ORIGINS on commas and trims', () => {

@@ -8,6 +8,7 @@ import type { Env } from './config/env';
 import type { Db } from './db/db';
 import type { Clock } from './lib/clock';
 import type { Logger } from './lib/logger';
+import type { Mailer } from './lib/mailer';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { genRequestId } from './middleware/request-id';
 import { createAuthRouter } from './modules/auth/auth.routes';
@@ -18,6 +19,7 @@ export interface AppDeps {
   db: Db;
   clock: Clock;
   logger: Logger;
+  mailer: Mailer;
   /** Extra routes mounted under /api/v1 (used by tests to exercise middleware). */
   extraRouter?: Router;
 }

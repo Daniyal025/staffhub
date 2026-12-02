@@ -198,10 +198,39 @@ describe('PUT /api/v1/me/avatar', () => {
     expect(filesFor(me.id)).toEqual([]);
   });
 
+  it('400 when many or large text fields accompany the file, and nothing is stored', async () => {
+    let many = request(app).put('/api/v1/me/avatar').set(auth);
+    for (let i = 0; i < 50; i++) many = many.field(`f${String(i)}`, 'x');
+    const res = await many.attach('avatar', pngBuffer, 'a.png').expect(400);
+    expect(res.body).toMatchObject({ code: 'VALIDATION_FAILED' });
+    await request(app)
+      .put('/api/v1/me/avatar')
+      .set(auth)
+      .field('note', 'x'.repeat(5000))
+      .attach('avatar', pngBuffer, 'a.png')
+      .expect(400);
+    await request(app)
+      .put('/api/v1/me/avatar')
+      .set(auth)
+      .field('note', 'hi')
+      .attach('avatar', pngBuffer, 'a.png')
+      .expect(400);
+    expect(filesFor(me.id)).toEqual([]);
+    expect(await avatarKey()).toBeNull();
+  });
+
   it('replacing an avatar deletes the old file', async () => {
-    await request(app).put('/api/v1/me/avatar').set(auth).attach('avatar', pngBuffer, 'a.png');
+    await request(app)
+      .put('/api/v1/me/avatar')
+      .set(auth)
+      .attach('avatar', pngBuffer, 'a.png')
+      .expect(200);
     const first = await avatarKey();
-    await request(app).put('/api/v1/me/avatar').set(auth).attach('avatar', jpegBuffer, 'b.jpg');
+    await request(app)
+      .put('/api/v1/me/avatar')
+      .set(auth)
+      .attach('avatar', jpegBuffer, 'b.jpg')
+      .expect(200);
     const second = await avatarKey();
     expect(second).not.toBe(first);
     expect(filesFor(me.id)).toEqual([second?.split('/').pop()]);

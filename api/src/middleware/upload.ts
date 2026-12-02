@@ -11,7 +11,15 @@ export const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 export function createAvatarUpload(): RequestHandler {
   const upload = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: MAX_AVATAR_BYTES, files: 1 },
+    // The endpoint takes one file and no text fields, so keep everything else tiny.
+    limits: {
+      fileSize: MAX_AVATAR_BYTES,
+      files: 1,
+      fields: 0,
+      fieldSize: 1024,
+      parts: 2,
+      headerPairs: 20,
+    },
   }).single('avatar');
 
   return (req, res, next) => {

@@ -1,9 +1,17 @@
-import { resolve } from 'node:path';
+import { extname, resolve } from 'node:path';
+import { create as contentDisposition } from 'content-disposition';
 import { Router } from 'express';
 import type { Clock } from '../../lib/clock';
 import { AppError } from '../../lib/errors';
 import { verifyFileSignature } from '../../lib/local-storage';
 import { isValidStorageKey } from '../../lib/storage';
+
+const CONTENT_TYPES: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+};
 
 interface Deps {
   clock: Clock;
@@ -18,17 +26,20 @@ export function createFilesRouter({ clock, files }: Deps): Router {
   router.get('/*key', (req, res, next) => {
     const segments = (req.params as { key?: string[] }).key ?? [];
     const key = segments.join('/');
-    const { exp, sig, name } = req.query;
+    const { exp, sig } = req.query;
+    const name = typeof req.query.name === 'string' && req.query.name ? req.query.name : undefined;
     const expiry = typeof exp === 'string' ? Number(exp) : NaN;
     if (
       !isValidStorageKey(key) ||
       typeof sig !== 'string' ||
-      !verifyFileSignature(key, expiry, sig, { secret: files.secret, now: clock.now() })
+      !verifyFileSignature(key, expiry, sig, { secret: files.secret, now: clock.now(), name })
     ) {
       throw new AppError(403, 'FORBIDDEN', 'File link is invalid or has expired');
     }
-    if (typeof name === 'string' && name.length > 0) res.attachment(name.slice(0, 200));
+    res.type(CONTENT_TYPES[extname(key)] ?? 'application/octet-stream');
+    if (name) res.setHeader('Content-Disposition', contentDisposition(name));
     res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     res.sendFile(key, { root, dotfiles: 'deny', cacheControl: false }, (err) => {
       if (!err) return;
       const code = (err as NodeJS.ErrnoException).code;

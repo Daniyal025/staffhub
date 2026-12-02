@@ -26,6 +26,7 @@ describe('GET /files/*key', () => {
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toBe('image/png');
     expect(res.headers['cache-control']).toBe('private, max-age=3600');
+    expect(res.headers['cross-origin-resource-policy']).toBe('cross-origin');
     expect(Buffer.compare(res.body as Buffer, png)).toBe(0);
   });
 
@@ -42,6 +43,41 @@ describe('GET /files/*key', () => {
     clock.advance(3 * 3600 * 1000);
     expect((await request(app).get(path)).status).toBe(403);
     clock.advance(-3 * 3600 * 1000);
+  });
+
+  it('403 (not 500) for a non-hex signature of the right length', async () => {
+    const res = await request(app).get(
+      `/files/avatars/u1/b.png?exp=${String(Date.now() / 1000 + 9999)}&sig=%C3%A9${'a'.repeat(63)}`,
+    );
+    expect(res.status).toBe(403);
+    expect(res.body).toMatchObject({ code: 'FORBIDDEN' });
+  });
+
+  it('serves the signed download name and keeps the image content type', async () => {
+    await storage.put('avatars/u1/n.png', png, 'image/png');
+    const url = storage.signedUrl('avatars/u1/n.png', {
+      ttlSeconds: 3600,
+      now: clock.now(),
+      downloadName: 'evil.html',
+    });
+    const res = await request(app).get(pathOf(url));
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toBe('image/png');
+    expect(res.headers['content-disposition']).toContain('evil.html');
+  });
+
+  it('403 when name is added or changed on a link', async () => {
+    await storage.put('avatars/u1/m.png', png, 'image/png');
+    const plain = signed('avatars/u1/m.png');
+    expect((await request(app).get(`${plain}&name=x.html`)).status).toBe(403);
+    const named = pathOf(
+      storage.signedUrl('avatars/u1/m.png', {
+        ttlSeconds: 3600,
+        now: clock.now(),
+        downloadName: 'a.png',
+      }),
+    );
+    expect((await request(app).get(named.replace('a.png', 'b.png'))).status).toBe(403);
   });
 
   it('403 when the signature params are missing', async () => {

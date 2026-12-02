@@ -1,0 +1,196 @@
+import { randomUUID } from 'node:crypto';
+import type { Env } from '../../config/env';
+import type { Db, Queryable } from '../../db/db';
+import type { Clock } from '../../lib/clock';
+import { AppError } from '../../lib/errors';
+import { hashPassword, verifyAgainstDummy, verifyPassword } from '../../lib/password';
+import { generateOpaqueToken, sha256Hex, signAccessToken } from '../../lib/tokens';
+import {
+  findUserByEmail,
+  findUserById,
+  toPublicUser,
+  updatePasswordHash,
+} from '../users/users.repository';
+import type { PublicUser, UserRow } from '../users/users.types';
+import {
+  findRefreshToken,
+  findRefreshTokenForUpdate,
+  insertRefreshToken,
+  markRotated,
+  revokeAllForUser,
+  revokeFamily,
+} from './refresh-tokens.repository';
+
+/** A rotated token presented again within this window is treated as a benign race, not theft. */
+export const REFRESH_RACE_WINDOW_MS = 30_000;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export interface TokenPair {
+  accessToken: string;
+  accessTokenExpiresAt: string;
+  refreshToken: string;
+  refreshTokenExpiresAt: string;
+}
+
+export interface AuthResult {
+  user: PublicUser;
+  tokens: TokenPair;
+}
+
+export interface AuthService {
+  login(input: { email: string; password: string; userAgent?: string }): Promise<AuthResult>;
+  refresh(refreshToken: string, userAgent?: string): Promise<AuthResult>;
+  logout(refreshToken: string | undefined): Promise<void>;
+  logoutAll(userId: string): Promise<void>;
+  changePassword(
+    userId: string,
+    currentPassword: string,
+    newPassword: string,
+    userAgent?: string,
+  ): Promise<AuthResult>;
+}
+
+interface Deps {
+  db: Db;
+  clock: Clock;
+  env: Env;
+}
+
+const invalidCredentials = () =>
+  new AppError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect');
+
+export function createAuthService({ db, clock, env }: Deps): AuthService {
+  async function issueSession(
+    q: Queryable,
+    user: UserRow,
+    familyId: string,
+    userAgent?: string,
+  ): Promise<{ id: string; result: AuthResult }> {
+    const now = clock.now();
+    const access = signAccessToken(
+      { sub: user.id, role: user.role, dept: user.departmentId },
+      { secret: env.JWT_ACCESS_SECRET, ttlSeconds: env.ACCESS_TOKEN_TTL_SECONDS, now },
+    );
+    const refreshToken = generateOpaqueToken();
+    const refreshExpiresAt = new Date(now.getTime() + env.REFRESH_TOKEN_TTL_DAYS * DAY_MS);
+    const { id } = await insertRefreshToken(q, {
+      userId: user.id,
+      familyId,
+      tokenHash: sha256Hex(refreshToken),
+      expiresAt: refreshExpiresAt,
+      userAgent,
+    });
+    return {
+      id,
+      result: {
+        user: toPublicUser(user),
+        tokens: {
+          accessToken: access.token,
+          accessTokenExpiresAt: access.expiresAt.toISOString(),
+          refreshToken,
+          refreshTokenExpiresAt: refreshExpiresAt.toISOString(),
+        },
+      },
+    };
+  }
+
+  async function recordReuse(q: Queryable, userId: string, familyId: string): Promise<void> {
+    await q.query(
+      `insert into audit_log (actor_id, action, entity_type, entity_id, changes, at)
+       values ($1, 'auth.refresh_reuse', 'user', $1, $2, $3)`,
+      [userId, JSON.stringify({ familyId }), clock.now()],
+    );
+  }
+
+  /**
+   * Validates and rotates inside one transaction. Failures that revoke tokens are returned,
+   * not thrown, so the revocation commits before the error reaches the caller.
+   */
+  async function rotate(refreshToken: string, userAgent?: string): Promise<AuthResult | AppError> {
+    return db.withTransaction(async (tx) => {
+      const now = clock.now();
+      const row = await findRefreshTokenForUpdate(tx, sha256Hex(refreshToken));
+      if (!row) return new AppError(401, 'REFRESH_INVALID', 'Session is not valid');
+
+      if (row.revokedAt) {
+        if (row.revokedReason !== 'rotated') {
+          return new AppError(401, 'REFRESH_INVALID', 'Session is not valid');
+        }
+        if (now.getTime() - row.revokedAt.getTime() <= REFRESH_RACE_WINDOW_MS) {
+          return new AppError(401, 'REFRESH_RACE', 'Session was just refreshed; retry');
+        }
+        await revokeFamily(tx, row.familyId, 'reuse_detected', now);
+        await recordReuse(tx, row.userId, row.familyId);
+        return new AppError(401, 'REFRESH_REUSED', 'Session was revoked; sign in again');
+      }
+
+      if (row.expiresAt.getTime() <= now.getTime()) {
+        return new AppError(401, 'REFRESH_EXPIRED', 'Session has expired; sign in again');
+      }
+
+      const user = await findUserById(tx, row.userId);
+      if (!user?.isActive) {
+        await revokeFamily(tx, row.familyId, 'deactivated', now);
+        return new AppError(401, 'ACCOUNT_DISABLED', 'This account has been deactivated');
+      }
+
+      const issued = await issueSession(tx, user, row.familyId, userAgent);
+      await markRotated(tx, row.id, issued.id, now);
+      return issued.result;
+    });
+  }
+
+  return {
+    async login({ email, password, userAgent }) {
+      const user = await findUserByEmail(db, email.trim());
+      if (!user) {
+        await verifyAgainstDummy(password);
+        throw invalidCredentials();
+      }
+      if (!(await verifyPassword(user.passwordHash, password))) throw invalidCredentials();
+      if (!user.isActive) {
+        throw new AppError(403, 'ACCOUNT_DISABLED', 'This account has been deactivated');
+      }
+      const { result } = await issueSession(db, user, randomUUID(), userAgent);
+      return result;
+    },
+
+    async refresh(refreshToken, userAgent) {
+      const outcome = await rotate(refreshToken, userAgent);
+      if (outcome instanceof AppError) throw outcome;
+      return outcome;
+    },
+
+    async logout(refreshToken) {
+      if (!refreshToken) return;
+      const row = await findRefreshToken(db, sha256Hex(refreshToken));
+      if (!row) return;
+      await revokeFamily(db, row.familyId, 'logout', clock.now());
+    },
+
+    async logoutAll(userId) {
+      await revokeAllForUser(db, userId, 'logout_all', clock.now());
+    },
+
+    async changePassword(userId, currentPassword, newPassword, userAgent) {
+      const user = await findUserById(db, userId);
+      if (!user?.isActive) {
+        throw new AppError(401, 'ACCOUNT_DISABLED', 'This account has been deactivated');
+      }
+      if (user.isDemoProtected) {
+        throw new AppError(403, 'DEMO_PROTECTED', 'Demo accounts cannot change their password');
+      }
+      if (!(await verifyPassword(user.passwordHash, currentPassword))) {
+        throw new AppError(400, 'PASSWORD_INCORRECT', 'Current password is incorrect');
+      }
+      const newHash = await hashPassword(newPassword);
+      return db.withTransaction(async (tx) => {
+        await updatePasswordHash(tx, user.id, newHash);
+        await revokeAllForUser(tx, user.id, 'password_changed', clock.now());
+        const { result } = await issueSession(tx, user, randomUUID(), userAgent);
+        return result;
+      });
+    },
+  };
+}

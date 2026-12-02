@@ -29,6 +29,7 @@ const adminPost = (path: string, body: object): request.Test =>
 const adminPatch = (path: string, body: object): request.Test =>
   request(app).patch(path).set(bearerFor(admin)).send(body);
 const adminDelete = (path: string): request.Test => request(app).delete(path).set(bearerFor(admin));
+const employeeGetAs = (path: string): request.Test => request(app).get(path).set(bearerFor(admin));
 const employeeGet = (path: string): request.Test => request(app).get(path).set(bearerFor(employee));
 
 async function createDept(name: string, extra: object = {}): Promise<{ id: string; slug: string }> {
@@ -103,6 +104,19 @@ describe('GET /api/v1/departments/:slug', () => {
       [zed.id, 'Zed'],
     ]);
     expect(body.links.map((l) => l.label)).toEqual(['A', 'Z', 'B']);
+  });
+
+  it('hides an inactive head and shows them again once reactivated', async () => {
+    const dept = await createDept('Engineering', { headUserId: employee.id });
+    await adminPost(`/api/v1/admin/users/${employee.id}/deactivate`, {}).expect(200);
+    const list = await employeeGetAs(PUBLIC);
+    expect((list.body as { items: { head: unknown }[] }).items[0]?.head).toBeNull();
+    const one = await employeeGetAs(`${PUBLIC}/${dept.slug}`);
+    expect((one.body as { head: unknown }).head).toBeNull();
+
+    await adminPost(`/api/v1/admin/users/${employee.id}/reactivate`, {}).expect(200);
+    const back = await employeeGetAs(`${PUBLIC}/${dept.slug}`);
+    expect((back.body as { head: { id: string } }).head.id).toBe(employee.id);
   });
 
   it('404s for an unknown slug', async () => {

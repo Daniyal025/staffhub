@@ -103,7 +103,7 @@ export async function listDepartments(
        left join users m on m.department_id = d.id
        left join lateral (
          select u.id, u.full_name, u.job_title, u.avatar_key
-           from users u where u.id = d.head_user_id
+           from users u where u.id = d.head_user_id and u.is_active
        ) h on true
       where ($1::uuid is null or d.id = $1) and ($2::text is null or d.slug = $2)
       group by d.id, h.id, h.full_name, h.job_title, h.avatar_key

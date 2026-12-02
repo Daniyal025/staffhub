@@ -23,7 +23,7 @@ export function createLogger(env: Pick<Env, 'LOG_LEVEL' | 'NODE_ENV'>): Logger {
   });
 }
 
-const TOKEN_PATH = /(\/password-tokens\/)[^/?#]+/g;
+const TOKEN_PATH = /(\/password-tokens\/)[^/?#]+/gi;
 
 /** Masks credentials carried in a URL path so they never reach the request log. */
 export function redactUrl(url: string): string {

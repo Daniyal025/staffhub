@@ -217,6 +217,32 @@ describe('POST /api/v1/admin/users', () => {
 });
 
 describe('PATCH /api/v1/admin/users/:id', () => {
+  it('retires the old invite link when the email changes and re-invites the new address', async () => {
+    await adminPost(BASE, { email: 'typo@staffhub.test', fullName: 'New Person' }).expect(201);
+    const oldToken = /token=([A-Za-z0-9_-]{43})/.exec(
+      mailer.lastTo('typo@staffhub.test')?.text ?? '',
+    )?.[1];
+    expect(oldToken).toBeDefined();
+    const { rows } = await db.query<{ id: string }>('select id from users where email = $1', [
+      'typo@staffhub.test',
+    ]);
+    await adminPatch(`${BASE}/${rows[0]?.id}`, { email: 'right@staffhub.test' }).expect(200);
+
+    const inspect = await request(app).get(`/api/v1/auth/password-tokens/${oldToken}`).expect(400);
+    expect(inspect.body.code).toBe('PASSWORD_TOKEN_INVALID');
+    const reset = await request(app)
+      .post('/api/v1/auth/reset-password')
+      .send({ token: oldToken, newPassword: 'Brand-New-Pass-1!' })
+      .expect(400);
+    expect(reset.body.code).toBe('PASSWORD_TOKEN_INVALID');
+
+    const fresh = /token=([A-Za-z0-9_-]{43})/.exec(
+      mailer.lastTo('right@staffhub.test')?.text ?? '',
+    )?.[1];
+    expect(fresh).toBeDefined();
+    await request(app).get(`/api/v1/auth/password-tokens/${fresh}`).expect(200);
+  });
+
   it('updates fields and returns the admin view', async () => {
     const res = await adminPatch(`${BASE}/${employee.id}`, {
       fullName: 'Eve Renamed',

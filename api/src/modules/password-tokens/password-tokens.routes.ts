@@ -41,7 +41,7 @@ export function createPasswordTokensRouter({ env, db, clock, mailer }: Deps): Ro
 
   router.post('/reset-password', validate({ body: resetPasswordBody }), async (req, res) => {
     const { token, newPassword } = req.body as ResetPasswordBody;
-    await service.complete(token, newPassword);
+    await service.complete(token, newPassword, { ip: req.ip ?? null });
     res.status(204).end();
   });
 

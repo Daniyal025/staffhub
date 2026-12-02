@@ -6,6 +6,12 @@ const valid = {
   FILES_SIGNING_SECRET: 'y'.repeat(32),
 };
 
+const prod = {
+  ...valid,
+  NODE_ENV: 'production',
+  PUBLIC_API_URL: 'https://api.staffhub.test',
+};
+
 describe('loadEnv', () => {
   it('parses a valid environment with defaults', () => {
     const env = loadEnv(valid);
@@ -18,6 +24,14 @@ describe('loadEnv', () => {
     expect(env.MAIL_FROM).toBe('StaffHub <no-reply@staffhub.test>');
     expect(env.UPLOADS_DIR).toBe('./uploads');
     expect(env.PUBLIC_API_URL).toBe('http://localhost:4000');
+  });
+
+  it('requires PUBLIC_API_URL in production only', () => {
+    expect(() => loadEnv({ ...valid, NODE_ENV: 'production' })).toThrow(/PUBLIC_API_URL/);
+    expect(
+      loadEnv({ ...valid, NODE_ENV: 'production', PUBLIC_API_URL: 'https://api.staffhub.test' })
+        .PUBLIC_API_URL,
+    ).toBe('https://api.staffhub.test');
   });
 
   it('requires a long FILES_SIGNING_SECRET', () => {
@@ -37,10 +51,8 @@ describe('loadEnv', () => {
 
   it('defaults COOKIE_SECURE to true only in production', () => {
     expect(loadEnv(valid).COOKIE_SECURE).toBe(false);
-    expect(loadEnv({ ...valid, NODE_ENV: 'production' }).COOKIE_SECURE).toBe(true);
-    expect(
-      loadEnv({ ...valid, NODE_ENV: 'production', COOKIE_SECURE: 'false' }).COOKIE_SECURE,
-    ).toBe(false);
+    expect(loadEnv({ ...prod }).COOKIE_SECURE).toBe(true);
+    expect(loadEnv({ ...prod, COOKIE_SECURE: 'false' }).COOKIE_SECURE).toBe(false);
   });
 
   it('names every invalid key in one error', () => {

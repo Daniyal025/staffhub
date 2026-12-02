@@ -26,6 +26,9 @@ describe('request logging', () => {
     expect(redactUrl('/api/v1/auth/password-tokens/abc?x=1')).toBe(
       '/api/v1/auth/password-tokens/[REDACTED]?x=1',
     );
+    expect(redactUrl('/API/V1/AUTH/Password-Tokens/abc')).toBe(
+      '/API/V1/AUTH/Password-Tokens/[REDACTED]',
+    );
     expect(redactUrl('/api/v1/auth/login')).toBe('/api/v1/auth/login');
   });
 });

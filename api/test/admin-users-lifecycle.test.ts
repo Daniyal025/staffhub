@@ -122,6 +122,22 @@ describe('POST /:id/deactivate', () => {
   });
 });
 
+describe('password links across deactivation', () => {
+  it('a reset link issued before deactivation stays dead after reactivation', async () => {
+    await adminPost(`${BASE}/${employee.id}/reset-password`).expect(202);
+    const token = /token=([A-Za-z0-9_-]{43})/.exec(mailer.lastTo(employee.email)?.text ?? '')?.[1];
+    expect(token).toBeDefined();
+    await adminPost(`${BASE}/${employee.id}/deactivate`).expect(200);
+    await adminPost(`${BASE}/${employee.id}/reactivate`).expect(200);
+    const res = await request(app)
+      .post('/api/v1/auth/reset-password')
+      .send({ token, newPassword: 'Brand-New-Pass-1!' })
+      .expect(400);
+    expect(res.body.code).toBe('PASSWORD_TOKEN_INVALID');
+    await request(app).get(`/api/v1/auth/password-tokens/${token}`).expect(400);
+  });
+});
+
 describe('POST /:id/reactivate', () => {
   it('lets the user log in again and is idempotent', async () => {
     await adminPost(`${BASE}/${employee.id}/deactivate`).expect(200);

@@ -71,6 +71,19 @@ export async function invalidateOpenTokens(
   );
 }
 
+/** Marks every unused token of the user, whatever its purpose, as used. */
+export async function invalidateAllOpenTokens(
+  q: Queryable,
+  userId: string,
+  at: Date,
+): Promise<void> {
+  await q.query(
+    `update password_tokens set used_at = $2
+     where user_id = $1 and used_at is null`,
+    [userId, at],
+  );
+}
+
 export async function markPasswordTokenUsed(q: Queryable, id: string, at: Date): Promise<void> {
   await q.query(`update password_tokens set used_at = $2 where id = $1`, [id, at]);
 }

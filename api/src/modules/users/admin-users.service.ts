@@ -231,6 +231,14 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
           const changes = diffFields<repo.EditableUser>(before, after, [...EDITABLE_FIELDS]);
           if (changes) {
             await repo.updateUserFields(tx, id, after);
+            if (emailChanged) {
+              // Links sent to the old address must not survive; a pending invite goes to the new one.
+              await passwordTokens.revokeOpenTokens(tx, id, clock.now());
+              const updated = await findUserById(tx, id);
+              if (updated?.passwordHash === INVITED_PASSWORD_HASH) {
+                await passwordTokens.issue(tx, updated, 'invite');
+              }
+            }
             await recordAudit(tx, {
               actorId: actor.id,
               action: 'user.updated',
@@ -265,6 +273,7 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
         const now = clock.now();
         await setUserActive(tx, id, false);
         await revokeAllForUser(tx, id, 'deactivated', now);
+        await passwordTokens.revokeOpenTokens(tx, id, now);
         await recordAudit(tx, {
           actorId: actor.id,
           action: 'user.deactivated',

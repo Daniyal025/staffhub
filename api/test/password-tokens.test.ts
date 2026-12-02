@@ -95,9 +95,9 @@ describe('POST /api/v1/auth/reset-password', () => {
     expect(reuse.body.code).toBe('PASSWORD_TOKEN_INVALID');
 
     const audit = await db.query(
-      `select actor_id, entity_id from audit_log where action = 'auth.password_reset'`,
+      `select actor_id, entity_id, host(ip) as ip from audit_log where action = 'auth.password_reset'`,
     );
-    expect(audit.rows).toEqual([{ actor_id: user.id, entity_id: user.id }]);
+    expect(audit.rows).toEqual([{ actor_id: user.id, entity_id: user.id, ip: expect.any(String) }]);
   });
 
   it('expires a reset link after 1 hour', async () => {

@@ -18,6 +18,7 @@ import {
   findPasswordToken,
   findPasswordTokenForUpdate,
   insertPasswordToken,
+  invalidateAllOpenTokens,
   invalidateOpenTokens,
   markPasswordTokenUsed,
   type PasswordTokenPurpose,
@@ -39,10 +40,12 @@ export interface PasswordTokenService {
    * Runs on the caller's transaction; callers that change the user lock the user row first.
    */
   issue(q: Queryable, user: UserRow, purpose: PasswordTokenPurpose): Promise<void>;
+  /** Marks every unused token of any purpose as used. Callers hold the user lock. */
+  revokeOpenTokens(q: Queryable, userId: string, at: Date): Promise<void>;
   /** Emails a reset link to an active, non-demo user. Silent for anyone else. */
   requestReset(email: string): Promise<void>;
   inspect(token: string): Promise<PasswordTokenInfo>;
-  complete(token: string, newPassword: string): Promise<void>;
+  complete(token: string, newPassword: string, context?: { ip?: string | null }): Promise<void>;
 }
 
 const invalidToken = (): AppError =>
@@ -89,6 +92,8 @@ export function createPasswordTokenService(deps: {
   return {
     issue,
 
+    revokeOpenTokens: invalidateAllOpenTokens,
+
     async requestReset(email) {
       const user = await findUserByEmail(db, email);
       if (!user?.isActive || user.isDemoProtected) return;
@@ -106,7 +111,7 @@ export function createPasswordTokenService(deps: {
       return { purpose: row.purpose, email: user.email, fullName: user.fullName };
     },
 
-    async complete(token, newPassword) {
+    async complete(token, newPassword, context = {}) {
       const tokenHash = sha256Hex(token);
       const found = await findPasswordToken(db, tokenHash);
       if (!usable(found, clock.now())) throw invalidToken();
@@ -131,6 +136,7 @@ export function createPasswordTokenService(deps: {
           action: row.purpose === 'reset' ? 'auth.password_reset' : 'auth.invite_accepted',
           entityType: 'user',
           entityId: user.id,
+          ip: context.ip ?? null,
           at: now,
         });
       });

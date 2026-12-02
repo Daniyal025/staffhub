@@ -18,6 +18,11 @@ export async function closeTestDb(): Promise<void> {
 
 /** Empties every application table so each test starts clean. */
 export async function truncateAll(db: Db): Promise<void> {
+  const { rows: names } = await db.query<{ name: string }>('select current_database() as name');
+  const name = names[0]?.name ?? '';
+  if (!name.endsWith('_test')) {
+    throw new Error(`Refusing to truncate database "${name}": its name does not end in _test`);
+  }
   const { rows } = await db.query<{ tablename: string }>(
     `select tablename from pg_tables
       where schemaname = 'public' and tablename <> 'schema_migrations'`,

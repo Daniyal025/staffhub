@@ -33,6 +33,18 @@ function hasType(error: unknown): error is { type: string } {
   );
 }
 
+function isClientError(error: unknown): error is { status: number; message: string } {
+  if (typeof error !== 'object' || error === null) return false;
+  const candidate = error as { status?: unknown; expose?: unknown; message?: unknown };
+  return (
+    typeof candidate.status === 'number' &&
+    candidate.status >= 400 &&
+    candidate.status <= 499 &&
+    candidate.expose === true &&
+    typeof candidate.message === 'string'
+  );
+}
+
 function toAppError(error: unknown): AppError | undefined {
   if (error instanceof AppError) return error;
   if (hasType(error) && error.type === 'entity.parse.failed') {
@@ -40,6 +52,13 @@ function toAppError(error: unknown): AppError | undefined {
   }
   if (hasType(error) && error.type === 'entity.too.large') {
     return new AppError(413, 'PAYLOAD_TOO_LARGE', 'The request body is too large');
+  }
+  if (isClientError(error)) {
+    return new AppError(
+      error.status,
+      error.status === 415 ? 'UNSUPPORTED_MEDIA_TYPE' : 'BAD_REQUEST',
+      error.message,
+    );
   }
   return undefined;
 }
@@ -49,6 +68,11 @@ export const notFoundHandler: RequestHandler = (req) => {
 };
 
 export const errorHandler: ErrorRequestHandler = (error, req, res, _next) => {
+  if (res.headersSent) {
+    req.log.error({ err: error }, 'Error after response headers were sent');
+    res.end();
+    return;
+  }
   const requestId = typeof req.id === 'string' ? req.id : '';
   const known = toAppError(error);
   if (known) {

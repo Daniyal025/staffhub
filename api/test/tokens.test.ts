@@ -9,8 +9,17 @@ import {
 
 const now = new Date('2026-12-02T09:00:00Z');
 const secret = 's'.repeat(32);
-const claims: AccessClaims = { sub: 'u1', role: 'admin', dept: null };
-const badRolePayload: Record<string, unknown> = { sub: 'u1', role: 'root', dept: null };
+const claims: AccessClaims = {
+  sub: '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b',
+  role: 'admin',
+  dept: null,
+};
+const badRolePayload: Record<string, unknown> = {
+  sub: '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b',
+  role: 'root',
+  dept: null,
+};
+const nonUuidSubPayload: Record<string, unknown> = { sub: 'not-a-uuid', role: 'admin', dept: null };
 
 function unsignedJwt(payload: object): string {
   const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -36,9 +45,13 @@ describe('access tokens', () => {
       'wrong secret',
       () => signAccessToken(claims, { secret: 'o'.repeat(32), ttlSeconds: 900, now }).token,
     ],
-    ['alg none', () => unsignedJwt({ sub: 'u1', role: 'admin', dept: null })],
+    [
+      'alg none',
+      () => unsignedJwt({ sub: '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b', role: 'admin', dept: null }),
+    ],
     ['garbage', () => 'abc.def.ghi'],
     ['bad role claim', () => jwt.sign(badRolePayload, secret)],
+    ['non-uuid sub', () => jwt.sign(nonUuidSubPayload, secret)],
     ['missing sub', () => jwt.sign({ role: 'admin', dept: null }, secret)],
   ])('rejects %s with TOKEN_INVALID', (_label, make) => {
     expect(() => verifyAccessToken(make(), { secret, now })).toThrow(

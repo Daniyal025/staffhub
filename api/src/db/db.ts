@@ -41,16 +41,27 @@ export function createDb(connectionString: string, options: DbOptions = {}): Db 
 
     async withTransaction<T>(fn: (tx: Queryable) => Promise<T>): Promise<T> {
       const client = await pool.connect();
+      // A connection that dies mid-transaction emits 'error' on the checked-out client.
+      const ignoreClientError = (): void => undefined;
+      client.on('error', ignoreClientError);
+      let releaseError: Error | undefined;
       try {
         await client.query('BEGIN');
         const result = await fn(client);
         await client.query('COMMIT');
         return result;
       } catch (error) {
-        await client.query('ROLLBACK');
+        try {
+          await client.query('ROLLBACK');
+        } catch (rollbackError) {
+          // Keep the original error; release with the failure so the pool discards the client.
+          releaseError =
+            rollbackError instanceof Error ? rollbackError : new Error('ROLLBACK failed');
+        }
         throw error;
       } finally {
-        client.release();
+        client.removeListener('error', ignoreClientError);
+        client.release(releaseError);
       }
     },
 

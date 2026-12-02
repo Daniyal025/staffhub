@@ -12,7 +12,7 @@ export interface AccessClaims {
 }
 
 const claimsSchema = z.object({
-  sub: z.string().min(1),
+  sub: z.uuid(),
   role: z.enum(['employee', 'admin']),
   dept: z.string().nullable(),
 });

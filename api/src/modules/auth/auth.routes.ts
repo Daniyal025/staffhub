@@ -80,7 +80,10 @@ export function createAuthRouter({ env, db, clock }: Deps): Router {
     sendSession(req, res, await auth.refresh(token, userAgent(req)));
   });
 
-  router.post('/logout', validate({ body: refreshBody }), async (req, res) => {
+  router.post('/logout', async (req, res) => {
+    // Logout must always clear the cookie, so a malformed body is treated as empty.
+    const parsed = refreshBody.safeParse(req.body);
+    req.body = parsed.success ? parsed.data : {};
     await auth.logout(presentedRefreshToken(req) ?? cookieToken(req));
     res.clearCookie(REFRESH_COOKIE, cookieOptions(env));
     res.status(204).end();

@@ -2,6 +2,7 @@ import { Router, type CookieOptions, type Request, type Response } from 'express
 import type { Env } from '../../config/env';
 import type { Db } from '../../db/db';
 import type { Clock } from '../../lib/clock';
+import type { FileStorage } from '../../lib/storage';
 import { authOf, createRequireAuth } from '../../middleware/auth';
 import { createLoginRateLimiters, createUserRateLimiter } from '../../middleware/rate-limit';
 import { validate } from '../../middleware/validate';
@@ -22,6 +23,7 @@ interface Deps {
   env: Env;
   db: Db;
   clock: Clock;
+  storage: FileStorage;
 }
 
 const isMobile = (req: Request): boolean => req.get('X-Client-Type')?.toLowerCase() === 'mobile';
@@ -36,8 +38,8 @@ function cookieToken(req: Request): string | undefined {
   return typeof value === 'string' ? value : undefined;
 }
 
-export function createAuthRouter({ env, db, clock }: Deps): Router {
-  const auth = createAuthService({ db, clock, env });
+export function createAuthRouter({ env, db, clock, storage }: Deps): Router {
+  const auth = createAuthService({ db, clock, env, storage });
   const requireAuth = createRequireAuth({ db, clock, env });
   const router = Router();
 
@@ -80,7 +82,10 @@ export function createAuthRouter({ env, db, clock }: Deps): Router {
     sendSession(req, res, await auth.refresh(token, userAgent(req)));
   });
 
-  router.post('/logout', validate({ body: refreshBody }), async (req, res) => {
+  router.post('/logout', async (req, res) => {
+    // Logout must always clear the cookie, so a malformed body is treated as empty.
+    const parsed = refreshBody.safeParse(req.body);
+    req.body = parsed.success ? parsed.data : {};
     await auth.logout(presentedRefreshToken(req) ?? cookieToken(req));
     res.clearCookie(REFRESH_COOKIE, cookieOptions(env));
     res.status(204).end();

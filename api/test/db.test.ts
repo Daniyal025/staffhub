@@ -36,6 +36,24 @@ describe('Db', () => {
     expect(rowCount).toBe(0);
   });
 
+  it('rethrows the original error even when ROLLBACK fails', async () => {
+    await expect(
+      db.withTransaction(async (tx) => {
+        await tx.query('select pg_terminate_backend(pg_backend_pid())').catch(() => undefined);
+        throw new Error('original');
+      }),
+    ).rejects.toThrow('original');
+  });
+
+  it('truncateAll refuses a database whose name does not end in _test', async () => {
+    const other = createDb(testEnv.DATABASE_URL.replace(/staffhub_test/, 'postgres'));
+    try {
+      await expect(truncateAll(other)).rejects.toThrow(/refusing to truncate/i);
+    } finally {
+      await other.close();
+    }
+  });
+
   it('treats emails case-insensitively at the database level', async () => {
     await db.query(
       `insert into users (email, password_hash, full_name) values ('A@x.test', 'h', 'A')`,

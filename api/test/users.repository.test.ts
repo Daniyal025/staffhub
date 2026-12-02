@@ -2,9 +2,11 @@ import {
   findUserByEmail,
   findUserById,
   setUserActive,
-  toPublicUser,
   updatePasswordHash,
 } from '../src/modules/users/users.repository';
+import { FixedClock } from '../src/lib/clock';
+import { createUserPresenter } from '../src/modules/users/user-presenter';
+import { createTestStorage } from './helpers/storage';
 import { getTestDb, truncateAll } from './helpers/db';
 import { createUser } from './helpers/factories';
 
@@ -39,7 +41,10 @@ describe('users repository', () => {
 
   it('never exposes the password hash in PublicUser', async () => {
     const { user } = await createUser(db);
-    const pub = toPublicUser(user);
+    const pub = createUserPresenter({
+      storage: createTestStorage(),
+      clock: new FixedClock('2026-12-02T09:00:00.000Z'),
+    })(user);
     expect(Object.keys(pub).sort()).toEqual(
       ['avatarUrl', 'departmentId', 'email', 'fullName', 'id', 'jobTitle', 'role'].sort(),
     );

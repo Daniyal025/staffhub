@@ -2,6 +2,7 @@ import { FixedClock } from '../src/lib/clock';
 import { createAuthService, type AuthService } from '../src/modules/auth/auth.service';
 import { getTestDb, truncateAll } from './helpers/db';
 import { testEnv } from './helpers/env';
+import { createTestStorage } from './helpers/storage';
 import { createUser, DEFAULT_PASSWORD } from './helpers/factories';
 
 const db = getTestDb();
@@ -25,7 +26,12 @@ async function activeTokens(): Promise<number> {
 
 beforeEach(async () => {
   await truncateAll(db);
-  auth = createAuthService({ db, clock: new FixedClock('2026-12-02T09:00:00.000Z'), env: testEnv });
+  auth = createAuthService({
+    db,
+    clock: new FixedClock('2026-12-02T09:00:00.000Z'),
+    env: testEnv,
+    storage: createTestStorage(),
+  });
   ({
     user: { id: userId },
   } = await createUser(db, { email: creds.email }));

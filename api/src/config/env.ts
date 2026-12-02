@@ -31,10 +31,24 @@ const envSchema = z
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),
+    /** Base URL of the web portal, used in emailed links. */
+    APP_WEB_URL: z.url().default('http://localhost:5173'),
+    MAIL_FROM: z.string().min(1).default('StaffHub <no-reply@staffhub.test>'),
+    /** Public base URL of this API, used in signed file links. */
+    PUBLIC_API_URL: z.url().optional(),
+    /** Directory for locally stored uploads (avatars). */
+    UPLOADS_DIR: z.string().min(1).default('./uploads'),
+    /** Signs short-lived file URLs. */
+    FILES_SIGNING_SECRET: z.string().min(32, 'must be at least 32 characters'),
     DEMO_MODE: booleanString.default(false),
+  })
+  .refine((env) => env.NODE_ENV !== 'production' || env.PUBLIC_API_URL !== undefined, {
+    path: ['PUBLIC_API_URL'],
+    error: 'is required in production',
   })
   .transform((env) => ({
     ...env,
+    PUBLIC_API_URL: env.PUBLIC_API_URL ?? 'http://localhost:4000',
     COOKIE_SECURE: env.COOKIE_SECURE ?? env.NODE_ENV === 'production',
     TRUST_PROXY_HOPS: env.TRUST_PROXY_HOPS ?? (env.NODE_ENV === 'production' ? 1 : 0),
   }));

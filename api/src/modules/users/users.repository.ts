@@ -1,12 +1,12 @@
 import type { Queryable } from '../../db/db';
 import type { Role } from '../../lib/tokens';
-import type { PublicUser, UserRow } from './users.types';
+import type { UserRow } from './users.types';
 
-const USER_COLUMNS = `id, email, password_hash, full_name, job_title, phone, extension, location,
+export const USER_COLUMNS = `id, email, password_hash, full_name, job_title, phone, extension, location,
   avatar_key, department_id, manager_id, role, is_active, is_demo_protected, hired_on,
   created_at, updated_at`;
 
-interface UserRecord {
+export interface UserRecord {
   id: string;
   email: string;
   password_hash: string;
@@ -26,7 +26,7 @@ interface UserRecord {
   updated_at: Date;
 }
 
-function mapUserRow(r: UserRecord): UserRow {
+export function mapUserRow(r: UserRecord): UserRow {
   return {
     id: r.id,
     email: r.email,
@@ -45,18 +45,6 @@ function mapUserRow(r: UserRecord): UserRow {
     hiredOn: r.hired_on,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
-  };
-}
-
-export function toPublicUser(row: UserRow): PublicUser {
-  return {
-    id: row.id,
-    email: row.email,
-    fullName: row.fullName,
-    role: row.role,
-    departmentId: row.departmentId,
-    jobTitle: row.jobTitle,
-    avatarUrl: null,
   };
 }
 
@@ -81,13 +69,16 @@ export interface NewUser {
   role?: Role;
   departmentId?: string | null;
   jobTitle?: string;
+  managerId?: string | null;
+  hiredOn?: string | null;
   isDemoProtected?: boolean;
 }
 
 export async function insertUser(q: Queryable, input: NewUser): Promise<UserRow> {
   const { rows } = await q.query<UserRecord>(
-    `insert into users (email, password_hash, full_name, role, department_id, job_title, is_demo_protected)
-     values ($1, $2, $3, $4, $5, $6, $7)
+    `insert into users (email, password_hash, full_name, role, department_id, job_title, is_demo_protected,
+                       manager_id, hired_on)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
      returning ${USER_COLUMNS}`,
     [
       input.email.trim(),
@@ -97,6 +88,8 @@ export async function insertUser(q: Queryable, input: NewUser): Promise<UserRow>
       input.departmentId ?? null,
       input.jobTitle ?? '',
       input.isDemoProtected ?? false,
+      input.managerId ?? null,
+      input.hiredOn ?? null,
     ],
   );
   const row = rows[0];
@@ -112,13 +105,48 @@ export async function updatePasswordHash(q: Queryable, id: string, hash: string)
  * Locks the user row for the rest of the transaction. Session changes take this lock first:
  * refresh takes 'share' (refreshes run in parallel), revocations take 'update' (they wait for
  * any refresh in flight, then see the token it created). Always lock the user before tokens.
+ * 'update' is FOR NO KEY UPDATE: it still conflicts with 'share', but it does not block the
+ * FOR KEY SHARE that foreign-key checks (audit_log.actor_id, users.manager_id) take on this row.
+ * Nothing changes users.id, so the weaker lock is enough.
  */
 export async function lockUser(q: Queryable, id: string, mode: 'share' | 'update'): Promise<void> {
-  await q.query(`select 1 from users where id = $1 for ${mode === 'share' ? 'share' : 'update'}`, [
-    id,
-  ]);
+  await q.query(
+    `select 1 from users where id = $1 for ${mode === 'share' ? 'share' : 'no key update'}`,
+    [id],
+  );
 }
 
 export async function setUserActive(q: Queryable, id: string, active: boolean): Promise<void> {
   await q.query(`update users set is_active = $2 where id = $1`, [id, active]);
+}
+
+export interface ContactFields {
+  phone: string | null;
+  extension: string | null;
+  location: string | null;
+}
+
+export async function updateContactFields(
+  q: Queryable,
+  id: string,
+  fields: ContactFields,
+): Promise<void> {
+  await q.query(`update users set phone = $2, extension = $3, location = $4 where id = $1`, [
+    id,
+    fields.phone,
+    fields.extension,
+    fields.location,
+  ]);
+}
+
+export async function findAvatarKey(q: Queryable, id: string): Promise<string | null> {
+  const { rows } = await q.query<{ avatar_key: string | null }>(
+    `select avatar_key from users where id = $1`,
+    [id],
+  );
+  return rows[0]?.avatar_key ?? null;
+}
+
+export async function setAvatarKey(q: Queryable, id: string, key: string | null): Promise<void> {
+  await q.query(`update users set avatar_key = $2 where id = $1`, [id, key]);
 }

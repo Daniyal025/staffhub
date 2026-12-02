@@ -1,0 +1,70 @@
+import { z } from 'zod';
+import { pageQuery, pageSchema } from '../../lib/pagination';
+import { extensionField, locationField, phoneField } from './contact-fields';
+import { publicUserSchema } from './users.schemas';
+
+const uuid = z.uuid();
+const email = z.string().trim().pipe(z.email().max(254));
+const fullName = z.string().trim().min(1).max(100);
+const jobTitle = z.string().trim().max(100);
+const hiredOn = z.iso.date();
+const role = z.enum(['employee', 'admin']);
+
+export const adminUserSchema = publicUserSchema
+  .extend({
+    phone: z.string().nullable(),
+    extension: z.string().nullable(),
+    location: z.string().nullable(),
+    managerId: z.uuid().nullable(),
+    isActive: z.boolean(),
+    isDemoProtected: z.boolean(),
+    hiredOn: z.string().nullable().meta({ description: 'YYYY-MM-DD' }),
+    createdAt: z.iso.datetime(),
+    departmentName: z.string().nullable(),
+  })
+  .meta({ id: 'AdminUser' });
+
+export const adminUserPageSchema = pageSchema(adminUserSchema).meta({ id: 'AdminUserPage' });
+
+export const listAdminUsersQuery = pageQuery.extend({
+  search: z.string().trim().max(100).optional(),
+  departmentId: uuid.optional(),
+  role: role.optional(),
+  status: z.enum(['active', 'inactive', 'all']).default('all'),
+});
+
+export const exportAdminUsersQuery = listAdminUsersQuery.omit({ page: true, pageSize: true });
+
+export const adminUserIdParams = z.object({ id: uuid });
+
+export const createAdminUserBody = z
+  .object({
+    email,
+    fullName,
+    jobTitle: jobTitle.optional(),
+    role: role.optional(),
+    departmentId: uuid.optional(),
+    managerId: uuid.optional(),
+    hiredOn: hiredOn.optional(),
+  })
+  .meta({ id: 'CreateAdminUserRequest' });
+
+export const updateAdminUserBody = z
+  .object({
+    email: email.optional(),
+    fullName: fullName.optional(),
+    jobTitle: jobTitle.optional(),
+    phone: phoneField.optional(),
+    extension: extensionField.optional(),
+    location: locationField.optional(),
+    departmentId: uuid.nullable().optional(),
+    managerId: uuid.nullable().optional(),
+    role: role.optional(),
+    hiredOn: hiredOn.nullable().optional(),
+  })
+  .meta({ id: 'UpdateAdminUserRequest' });
+
+export type ListAdminUsersQuery = z.infer<typeof listAdminUsersQuery>;
+export type ExportAdminUsersQuery = z.infer<typeof exportAdminUsersQuery>;
+export type CreateAdminUserBody = z.infer<typeof createAdminUserBody>;
+export type UpdateAdminUserBody = z.infer<typeof updateAdminUserBody>;

@@ -176,6 +176,14 @@ describe('logout and session endpoints', () => {
     expect(after.body.code).toBe('REFRESH_INVALID');
   });
 
+  it('logout clears the cookie even when the body is malformed', async () => {
+    const res = await request(app)
+      .post('/api/v1/auth/logout')
+      .send({ refreshToken: '' })
+      .expect(204);
+    expect(setCookieHeader(res)).toMatch(/Expires=Thu, 01 Jan 1970/);
+  });
+
   it('GET /me returns the current user', async () => {
     const login = await request(app).post('/api/v1/auth/login').send(creds).expect(200);
     const res = await request(app)

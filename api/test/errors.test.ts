@@ -15,6 +15,10 @@ extraRouter.post(
 extraRouter.get('/search', validate({ query: z.object({ q: z.string().min(2) }) }), (req, res) => {
   res.json(req.validatedQuery);
 });
+extraRouter.get('/half', (_req, res) => {
+  res.write('x');
+  throw new Error('late');
+});
 extraRouter.get('/explode', () => {
   throw new Error('secret internal detail');
 });
@@ -62,6 +66,21 @@ describe('problem+json errors', () => {
     await request(app).get('/api/v1/search?q=abc').expect(200, { q: 'abc' });
     const res = await request(app).get('/api/v1/search?q=a').expect(400);
     expect(res.body.errors[0].path).toBe('q');
+  });
+
+  it('maps other body-parser client errors to their 4xx status', async () => {
+    const res = await request(app)
+      .post('/api/v1/echo')
+      .set('content-type', 'application/json')
+      .set('content-encoding', 'foo')
+      .send('{}')
+      .expect(415);
+    expect(res.body.code).toBe('UNSUPPORTED_MEDIA_TYPE');
+  });
+
+  it('does not crash when an error happens after headers were sent', async () => {
+    const res = await request(app).get('/api/v1/half');
+    expect(res.status).toBe(200);
   });
 
   it('hides internals on unexpected errors', async () => {

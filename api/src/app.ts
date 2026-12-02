@@ -7,10 +7,24 @@ import { pinoHttp } from 'pino-http';
 import type { Env } from './config/env';
 import type { Db } from './db/db';
 import type { Clock } from './lib/clock';
-import type { Logger } from './lib/logger';
+import { serializeRequest, type Logger } from './lib/logger';
+import type { Mailer } from './lib/mailer';
+import type { FileStorage } from './lib/storage';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { genRequestId } from './middleware/request-id';
 import { createAuthRouter } from './modules/auth/auth.routes';
+import { createDepartmentsAdminRouter } from './modules/departments/departments.admin.routes';
+import { createDepartmentsRouter } from './modules/departments/departments.routes';
+import { createDepartmentService } from './modules/departments/departments.service';
+import { createDirectoryRouter } from './modules/directory/directory.routes';
+import { createDirectoryService } from './modules/directory/directory.service';
+import { createFilesRouter } from './modules/files/files.routes';
+import { createPasswordTokensRouter } from './modules/password-tokens/password-tokens.routes';
+import { createPasswordTokenService } from './modules/password-tokens/password-tokens.service';
+import { createAdminUsersRouter } from './modules/users/admin-users.routes';
+import { createAdminUserService } from './modules/users/admin-users.service';
+import { createMeRouter } from './modules/users/me.routes';
+import { createMeService } from './modules/users/me.service';
 import { buildOpenApiDocument } from './openapi/document';
 
 export interface AppDeps {
@@ -18,6 +32,10 @@ export interface AppDeps {
   db: Db;
   clock: Clock;
   logger: Logger;
+  mailer: Mailer;
+  storage: FileStorage;
+  /** Set when files are stored locally; mounts the signed-URL file route. */
+  files?: { dir: string; secret: string };
   /** Extra routes mounted under /api/v1 (used by tests to exercise middleware). */
   extraRouter?: Router;
 }
@@ -30,7 +48,7 @@ export function createApp(deps: AppDeps): Express {
   app.disable('x-powered-by');
   if (env.TRUST_PROXY_HOPS > 0) app.set('trust proxy', env.TRUST_PROXY_HOPS);
 
-  app.use(pinoHttp({ logger, genReqId: genRequestId }));
+  app.use(pinoHttp({ logger, genReqId: genRequestId, serializers: { req: serializeRequest } }));
   app.use(helmet());
   app.use(cors({ origin: env.CORS_ORIGINS, credentials: true }));
   app.use(express.json({ limit: '100kb' }));
@@ -51,7 +69,49 @@ export function createApp(deps: AppDeps): Express {
   });
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(openApi, { customSiteTitle: 'StaffHub API' }));
 
-  app.use('/api/v1/auth', createAuthRouter({ env, db, clock: deps.clock }));
+  if (deps.files) app.use('/files', createFilesRouter({ clock: deps.clock, files: deps.files }));
+
+  app.use('/api/v1/auth', createAuthRouter({ env, db, clock: deps.clock, storage: deps.storage }));
+
+  app.use(
+    '/api/v1/auth',
+    createPasswordTokensRouter({ env, db, clock: deps.clock, mailer: deps.mailer }),
+  );
+
+  const departments = createDepartmentService({ db, clock: deps.clock, storage: deps.storage });
+  app.use(
+    '/api/v1/departments',
+    createDepartmentsRouter({ env, db, clock: deps.clock, service: departments }),
+  );
+  app.use(
+    '/api/v1/admin/departments',
+    createDepartmentsAdminRouter({ env, db, clock: deps.clock, service: departments }),
+  );
+
+  const adminUsers = createAdminUserService({
+    db,
+    clock: deps.clock,
+    storage: deps.storage,
+    passwordTokens: createPasswordTokenService({
+      db,
+      clock: deps.clock,
+      env,
+      mailer: deps.mailer,
+    }),
+  });
+  app.use(
+    '/api/v1/admin/users',
+    createAdminUsersRouter({ env, db, clock: deps.clock, service: adminUsers }),
+  );
+
+  const directory = createDirectoryService({ db, clock: deps.clock, storage: deps.storage });
+  app.use(
+    '/api/v1/directory',
+    createDirectoryRouter({ env, db, clock: deps.clock, service: directory }),
+  );
+
+  const me = createMeService({ db, clock: deps.clock, storage: deps.storage, logger, directory });
+  app.use('/api/v1/me', createMeRouter({ env, db, clock: deps.clock, service: me }));
 
   if (deps.extraRouter) app.use('/api/v1', deps.extraRouter);
 

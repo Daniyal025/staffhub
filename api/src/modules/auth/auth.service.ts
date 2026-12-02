@@ -3,15 +3,16 @@ import type { Env } from '../../config/env';
 import type { Db, Queryable } from '../../db/db';
 import type { Clock } from '../../lib/clock';
 import { AppError } from '../../lib/errors';
+import type { FileStorage } from '../../lib/storage';
 import { hashPassword, verifyAgainstDummy, verifyPassword } from '../../lib/password';
 import { generateOpaqueToken, sha256Hex, signAccessToken } from '../../lib/tokens';
 import {
   findUserByEmail,
   findUserById,
   lockUser,
-  toPublicUser,
   updatePasswordHash,
 } from '../users/users.repository';
+import { createUserPresenter } from '../users/user-presenter';
 import type { PublicUser, UserRow } from '../users/users.types';
 import {
   findRefreshToken,
@@ -58,12 +59,14 @@ interface Deps {
   db: Db;
   clock: Clock;
   env: Env;
+  storage: FileStorage;
 }
 
 const invalidCredentials = () =>
   new AppError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect');
 
-export function createAuthService({ db, clock, env }: Deps): AuthService {
+export function createAuthService({ db, clock, env, storage }: Deps): AuthService {
+  const toPublicUser = createUserPresenter({ storage, clock });
   async function issueSession(
     q: Queryable,
     user: UserRow,

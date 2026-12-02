@@ -44,6 +44,17 @@ StaffHub is an employee services platform for a fictional organisation. One Node
 
 The API listens on `http://localhost:4000`. Interactive API docs are at `http://localhost:4000/docs`. The seed creates `admin@staffhub.test` and `employee@staffhub.test`, both with the password set in `SEED_DEMO_PASSWORD`.
 
+## API endpoints
+
+All routes are under `/api/v1` and documented in full at `/docs`.
+
+- `auth`: login, refresh, logout, logout-all, me, change-password, forgot-password, reset-password, and `password-tokens/{token}` to check an invite or reset link.
+- `departments`: list and read departments with their head and links (any signed-in user).
+- `directory`: search staff and read a profile with manager and direct reports.
+- `me`: edit your own contact details (`PATCH /me/profile`) and upload or remove your avatar (`/me/avatar`).
+- `admin/users` (admin only): list, invite, edit, deactivate, reactivate, reset a password, and export CSV (`/admin/users/export.csv`).
+- `admin/departments` (admin only): create, edit and delete departments and manage their links.
+
 ## Tests and checks
 
 ```bash

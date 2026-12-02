@@ -1,0 +1,193 @@
+import request from 'supertest';
+import { FixedClock } from '../src/lib/clock';
+import { createPasswordTokenService } from '../src/modules/password-tokens/password-tokens.service';
+import { createAdminUserService } from '../src/modules/users/admin-users.service';
+import type { UserRow } from '../src/modules/users/users.types';
+import { buildTestApp } from './helpers/app';
+import { bearerFor } from './helpers/auth';
+import { getTestDb, truncateAll } from './helpers/db';
+import { testEnv } from './helpers/env';
+import { createUser, DEFAULT_PASSWORD } from './helpers/factories';
+import { CapturingMailer } from './helpers/mailer';
+import { createTestStorage } from './helpers/storage';
+
+const db = getTestDb();
+const { app, mailer } = buildTestApp();
+const BASE = '/api/v1/admin/users';
+const MISSING = '11111111-1111-4111-8111-111111111111';
+
+let admin: UserRow;
+let employee: UserRow;
+
+beforeEach(async () => {
+  await truncateAll(db);
+  admin = (await createUser(db, { role: 'admin', fullName: 'Ada Admin' })).user;
+  employee = (await createUser(db, { fullName: 'Eve Employee' })).user;
+  mailer.sent = [];
+});
+
+const adminGet = (path: string): request.Test => request(app).get(path).set(bearerFor(admin));
+const adminPost = (path: string): request.Test =>
+  request(app).post(path).set(bearerFor(admin)).send({});
+
+async function auditCount(action: string): Promise<number> {
+  const { rows } = await db.query<{ n: string }>(
+    'select count(*) as n from audit_log where action = $1',
+    [action],
+  );
+  return Number(rows[0]?.n);
+}
+
+function serviceOnClock(): ReturnType<typeof createAdminUserService> {
+  const clock = new FixedClock('2026-12-02T09:00:00.000Z');
+  return createAdminUserService({
+    db,
+    clock,
+    storage: createTestStorage(),
+    passwordTokens: createPasswordTokenService({
+      db,
+      clock,
+      env: testEnv,
+      mailer: new CapturingMailer(),
+    }),
+  });
+}
+
+describe('POST /:id/deactivate', () => {
+  it('ends every session and blocks the live access token', async () => {
+    const login = await request(app)
+      .post('/api/v1/auth/login')
+      .set('X-Client-Type', 'mobile')
+      .send({ email: employee.email, password: DEFAULT_PASSWORD })
+      .expect(200);
+    const access = { Authorization: `Bearer ${login.body.accessToken as string}` };
+    await request(app).get('/api/v1/auth/me').set(access).expect(200);
+
+    const res = await adminPost(`${BASE}/${employee.id}/deactivate`).expect(200);
+    expect(res.body).toMatchObject({ id: employee.id, isActive: false });
+
+    const me = await request(app).get('/api/v1/auth/me').set(access).expect(401);
+    expect(me.body.code).toBe('ACCOUNT_DISABLED');
+    await request(app)
+      .post('/api/v1/auth/refresh')
+      .set('X-Client-Type', 'mobile')
+      .send({ refreshToken: login.body.refreshToken })
+      .expect(401);
+    const { rows } = await db.query<{ revoked_reason: string | null }>(
+      'select revoked_reason from refresh_tokens where user_id = $1',
+      [employee.id],
+    );
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((r) => r.revoked_reason === 'deactivated')).toBe(true);
+    expect(await auditCount('user.deactivated')).toBe(1);
+  });
+
+  it('is idempotent: a second call is 200 with no new audit row', async () => {
+    await adminPost(`${BASE}/${employee.id}/deactivate`).expect(200);
+    await adminPost(`${BASE}/${employee.id}/deactivate`).expect(200);
+    expect(await auditCount('user.deactivated')).toBe(1);
+  });
+
+  it('409 CANNOT_MODIFY_SELF', async () => {
+    const self = await adminPost(`${BASE}/${admin.id}/deactivate`).expect(409);
+    expect(self.body.code).toBe('CANNOT_MODIFY_SELF');
+  });
+
+  it('409 LAST_ADMIN when no other active admin would remain', async () => {
+    // The acting admin lost their access after the request was authenticated.
+    const gone = (await createUser(db, { role: 'admin', isActive: false })).user;
+    await expect(
+      serviceOnClock().deactivate({ id: gone.id, ip: null }, admin.id),
+    ).rejects.toMatchObject({ status: 409, code: 'LAST_ADMIN' });
+    expect(
+      (await db.query('select 1 from users where id = $1 and is_active', [admin.id])).rowCount,
+    ).toBe(1);
+  });
+
+  it('deactivates an admin when another active admin remains', async () => {
+    const other = (await createUser(db, { role: 'admin' })).user;
+    await adminPost(`${BASE}/${other.id}/deactivate`).expect(200);
+  });
+
+  it('403 DEMO_PROTECTED', async () => {
+    const demo = (await createUser(db, { isDemoProtected: true })).user;
+    const res = await adminPost(`${BASE}/${demo.id}/deactivate`).expect(403);
+    expect(res.body.code).toBe('DEMO_PROTECTED');
+  });
+
+  it('404 for an unknown user and 400 for a malformed id', async () => {
+    await adminPost(`${BASE}/${MISSING}/deactivate`).expect(404);
+    const bad = await adminPost(`${BASE}/not-a-uuid/deactivate`).expect(400);
+    expect(bad.body.code).toBe('VALIDATION_FAILED');
+  });
+});
+
+describe('POST /:id/reactivate', () => {
+  it('lets the user log in again and is idempotent', async () => {
+    await adminPost(`${BASE}/${employee.id}/deactivate`).expect(200);
+    const creds = { email: employee.email, password: DEFAULT_PASSWORD };
+    await request(app).post('/api/v1/auth/login').send(creds).expect(403);
+    const res = await adminPost(`${BASE}/${employee.id}/reactivate`).expect(200);
+    expect(res.body.isActive).toBe(true);
+    await request(app).post('/api/v1/auth/login').send(creds).expect(200);
+    await adminPost(`${BASE}/${employee.id}/reactivate`).expect(200);
+    expect(await auditCount('user.reactivated')).toBe(1);
+  });
+});
+
+describe('POST /:id/reset-password', () => {
+  it('emails a reset link and audits it', async () => {
+    await adminPost(`${BASE}/${employee.id}/reset-password`).expect(202, {});
+    expect(mailer.lastTo(employee.email)?.text).toMatch(/\/reset-password\?token=/);
+    expect(await auditCount('user.password_reset_sent')).toBe(1);
+  });
+
+  it('refuses demo accounts with 403 and inactive users with 422', async () => {
+    const demo = (await createUser(db, { isDemoProtected: true })).user;
+    const res = await adminPost(`${BASE}/${demo.id}/reset-password`).expect(403);
+    expect(res.body.code).toBe('DEMO_PROTECTED');
+    const off = (await createUser(db, { isActive: false })).user;
+    const inactive = await adminPost(`${BASE}/${off.id}/reset-password`).expect(422);
+    expect(inactive.body).toMatchObject({
+      code: 'VALIDATION_FAILED',
+      detail: 'Reactivate the user first',
+    });
+    expect(mailer.sent).toHaveLength(0);
+  });
+
+  it('404 for an unknown user', async () => {
+    await adminPost(`${BASE}/${MISSING}/reset-password`).expect(404);
+  });
+});
+
+describe('GET /export.csv', () => {
+  it('exports filtered users as CSV with BOM, header and neutralised cells', async () => {
+    await createUser(db, { fullName: '=cmd|calc' });
+    const res = await adminGet(`${BASE}/export.csv`).expect(200);
+    expect(res.headers['content-type']).toMatch(/text\/csv/);
+    expect(res.headers['content-disposition']).toBe(
+      'attachment; filename="staffhub-users-2026-12-02.csv"',
+    );
+    expect(res.text.split('\r\n')[0]).toBe(
+      '﻿Name,Email,Job title,Department,Role,Status,Phone,Extension,Location,Hired on',
+    );
+    expect(res.text).toContain("'=cmd|calc");
+    const { rows } = await db.query<{ changes: { count: number }; actor_id: string }>(
+      `select changes, actor_id from audit_log where action = 'user.exported'`,
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ changes: { count: 3 }, actor_id: admin.id });
+  });
+
+  it('applies the list filters', async () => {
+    await createUser(db, { fullName: 'Gone Person', isActive: false });
+    const res = await adminGet(`${BASE}/export.csv?status=inactive`).expect(200);
+    expect(res.text).toContain('Gone Person');
+    expect(res.text).not.toContain('Eve Employee');
+    expect(res.text).toContain(',Inactive,');
+  });
+
+  it('is admin only', async () => {
+    await request(app).get(`${BASE}/export.csv`).set(bearerFor(employee)).expect(403);
+  });
+});

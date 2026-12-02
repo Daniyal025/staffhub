@@ -1,6 +1,7 @@
 import type { Db, Queryable } from '../../db/db';
 import { diffFields, recordAudit } from '../../lib/audit';
 import type { Clock } from '../../lib/clock';
+import { toCsv } from '../../lib/csv';
 import { AppError } from '../../lib/errors';
 import type { Page, PageQuery } from '../../lib/pagination';
 import type { FileStorage } from '../../lib/storage';
@@ -9,7 +10,8 @@ import type { Actor } from '../departments/departments.service';
 import * as repo from './admin-users.repository';
 import type { CreateAdminUserBody, UpdateAdminUserBody } from './admin-users.schemas';
 import { createUserPresenter } from './user-presenter';
-import { insertUser, lockUser } from './users.repository';
+import { revokeAllForUser } from '../auth/refresh-tokens.repository';
+import { findUserById, insertUser, lockUser, setUserActive } from './users.repository';
 import type { PublicUser } from './users.types';
 
 export type { Actor };
@@ -106,6 +108,19 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
     }
   }
 
+  const CSV_HEADER = [
+    'Name',
+    'Email',
+    'Job title',
+    'Department',
+    'Role',
+    'Status',
+    'Phone',
+    'Extension',
+    'Location',
+    'Hired on',
+  ];
+
   return {
     async list(filters: repo.AdminUserFilters, page: PageQuery): Promise<Page<AdminUser>> {
       const { rows, total } = await repo.listAdminUsers(db, filters, page);
@@ -166,8 +181,7 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
           const before = await repo.findAdminUser(tx, id);
           if (!before) throw notFound();
 
-          const emailChanged =
-            input.email !== undefined && input.email.toLowerCase() !== before.email.toLowerCase();
+          const emailChanged = input.email !== undefined && input.email !== before.email;
           const roleChanged = input.role !== undefined && input.role !== before.role;
 
           if (before.isDemoProtected && (emailChanged || roleChanged)) {
@@ -203,6 +217,7 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
             await requireDepartment(tx, after.departmentId);
           }
           if (after.managerId && after.managerId !== before.managerId) {
+            await repo.lockManagerChanges(tx);
             await requireManager(tx, after.managerId);
             if (await repo.wouldCreateCycle(tx, after.managerId, id)) {
               throw new AppError(
@@ -229,6 +244,115 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
           return adminUserById(tx, id);
         }),
       );
+    },
+
+    async deactivate(actor: Actor, id: string): Promise<AdminUser> {
+      return db.withTransaction(async (tx) => {
+        // Deactivating an admin can leave no active admin, so take the same locks as a role change.
+        await repo.lockUserAndActiveAdmins(tx, id);
+        const before = await repo.findAdminUser(tx, id);
+        if (!before) throw notFound();
+        if (actor.id === id) {
+          throw new AppError(409, 'CANNOT_MODIFY_SELF', 'You cannot deactivate your own account');
+        }
+        if (before.isDemoProtected) {
+          throw new AppError(403, 'DEMO_PROTECTED', 'This demo account cannot be changed');
+        }
+        if (!before.isActive) return toAdminUser(before);
+        if (before.role === 'admin' && (await repo.countOtherActiveAdmins(tx, id)) === 0) {
+          throw new AppError(409, 'LAST_ADMIN', 'At least one active admin must remain');
+        }
+        const now = clock.now();
+        await setUserActive(tx, id, false);
+        await revokeAllForUser(tx, id, 'deactivated', now);
+        await recordAudit(tx, {
+          actorId: actor.id,
+          action: 'user.deactivated',
+          entityType: 'user',
+          entityId: id,
+          changes: { before: { isActive: true }, after: { isActive: false } },
+          ip: actor.ip,
+          at: now,
+        });
+        return adminUserById(tx, id);
+      });
+    },
+
+    async reactivate(actor: Actor, id: string): Promise<AdminUser> {
+      return db.withTransaction(async (tx) => {
+        await lockUser(tx, id, 'update');
+        const before = await repo.findAdminUser(tx, id);
+        if (!before) throw notFound();
+        if (before.isActive) return toAdminUser(before);
+        await setUserActive(tx, id, true);
+        await recordAudit(tx, {
+          actorId: actor.id,
+          action: 'user.reactivated',
+          entityType: 'user',
+          entityId: id,
+          changes: { before: { isActive: false }, after: { isActive: true } },
+          ip: actor.ip,
+          at: clock.now(),
+        });
+        return adminUserById(tx, id);
+      });
+    },
+
+    async sendPasswordReset(actor: Actor, id: string): Promise<void> {
+      await db.withTransaction(async (tx) => {
+        await lockUser(tx, id, 'update');
+        const user = await findUserById(tx, id);
+        if (!user) throw notFound();
+        if (user.isDemoProtected) {
+          throw new AppError(403, 'DEMO_PROTECTED', 'This demo account cannot be changed');
+        }
+        if (!user.isActive) {
+          throw new AppError(422, 'VALIDATION_FAILED', 'Reactivate the user first');
+        }
+        await passwordTokens.issue(tx, user, 'reset');
+        await recordAudit(tx, {
+          actorId: actor.id,
+          action: 'user.password_reset_sent',
+          entityType: 'user',
+          entityId: id,
+          ip: actor.ip,
+          at: clock.now(),
+        });
+      });
+    },
+
+    /** The filtered users as CSV text (UTF-8 BOM first) and the download filename. */
+    async exportCsv(
+      actor: Actor,
+      filters: repo.AdminUserFilters,
+    ): Promise<{ csv: string; filename: string }> {
+      const now = clock.now();
+      const rows = await repo.listAdminUsersForExport(db, filters);
+      await recordAudit(db, {
+        actorId: actor.id,
+        action: 'user.exported',
+        entityType: 'user',
+        entityId: null,
+        changes: { count: rows.length },
+        ip: actor.ip,
+        at: now,
+      });
+      const body = rows.map((r) => [
+        r.fullName,
+        r.email,
+        r.jobTitle,
+        r.departmentName ?? '',
+        r.role,
+        r.isActive ? 'Active' : 'Inactive',
+        r.phone ?? '',
+        r.extension ?? '',
+        r.location ?? '',
+        r.hiredOn ?? '',
+      ]);
+      return {
+        csv: `\uFEFF${toCsv([CSV_HEADER, ...body])}`,
+        filename: `staffhub-users-${now.toISOString().slice(0, 10)}.csv`,
+      };
     },
   };
 }

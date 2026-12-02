@@ -35,6 +35,8 @@ export const listAdminUsersQuery = pageQuery.extend({
   status: z.enum(['active', 'inactive', 'all']).default('all'),
 });
 
+export const exportAdminUsersQuery = listAdminUsersQuery.omit({ page: true, pageSize: true });
+
 export const adminUserIdParams = z.object({ id: uuid });
 
 export const createAdminUserBody = z
@@ -65,5 +67,6 @@ export const updateAdminUserBody = z
   .meta({ id: 'UpdateAdminUserRequest' });
 
 export type ListAdminUsersQuery = z.infer<typeof listAdminUsersQuery>;
+export type ExportAdminUsersQuery = z.infer<typeof exportAdminUsersQuery>;
 export type CreateAdminUserBody = z.infer<typeof createAdminUserBody>;
 export type UpdateAdminUserBody = z.infer<typeof updateAdminUserBody>;

@@ -7,9 +7,11 @@ import { validate } from '../../middleware/validate';
 import {
   adminUserIdParams,
   createAdminUserBody,
+  exportAdminUsersQuery,
   listAdminUsersQuery,
   updateAdminUserBody,
   type CreateAdminUserBody,
+  type ExportAdminUsersQuery,
   type ListAdminUsersQuery,
   type UpdateAdminUserBody,
 } from './admin-users.schemas';
@@ -39,7 +41,16 @@ export function createAdminUsersRouter({ env, db, clock, service }: Deps): Route
     res.status(201).json(await service.create(actorOf(req), req.body as CreateAdminUserBody));
   });
 
-  // Fixed-path routes such as /export.csv must be registered above the /:id routes.
+  // Fixed-path routes must be registered above the /:id routes.
+  router.get('/export.csv', validate({ query: exportAdminUsersQuery }), async (req, res) => {
+    const filters = req.validatedQuery as ExportAdminUsersQuery;
+    const { csv, filename } = await service.exportCsv(actorOf(req), filters);
+    res
+      .status(200)
+      .set('Content-Type', 'text/csv; charset=utf-8')
+      .set('Content-Disposition', `attachment; filename="${filename}"`)
+      .send(csv);
+  });
 
   router.get('/:id', validate({ params: adminUserIdParams }), async (req, res) => {
     res.json(await service.get(idOf(req)));
@@ -52,6 +63,19 @@ export function createAdminUsersRouter({ env, db, clock, service }: Deps): Route
       res.json(await service.update(actorOf(req), idOf(req), req.body as UpdateAdminUserBody));
     },
   );
+
+  router.post('/:id/deactivate', validate({ params: adminUserIdParams }), async (req, res) => {
+    res.json(await service.deactivate(actorOf(req), idOf(req)));
+  });
+
+  router.post('/:id/reactivate', validate({ params: adminUserIdParams }), async (req, res) => {
+    res.json(await service.reactivate(actorOf(req), idOf(req)));
+  });
+
+  router.post('/:id/reset-password', validate({ params: adminUserIdParams }), async (req, res) => {
+    await service.sendPasswordReset(actorOf(req), idOf(req));
+    res.status(202).json({});
+  });
 
   return router;
 }

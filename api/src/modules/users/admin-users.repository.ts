@@ -72,6 +72,23 @@ export async function listAdminUsers(
   return { rows: rows.map(mapAdminRow), total: Number(count.rows[0]?.total ?? 0) };
 }
 
+export const EXPORT_LIMIT = 5000;
+
+/** Every user matching the filters by name, capped at EXPORT_LIMIT rows. */
+export async function listAdminUsersForExport(
+  q: Queryable,
+  filters: AdminUserFilters,
+): Promise<AdminUserRow[]> {
+  const where = whereOf(filters);
+  const { rows } = await q.query<AdminUserRecord>(
+    `select ${COLUMNS}, d.name as department_name ${FROM} ${where.sql}
+     order by u.full_name, u.id
+     limit ${EXPORT_LIMIT}`,
+    where.params,
+  );
+  return rows.map(mapAdminRow);
+}
+
 export async function findAdminUser(q: Queryable, id: string): Promise<AdminUserRow | null> {
   const { rows } = await q.query<AdminUserRecord>(
     `select ${COLUMNS}, d.name as department_name ${FROM} where u.id = $1`,
@@ -119,14 +136,14 @@ export async function updateUserFields(q: Queryable, id: string, v: EditableUser
 /**
  * Locks the user and every active admin in one statement, in id order, so two admins changing
  * each other's role queue up instead of deadlocking. The target is locked even when it is not
- * an active admin.
+ * an active admin. FOR NO KEY UPDATE, so foreign-key checks on these rows are not blocked.
  */
 export async function lockUserAndActiveAdmins(q: Queryable, userId: string): Promise<void> {
   await q.query(
     `select id from users
      where id = $1 or (role = 'admin' and is_active)
      order by id
-     for update`,
+     for no key update`,
     [userId],
   );
 }
@@ -148,6 +165,13 @@ export async function departmentExists(q: Queryable, id: string): Promise<boolea
 export async function userExists(q: Queryable, id: string): Promise<boolean> {
   const { rows } = await q.query(`select 1 from users where id = $1`, [id]);
   return rows.length > 0;
+}
+
+/** Serialises manager changes so two concurrent edits cannot jointly create a loop. */
+export const MANAGER_CHANGE_LOCK = 7_020_001;
+
+export async function lockManagerChanges(q: Queryable): Promise<void> {
+  await q.query('select pg_advisory_xact_lock($1)', [MANAGER_CHANGE_LOCK]);
 }
 
 /** True when making `managerId` the manager of `userId` would be self-management or a loop. */

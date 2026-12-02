@@ -105,11 +105,15 @@ export async function updatePasswordHash(q: Queryable, id: string, hash: string)
  * Locks the user row for the rest of the transaction. Session changes take this lock first:
  * refresh takes 'share' (refreshes run in parallel), revocations take 'update' (they wait for
  * any refresh in flight, then see the token it created). Always lock the user before tokens.
+ * 'update' is FOR NO KEY UPDATE: it still conflicts with 'share', but it does not block the
+ * FOR KEY SHARE that foreign-key checks (audit_log.actor_id, users.manager_id) take on this row.
+ * Nothing changes users.id, so the weaker lock is enough.
  */
 export async function lockUser(q: Queryable, id: string, mode: 'share' | 'update'): Promise<void> {
-  await q.query(`select 1 from users where id = $1 for ${mode === 'share' ? 'share' : 'update'}`, [
-    id,
-  ]);
+  await q.query(
+    `select 1 from users where id = $1 for ${mode === 'share' ? 'share' : 'no key update'}`,
+    [id],
+  );
 }
 
 export async function setUserActive(q: Queryable, id: string, active: boolean): Promise<void> {

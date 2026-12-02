@@ -293,6 +293,16 @@ describe('PATCH /api/v1/admin/users/:id', () => {
     await adminPatch(`${BASE}/${a.id}`, { managerId: b.id }).expect(200);
   });
 
+  it('422 MANAGER_CYCLE through a deeper chain (A to B to C, then C under A)', async () => {
+    const a = (await createUser(db)).user;
+    const b = (await createUser(db)).user;
+    const c = (await createUser(db)).user;
+    await adminPatch(`${BASE}/${a.id}`, { managerId: b.id }).expect(200);
+    await adminPatch(`${BASE}/${b.id}`, { managerId: c.id }).expect(200);
+    const res = await adminPatch(`${BASE}/${c.id}`, { managerId: a.id }).expect(422);
+    expect(res.body).toMatchObject({ code: 'MANAGER_CYCLE' });
+  });
+
   it('422 for an unknown department or manager', async () => {
     const res = await adminPatch(`${BASE}/${employee.id}`, { managerId: MISSING }).expect(422);
     expect(res.body).toMatchObject({ code: 'VALIDATION_FAILED', errors: [{ path: 'managerId' }] });
@@ -307,6 +317,14 @@ describe('PATCH /api/v1/admin/users/:id', () => {
     expect(email.body).toMatchObject({ code: 'DEMO_PROTECTED' });
     await adminPatch(`${BASE}/${demo.id}`, { role: 'admin' }).expect(403);
     await adminPatch(`${BASE}/${demo.id}`, { fullName: 'Demo Renamed' }).expect(200);
+  });
+
+  it('403 DEMO_PROTECTED for a case-only email change on a demo account', async () => {
+    const demo = (await createUser(db, { isDemoProtected: true })).user;
+    const res = await adminPatch(`${BASE}/${demo.id}`, { email: demo.email.toUpperCase() }).expect(
+      403,
+    );
+    expect(res.body).toMatchObject({ code: 'DEMO_PROTECTED' });
   });
 
   it('409 EMAIL_TAKEN when the new email belongs to someone else', async () => {

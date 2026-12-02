@@ -1,0 +1,33 @@
+import type { Role } from '../../lib/tokens';
+
+/** A users row as stored, in camelCase. Never send this to a client. */
+export interface UserRow {
+  id: string;
+  email: string;
+  passwordHash: string;
+  fullName: string;
+  jobTitle: string;
+  phone: string | null;
+  extension: string | null;
+  location: string | null;
+  avatarKey: string | null;
+  departmentId: string | null;
+  managerId: string | null;
+  role: Role;
+  isActive: boolean;
+  isDemoProtected: boolean;
+  hiredOn: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** The user shape every API response uses. */
+export interface PublicUser {
+  id: string;
+  email: string;
+  fullName: string;
+  role: Role;
+  departmentId: string | null;
+  jobTitle: string;
+  avatarUrl: string | null;
+}

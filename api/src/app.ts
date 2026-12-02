@@ -18,6 +18,9 @@ import { createDepartmentsRouter } from './modules/departments/departments.route
 import { createDepartmentService } from './modules/departments/departments.service';
 import { createFilesRouter } from './modules/files/files.routes';
 import { createPasswordTokensRouter } from './modules/password-tokens/password-tokens.routes';
+import { createPasswordTokenService } from './modules/password-tokens/password-tokens.service';
+import { createAdminUsersRouter } from './modules/users/admin-users.routes';
+import { createAdminUserService } from './modules/users/admin-users.service';
 import { buildOpenApiDocument } from './openapi/document';
 
 export interface AppDeps {
@@ -79,6 +82,22 @@ export function createApp(deps: AppDeps): Express {
   app.use(
     '/api/v1/admin/departments',
     createDepartmentsAdminRouter({ env, db, clock: deps.clock, service: departments }),
+  );
+
+  const adminUsers = createAdminUserService({
+    db,
+    clock: deps.clock,
+    storage: deps.storage,
+    passwordTokens: createPasswordTokenService({
+      db,
+      clock: deps.clock,
+      env,
+      mailer: deps.mailer,
+    }),
+  });
+  app.use(
+    '/api/v1/admin/users',
+    createAdminUsersRouter({ env, db, clock: deps.clock, service: adminUsers }),
   );
 
   if (deps.extraRouter) app.use('/api/v1', deps.extraRouter);

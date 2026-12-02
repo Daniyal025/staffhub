@@ -2,11 +2,11 @@ import type { Queryable } from '../../db/db';
 import type { Role } from '../../lib/tokens';
 import type { UserRow } from './users.types';
 
-const USER_COLUMNS = `id, email, password_hash, full_name, job_title, phone, extension, location,
+export const USER_COLUMNS = `id, email, password_hash, full_name, job_title, phone, extension, location,
   avatar_key, department_id, manager_id, role, is_active, is_demo_protected, hired_on,
   created_at, updated_at`;
 
-interface UserRecord {
+export interface UserRecord {
   id: string;
   email: string;
   password_hash: string;
@@ -26,7 +26,7 @@ interface UserRecord {
   updated_at: Date;
 }
 
-function mapUserRow(r: UserRecord): UserRow {
+export function mapUserRow(r: UserRecord): UserRow {
   return {
     id: r.id,
     email: r.email,
@@ -69,13 +69,16 @@ export interface NewUser {
   role?: Role;
   departmentId?: string | null;
   jobTitle?: string;
+  managerId?: string | null;
+  hiredOn?: string | null;
   isDemoProtected?: boolean;
 }
 
 export async function insertUser(q: Queryable, input: NewUser): Promise<UserRow> {
   const { rows } = await q.query<UserRecord>(
-    `insert into users (email, password_hash, full_name, role, department_id, job_title, is_demo_protected)
-     values ($1, $2, $3, $4, $5, $6, $7)
+    `insert into users (email, password_hash, full_name, role, department_id, job_title, is_demo_protected,
+                       manager_id, hired_on)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
      returning ${USER_COLUMNS}`,
     [
       input.email.trim(),
@@ -85,6 +88,8 @@ export async function insertUser(q: Queryable, input: NewUser): Promise<UserRow>
       input.departmentId ?? null,
       input.jobTitle ?? '',
       input.isDemoProtected ?? false,
+      input.managerId ?? null,
+      input.hiredOn ?? null,
     ],
   );
   const row = rows[0];

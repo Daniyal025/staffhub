@@ -7,6 +7,7 @@ import { registry } from './registry';
 import '../modules/auth/auth.openapi';
 import '../modules/password-tokens/password-tokens.openapi';
 import '../modules/departments/departments.openapi';
+import '../modules/users/admin-users.openapi';
 
 type OpenApiDocument = ReturnType<OpenApiGeneratorV31['generateDocument']>;
 

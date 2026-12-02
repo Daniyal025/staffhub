@@ -1,0 +1,236 @@
+import type { Db, Queryable } from '../../db/db';
+import { diffFields, recordAudit } from '../../lib/audit';
+import type { Clock } from '../../lib/clock';
+import { AppError } from '../../lib/errors';
+import type { Page, PageQuery } from '../../lib/pagination';
+import type { FileStorage } from '../../lib/storage';
+import type { PasswordTokenService } from '../password-tokens/password-tokens.service';
+import type { Actor } from '../departments/departments.service';
+import * as repo from './admin-users.repository';
+import type { CreateAdminUserBody, UpdateAdminUserBody } from './admin-users.schemas';
+import { createUserPresenter } from './user-presenter';
+import { insertUser, lockUser } from './users.repository';
+import type { PublicUser } from './users.types';
+
+export type { Actor };
+
+export interface AdminUser extends PublicUser {
+  phone: string | null;
+  extension: string | null;
+  location: string | null;
+  managerId: string | null;
+  isActive: boolean;
+  isDemoProtected: boolean;
+  hiredOn: string | null;
+  createdAt: string;
+  departmentName: string | null;
+}
+
+interface Deps {
+  db: Db;
+  clock: Clock;
+  storage: FileStorage;
+  passwordTokens: PasswordTokenService;
+}
+
+/** The literal hash of an invited user: verifyPassword never matches it, so no login works. */
+const INVITED_PASSWORD_HASH = '!invited';
+
+const EDITABLE_FIELDS = [
+  'email',
+  'fullName',
+  'jobTitle',
+  'phone',
+  'extension',
+  'location',
+  'departmentId',
+  'managerId',
+  'role',
+  'hiredOn',
+] as const satisfies (keyof repo.EditableUser)[];
+
+const notFound = (): AppError => new AppError(404, 'NOT_FOUND', 'User not found');
+
+function isUniqueViolation(error: unknown): boolean {
+  return (
+    typeof error === 'object' && error !== null && (error as { code?: unknown }).code === '23505'
+  );
+}
+
+const invalidReference = (path: string, message: string): AppError =>
+  new AppError(422, 'VALIDATION_FAILED', 'The request is invalid', [{ path, message }]);
+
+export function createAdminUserService({ db, clock, storage, passwordTokens }: Deps) {
+  const present = createUserPresenter({ storage, clock });
+
+  const toAdminUser = (row: repo.AdminUserRow): AdminUser => ({
+    ...present(row),
+    phone: row.phone,
+    extension: row.extension,
+    location: row.location,
+    managerId: row.managerId,
+    isActive: row.isActive,
+    isDemoProtected: row.isDemoProtected,
+    hiredOn: row.hiredOn,
+    createdAt: row.createdAt.toISOString(),
+    departmentName: row.departmentName,
+  });
+
+  async function adminUserById(q: Queryable, id: string): Promise<AdminUser> {
+    const row = await repo.findAdminUser(q, id);
+    if (!row) throw notFound();
+    return toAdminUser(row);
+  }
+
+  /** Runs a write, turning a unique violation (only the email is unique) into EMAIL_TAKEN. */
+  async function guardDuplicateEmail<T>(fn: () => Promise<T>): Promise<T> {
+    try {
+      return await fn();
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new AppError(409, 'EMAIL_TAKEN', 'A user with this email already exists');
+      }
+      throw error;
+    }
+  }
+
+  async function requireDepartment(q: Queryable, departmentId: string): Promise<void> {
+    if (!(await repo.departmentExists(q, departmentId))) {
+      throw invalidReference('departmentId', 'Department not found');
+    }
+  }
+
+  async function requireManager(q: Queryable, managerId: string): Promise<void> {
+    if (!(await repo.userExists(q, managerId))) {
+      throw invalidReference('managerId', 'Manager not found');
+    }
+  }
+
+  return {
+    async list(filters: repo.AdminUserFilters, page: PageQuery): Promise<Page<AdminUser>> {
+      const { rows, total } = await repo.listAdminUsers(db, filters, page);
+      return { items: rows.map(toAdminUser), page: page.page, pageSize: page.pageSize, total };
+    },
+
+    get(id: string): Promise<AdminUser> {
+      return adminUserById(db, id);
+    },
+
+    async create(actor: Actor, input: CreateAdminUserBody): Promise<AdminUser> {
+      return guardDuplicateEmail(() =>
+        db.withTransaction(async (tx) => {
+          if (input.departmentId) await requireDepartment(tx, input.departmentId);
+          if (input.managerId) await requireManager(tx, input.managerId);
+          const user = await insertUser(tx, {
+            email: input.email,
+            passwordHash: INVITED_PASSWORD_HASH,
+            fullName: input.fullName,
+            ...(input.jobTitle !== undefined && { jobTitle: input.jobTitle }),
+            ...(input.role !== undefined && { role: input.role }),
+            ...(input.departmentId !== undefined && { departmentId: input.departmentId }),
+            ...(input.managerId !== undefined && { managerId: input.managerId }),
+            ...(input.hiredOn !== undefined && { hiredOn: input.hiredOn }),
+          });
+          await passwordTokens.issue(tx, user, 'invite');
+          await recordAudit(tx, {
+            actorId: actor.id,
+            action: 'user.created',
+            entityType: 'user',
+            entityId: user.id,
+            changes: {
+              after: {
+                email: user.email,
+                fullName: user.fullName,
+                jobTitle: user.jobTitle,
+                role: user.role,
+                departmentId: user.departmentId,
+                managerId: user.managerId,
+                hiredOn: user.hiredOn,
+              },
+            },
+            ip: actor.ip,
+            at: clock.now(),
+          });
+          return adminUserById(tx, user.id);
+        }),
+      );
+    },
+
+    async update(actor: Actor, id: string, input: UpdateAdminUserBody): Promise<AdminUser> {
+      return guardDuplicateEmail(() =>
+        db.withTransaction(async (tx) => {
+          // A role change also locks every active admin (in id order) for the last-admin count.
+          if (input.role === undefined) await lockUser(tx, id, 'update');
+          else await repo.lockUserAndActiveAdmins(tx, id);
+
+          const before = await repo.findAdminUser(tx, id);
+          if (!before) throw notFound();
+
+          const emailChanged =
+            input.email !== undefined && input.email.toLowerCase() !== before.email.toLowerCase();
+          const roleChanged = input.role !== undefined && input.role !== before.role;
+
+          if (before.isDemoProtected && (emailChanged || roleChanged)) {
+            throw new AppError(403, 'DEMO_PROTECTED', 'This demo account cannot be changed');
+          }
+          if (roleChanged && actor.id === id) {
+            throw new AppError(409, 'CANNOT_MODIFY_SELF', 'You cannot change your own role');
+          }
+          if (
+            roleChanged &&
+            before.role === 'admin' &&
+            before.isActive &&
+            (await repo.countOtherActiveAdmins(tx, id)) === 0
+          ) {
+            throw new AppError(409, 'LAST_ADMIN', 'At least one active admin must remain');
+          }
+
+          const after: repo.EditableUser = {
+            email: input.email ?? before.email,
+            fullName: input.fullName ?? before.fullName,
+            jobTitle: input.jobTitle ?? before.jobTitle,
+            phone: input.phone === undefined ? before.phone : input.phone,
+            extension: input.extension === undefined ? before.extension : input.extension,
+            location: input.location === undefined ? before.location : input.location,
+            departmentId:
+              input.departmentId === undefined ? before.departmentId : input.departmentId,
+            managerId: input.managerId === undefined ? before.managerId : input.managerId,
+            role: input.role ?? before.role,
+            hiredOn: input.hiredOn === undefined ? before.hiredOn : input.hiredOn,
+          };
+
+          if (after.departmentId && after.departmentId !== before.departmentId) {
+            await requireDepartment(tx, after.departmentId);
+          }
+          if (after.managerId && after.managerId !== before.managerId) {
+            await requireManager(tx, after.managerId);
+            if (await repo.wouldCreateCycle(tx, after.managerId, id)) {
+              throw new AppError(
+                422,
+                'MANAGER_CYCLE',
+                'A user cannot be their own manager, directly or through the reporting chain',
+              );
+            }
+          }
+
+          const changes = diffFields<repo.EditableUser>(before, after, [...EDITABLE_FIELDS]);
+          if (changes) {
+            await repo.updateUserFields(tx, id, after);
+            await recordAudit(tx, {
+              actorId: actor.id,
+              action: 'user.updated',
+              entityType: 'user',
+              entityId: id,
+              changes,
+              ip: actor.ip,
+              at: clock.now(),
+            });
+          }
+          return adminUserById(tx, id);
+        }),
+      );
+    },
+  };
+}
+
+export type AdminUserService = ReturnType<typeof createAdminUserService>;

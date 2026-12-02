@@ -1,7 +1,5 @@
 # Plan 01: Foundation and Authentication Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** A monorepo with a tested Express/TypeScript API that connects to PostgreSQL through SQL migrations and provides secure login, refresh-token rotation, logout, `me`, change-password and role checks, documented in OpenAPI and gated by CI.
 
 **Architecture:** `createApp(deps)` builds the Express app from injected `env`, `db`, `clock` and `logger`, so tests run the real app against a real test database. Feature modules follow route → service → repository. Repositories run hand-written parameterised SQL through a `Queryable`, so the same function works inside or outside a transaction.

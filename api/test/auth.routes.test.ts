@@ -83,6 +83,58 @@ describe('POST /api/v1/auth/login', () => {
   });
 });
 
+describe('rate limits', () => {
+  const bad = (email: string) => ({ email, password: 'Wrong-Password-9' });
+
+  it('limits one IP trying many different emails (password spraying)', async () => {
+    const limited = buildTestApp({ env: { ...testEnv, LOGIN_IP_RATE_LIMIT_PER_MINUTE: 3 } }).app;
+    for (let i = 0; i < 3; i++) {
+      await request(limited)
+        .post('/api/v1/auth/login')
+        .send(bad(`spray-${i}@staffhub.test`));
+    }
+    const res = await request(limited)
+      .post('/api/v1/auth/login')
+      .send(bad('spray-x@staffhub.test'))
+      .expect(429);
+    expect(res.body.code).toBe('RATE_LIMITED');
+  });
+
+  it('limits one email attacked from many IPs behind a trusted proxy', async () => {
+    const limited = buildTestApp({
+      env: { ...testEnv, LOGIN_RATE_LIMIT_PER_MINUTE: 3, TRUST_PROXY_HOPS: 1 },
+    }).app;
+    for (let i = 0; i < 3; i++) {
+      await request(limited)
+        .post('/api/v1/auth/login')
+        .set('X-Forwarded-For', `203.0.113.${i + 1}`)
+        .send(bad(creds.email));
+    }
+    const res = await request(limited)
+      .post('/api/v1/auth/login')
+      .set('X-Forwarded-For', '203.0.113.99')
+      .send(bad(creds.email))
+      .expect(429);
+    expect(res.body.code).toBe('RATE_LIMITED');
+  });
+
+  it('limits change-password guesses per user', async () => {
+    const limited = buildTestApp({ env: { ...testEnv, LOGIN_RATE_LIMIT_PER_MINUTE: 3 } }).app;
+    const login = await request(limited).post('/api/v1/auth/login').send(creds).expect(200);
+    const auth = { Authorization: `Bearer ${login.body.accessToken}` };
+    const guess = { currentPassword: 'Guess-Password-1', newPassword: 'New-Password-456!' };
+    for (let i = 0; i < 3; i++) {
+      await request(limited).post('/api/v1/auth/change-password').set(auth).send(guess).expect(400);
+    }
+    const res = await request(limited)
+      .post('/api/v1/auth/change-password')
+      .set(auth)
+      .send(guess)
+      .expect(429);
+    expect(res.body.code).toBe('RATE_LIMITED');
+  });
+});
+
 describe('POST /api/v1/auth/refresh', () => {
   it('web refresh uses the cookie and rotates it', async () => {
     const agent = request.agent(app);

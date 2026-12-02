@@ -8,7 +8,11 @@ import { createLogger } from './lib/logger';
 const env = loadEnv(process.env);
 const logger = createLogger(env);
 
-const db = createDb(env.DATABASE_URL);
+const db = createDb(env.DATABASE_URL, {
+  onIdleError: (err) => {
+    logger.warn({ err }, 'Idle database connection dropped');
+  },
+});
 
 const app = createApp({ env, db, clock: systemClock, logger });
 const server = app.listen(env.PORT, () => {

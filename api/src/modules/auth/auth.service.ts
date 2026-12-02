@@ -8,6 +8,7 @@ import { generateOpaqueToken, sha256Hex, signAccessToken } from '../../lib/token
 import {
   findUserByEmail,
   findUserById,
+  lockUser,
   toPublicUser,
   updatePasswordHash,
 } from '../users/users.repository';
@@ -111,9 +112,14 @@ export function createAuthService({ db, clock, env }: Deps): AuthService {
    */
   async function rotate(refreshToken: string, userAgent?: string): Promise<AuthResult | AppError> {
     return db.withTransaction(async (tx) => {
-      const now = clock.now();
-      const row = await findRefreshTokenForUpdate(tx, sha256Hex(refreshToken));
+      const tokenHash = sha256Hex(refreshToken);
+      const owner = await findRefreshToken(tx, tokenHash);
+      if (!owner) return new AppError(401, 'REFRESH_INVALID', 'Session is not valid');
+      // Lock order: user, then token. Revocations hold the user lock exclusively.
+      await lockUser(tx, owner.userId, 'share');
+      const row = await findRefreshTokenForUpdate(tx, tokenHash);
       if (!row) return new AppError(401, 'REFRESH_INVALID', 'Session is not valid');
+      const now = clock.now();
 
       if (row.revokedAt) {
         if (row.revokedReason !== 'rotated') {
@@ -166,13 +172,19 @@ export function createAuthService({ db, clock, env }: Deps): AuthService {
 
     async logout(refreshToken) {
       if (!refreshToken) return;
-      const row = await findRefreshToken(db, sha256Hex(refreshToken));
-      if (!row) return;
-      await revokeFamily(db, row.familyId, 'logout', clock.now());
+      await db.withTransaction(async (tx) => {
+        const row = await findRefreshToken(tx, sha256Hex(refreshToken));
+        if (!row) return;
+        await lockUser(tx, row.userId, 'update');
+        await revokeFamily(tx, row.familyId, 'logout', clock.now());
+      });
     },
 
     async logoutAll(userId) {
-      await revokeAllForUser(db, userId, 'logout_all', clock.now());
+      await db.withTransaction(async (tx) => {
+        await lockUser(tx, userId, 'update');
+        await revokeAllForUser(tx, userId, 'logout_all', clock.now());
+      });
     },
 
     async getUser(userId) {
@@ -196,6 +208,7 @@ export function createAuthService({ db, clock, env }: Deps): AuthService {
       }
       const newHash = await hashPassword(newPassword);
       return db.withTransaction(async (tx) => {
+        await lockUser(tx, user.id, 'update');
         await updatePasswordHash(tx, user.id, newHash);
         await revokeAllForUser(tx, user.id, 'password_changed', clock.now());
         const { result } = await issueSession(tx, user, randomUUID(), userAgent);

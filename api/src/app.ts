@@ -28,7 +28,7 @@ export function createApp(deps: AppDeps): Express {
   const app = express();
 
   app.disable('x-powered-by');
-  if (env.NODE_ENV === 'production') app.set('trust proxy', 1);
+  if (env.TRUST_PROXY_HOPS > 0) app.set('trust proxy', env.TRUST_PROXY_HOPS);
 
   app.use(pinoHttp({ logger, genReqId: genRequestId }));
   app.use(helmet());

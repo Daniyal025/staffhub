@@ -1,7 +1,9 @@
-import type { RequestHandler } from 'express';
+import type { Request, RequestHandler } from 'express';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import type { Env } from '../config/env';
 import { AppError } from '../lib/errors';
+
+type LimitEnv = Pick<Env, 'LOGIN_RATE_LIMIT_PER_MINUTE' | 'LOGIN_IP_RATE_LIMIT_PER_MINUTE'>;
 
 function emailFrom(body: unknown): string {
   if (typeof body !== 'object' || body === null) return '';
@@ -9,18 +11,33 @@ function emailFrom(body: unknown): string {
   return typeof email === 'string' ? email.trim().toLowerCase() : '';
 }
 
-/** Limits login attempts per client IP and email, to slow down password guessing. */
-export function createLoginRateLimiter(
-  env: Pick<Env, 'LOGIN_RATE_LIMIT_PER_MINUTE'>,
-): RequestHandler {
+function limiter(limit: number, key: (req: Request) => string): RequestHandler {
   return rateLimit({
     windowMs: 60_000,
-    limit: env.LOGIN_RATE_LIMIT_PER_MINUTE,
+    limit,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
-    keyGenerator: (req) => `${ipKeyGenerator(req.ip ?? '')}:${emailFrom(req.body)}`,
+    keyGenerator: key,
     handler: (_req, _res, next) => {
-      next(new AppError(429, 'RATE_LIMITED', 'Too many sign-in attempts; wait a minute'));
+      next(new AppError(429, 'RATE_LIMITED', 'Too many attempts; wait a minute and try again'));
     },
   });
+}
+
+/**
+ * Two independent login limits:
+ * - per client IP across all emails, which stops one machine spraying passwords at many accounts;
+ * - per email across all IPs, which stops a distributed attack on one account and still works
+ *   when many users share one proxy address.
+ */
+export function createLoginRateLimiters(env: LimitEnv): RequestHandler[] {
+  return [
+    limiter(env.LOGIN_IP_RATE_LIMIT_PER_MINUTE, (req) => `ip:${ipKeyGenerator(req.ip ?? '')}`),
+    limiter(env.LOGIN_RATE_LIMIT_PER_MINUTE, (req) => `email:${emailFrom(req.body)}`),
+  ];
+}
+
+/** Limits password re-checks (change-password) per signed-in user. Place after requireAuth. */
+export function createUserRateLimiter(env: LimitEnv): RequestHandler {
+  return limiter(env.LOGIN_RATE_LIMIT_PER_MINUTE, (req) => `user:${req.auth?.userId ?? ''}`);
 }

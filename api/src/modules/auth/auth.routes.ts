@@ -3,7 +3,7 @@ import type { Env } from '../../config/env';
 import type { Db } from '../../db/db';
 import type { Clock } from '../../lib/clock';
 import { authOf, createRequireAuth } from '../../middleware/auth';
-import { createLoginRateLimiter } from '../../middleware/rate-limit';
+import { createLoginRateLimiters, createUserRateLimiter } from '../../middleware/rate-limit';
 import { validate } from '../../middleware/validate';
 import {
   changePasswordBody,
@@ -66,7 +66,7 @@ export function createAuthRouter({ env, db, clock }: Deps): Router {
 
   router.post(
     '/login',
-    createLoginRateLimiter(env),
+    ...createLoginRateLimiters(env),
     validate({ body: loginBody }),
     async (req, res) => {
       const { email, password } = req.body as LoginBody;
@@ -99,6 +99,7 @@ export function createAuthRouter({ env, db, clock }: Deps): Router {
   router.post(
     '/change-password',
     requireAuth,
+    createUserRateLimiter(env),
     validate({ body: changePasswordBody }),
     async (req, res) => {
       const { currentPassword, newPassword } = req.body as ChangePasswordBody;

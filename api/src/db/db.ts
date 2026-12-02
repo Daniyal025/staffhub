@@ -18,8 +18,18 @@ export interface Db extends Queryable {
   close(): Promise<void>;
 }
 
-export function createDb(connectionString: string): Db {
+export interface DbOptions {
+  /** Called when an idle pooled connection drops (server restart, network blip). */
+  onIdleError?: (error: Error) => void;
+}
+
+export function createDb(connectionString: string, options: DbOptions = {}): Db {
   const pool = new pg.Pool({ connectionString, max: 10 });
+  // Without a listener, pg-pool re-emits idle client errors and Node crashes the process.
+  // The pool discards the broken client and opens a new one on the next query.
+  pool.on('error', (error) => {
+    options.onIdleError?.(error);
+  });
 
   return {
     query: <R extends QueryResultRow>(text: string, params?: unknown[]) =>

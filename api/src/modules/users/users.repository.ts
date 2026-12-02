@@ -108,6 +108,17 @@ export async function updatePasswordHash(q: Queryable, id: string, hash: string)
   await q.query(`update users set password_hash = $2 where id = $1`, [id, hash]);
 }
 
+/**
+ * Locks the user row for the rest of the transaction. Session changes take this lock first:
+ * refresh takes 'share' (refreshes run in parallel), revocations take 'update' (they wait for
+ * any refresh in flight, then see the token it created). Always lock the user before tokens.
+ */
+export async function lockUser(q: Queryable, id: string, mode: 'share' | 'update'): Promise<void> {
+  await q.query(`select 1 from users where id = $1 for ${mode === 'share' ? 'share' : 'update'}`, [
+    id,
+  ]);
+}
+
 export async function setUserActive(q: Queryable, id: string, active: boolean): Promise<void> {
   await q.query(`update users set is_active = $2 where id = $1`, [id, active]);
 }

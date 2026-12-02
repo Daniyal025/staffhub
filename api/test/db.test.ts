@@ -1,4 +1,6 @@
+import { createDb } from '../src/db/db';
 import { getTestDb, truncateAll } from './helpers/db';
+import { testEnv } from './helpers/env';
 
 const db = getTestDb();
 
@@ -52,5 +54,23 @@ describe('Db', () => {
       `select updated_at from departments where slug = 'it'`,
     );
     expect(rows[0]!.updated_at.getUTCFullYear()).toBeGreaterThan(2020);
+  });
+});
+
+describe('Db idle connection errors', () => {
+  it('reports a dropped idle connection instead of crashing the process', async () => {
+    const onIdleError = jest.fn();
+    const victim = createDb(testEnv.DATABASE_URL, { onIdleError });
+    try {
+      const { rows } = await victim.query<{ pid: number }>('select pg_backend_pid() as pid');
+      await db.query('select pg_terminate_backend($1)', [rows[0]!.pid]);
+      for (let i = 0; i < 50 && onIdleError.mock.calls.length === 0; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      expect(onIdleError).toHaveBeenCalledWith(expect.any(Error));
+      await expect(victim.ping()).resolves.toBeUndefined();
+    } finally {
+      await victim.close();
+    }
   });
 });

@@ -7,4 +7,5 @@ export const testEnv: Env = loadEnv({
   JWT_ACCESS_SECRET: 'test-secret-'.padEnd(48, 'x'),
   LOG_LEVEL: 'silent',
   LOGIN_RATE_LIMIT_PER_MINUTE: '1000',
+  LOGIN_IP_RATE_LIMIT_PER_MINUTE: '1000',
 });

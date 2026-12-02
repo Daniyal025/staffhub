@@ -76,5 +76,5 @@ registry.registerPath({
   summary: 'Change password; ends all other sessions and returns a new one',
   security: bearerSecurity,
   request: { headers: clientType, body: json(changePasswordBody) },
-  responses: { 200: session, ...problemResponses(400, 401, 403) },
+  responses: { 200: session, ...problemResponses(400, 401, 403, 429) },
 });

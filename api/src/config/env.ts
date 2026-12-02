@@ -22,7 +22,12 @@ const envSchema = z
           .filter((origin) => origin.length > 0),
       ),
     COOKIE_SECURE: booleanString.optional(),
+    /** Per email (login) and per user (change-password), across all IPs. */
     LOGIN_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(10),
+    /** Per client IP, across all emails (stops password spraying). */
+    LOGIN_IP_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(30),
+    /** Reverse proxies in front of the API whose X-Forwarded-For is trusted. */
+    TRUST_PROXY_HOPS: z.coerce.number().int().min(0).optional(),
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),
@@ -31,6 +36,7 @@ const envSchema = z
   .transform((env) => ({
     ...env,
     COOKIE_SECURE: env.COOKIE_SECURE ?? env.NODE_ENV === 'production',
+    TRUST_PROXY_HOPS: env.TRUST_PROXY_HOPS ?? (env.NODE_ENV === 'production' ? 1 : 0),
   }));
 
 /** Validated runtime configuration. */

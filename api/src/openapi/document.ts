@@ -1,0 +1,32 @@
+import { OpenApiGeneratorV31 } from '@asteasolutions/zod-to-openapi';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { registry } from './registry';
+
+// Each module's path registrations. Import order fixes the order in the document.
+import '../modules/auth/auth.openapi';
+
+type OpenApiDocument = ReturnType<OpenApiGeneratorV31['generateDocument']>;
+
+function apiVersion(): string {
+  // Works from src/openapi (tsx, tests) and dist/openapi (built): both are two levels below api/.
+  const file = path.join(__dirname, '..', '..', 'package.json');
+  const pkg = JSON.parse(readFileSync(file, 'utf8')) as { version: string };
+  return pkg.version;
+}
+
+let cached: OpenApiDocument | undefined;
+
+export function buildOpenApiDocument(): OpenApiDocument {
+  cached ??= new OpenApiGeneratorV31(registry.definitions).generateDocument({
+    openapi: '3.1.0',
+    info: {
+      title: 'StaffHub API',
+      version: apiVersion(),
+      description:
+        'REST API shared by the StaffHub web portal and mobile app. Errors use application/problem+json with a stable `code`.',
+    },
+    servers: [{ url: '/' }],
+  });
+  return cached;
+}

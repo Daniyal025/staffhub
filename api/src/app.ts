@@ -2,6 +2,7 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { type Express, type Router } from 'express';
 import helmet from 'helmet';
+import swaggerUi from 'swagger-ui-express';
 import { pinoHttp } from 'pino-http';
 import type { Env } from './config/env';
 import type { Db } from './db/db';
@@ -10,6 +11,7 @@ import type { Logger } from './lib/logger';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { genRequestId } from './middleware/request-id';
 import { createAuthRouter } from './modules/auth/auth.routes';
+import { buildOpenApiDocument } from './openapi/document';
 
 export interface AppDeps {
   env: Env;
@@ -42,6 +44,12 @@ export function createApp(deps: AppDeps): Express {
       res.status(503).json({ status: 'degraded', db: 'down' });
     }
   });
+
+  const openApi = buildOpenApiDocument();
+  app.get('/openapi.json', (_req, res) => {
+    res.json(openApi);
+  });
+  app.use('/docs', swaggerUi.serve, swaggerUi.setup(openApi, { customSiteTitle: 'StaffHub API' }));
 
   app.use('/api/v1/auth', createAuthRouter({ env, db, clock: deps.clock }));
 

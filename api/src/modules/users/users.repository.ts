@@ -1,0 +1,124 @@
+import type { Queryable } from '../../db/db';
+import type { Role } from '../../lib/tokens';
+import type { PublicUser, UserRow } from './users.types';
+
+const USER_COLUMNS = `id, email, password_hash, full_name, job_title, phone, extension, location,
+  avatar_key, department_id, manager_id, role, is_active, is_demo_protected, hired_on,
+  created_at, updated_at`;
+
+interface UserRecord {
+  id: string;
+  email: string;
+  password_hash: string;
+  full_name: string;
+  job_title: string;
+  phone: string | null;
+  extension: string | null;
+  location: string | null;
+  avatar_key: string | null;
+  department_id: string | null;
+  manager_id: string | null;
+  role: Role;
+  is_active: boolean;
+  is_demo_protected: boolean;
+  hired_on: string | null;
+  created_at: Date;
+  updated_at: Date;
+}
+
+function mapUserRow(r: UserRecord): UserRow {
+  return {
+    id: r.id,
+    email: r.email,
+    passwordHash: r.password_hash,
+    fullName: r.full_name,
+    jobTitle: r.job_title,
+    phone: r.phone,
+    extension: r.extension,
+    location: r.location,
+    avatarKey: r.avatar_key,
+    departmentId: r.department_id,
+    managerId: r.manager_id,
+    role: r.role,
+    isActive: r.is_active,
+    isDemoProtected: r.is_demo_protected,
+    hiredOn: r.hired_on,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  };
+}
+
+export function toPublicUser(row: UserRow): PublicUser {
+  return {
+    id: row.id,
+    email: row.email,
+    fullName: row.fullName,
+    role: row.role,
+    departmentId: row.departmentId,
+    jobTitle: row.jobTitle,
+    avatarUrl: null,
+  };
+}
+
+export async function findUserByEmail(q: Queryable, email: string): Promise<UserRow | null> {
+  const { rows } = await q.query<UserRecord>(`select ${USER_COLUMNS} from users where email = $1`, [
+    email.trim(),
+  ]);
+  return rows[0] ? mapUserRow(rows[0]) : null;
+}
+
+export async function findUserById(q: Queryable, id: string): Promise<UserRow | null> {
+  const { rows } = await q.query<UserRecord>(`select ${USER_COLUMNS} from users where id = $1`, [
+    id,
+  ]);
+  return rows[0] ? mapUserRow(rows[0]) : null;
+}
+
+export interface NewUser {
+  email: string;
+  passwordHash: string;
+  fullName: string;
+  role?: Role;
+  departmentId?: string | null;
+  jobTitle?: string;
+  isDemoProtected?: boolean;
+}
+
+export async function insertUser(q: Queryable, input: NewUser): Promise<UserRow> {
+  const { rows } = await q.query<UserRecord>(
+    `insert into users (email, password_hash, full_name, role, department_id, job_title, is_demo_protected)
+     values ($1, $2, $3, $4, $5, $6, $7)
+     returning ${USER_COLUMNS}`,
+    [
+      input.email.trim(),
+      input.passwordHash,
+      input.fullName,
+      input.role ?? 'employee',
+      input.departmentId ?? null,
+      input.jobTitle ?? '',
+      input.isDemoProtected ?? false,
+    ],
+  );
+  const row = rows[0];
+  if (!row) throw new Error('insertUser returned no row');
+  return mapUserRow(row);
+}
+
+export async function updatePasswordHash(q: Queryable, id: string, hash: string): Promise<void> {
+  await q.query(`update users set password_hash = $2 where id = $1`, [id, hash]);
+}
+
+/**
+ * Locks the user row for the rest of the transaction. Session changes take this lock first:
+ * refresh takes 'share' (refreshes run in parallel), revocations take 'update' (they wait for
+ * any refresh in flight, then see the token it created). Always lock the user before tokens.
+ */
+export async function lockUser(q: Queryable, id: string, mode: 'share' | 'update'): Promise<void> {
+  await q.query(`select 1 from users where id = $1 for ${mode === 'share' ? 'share' : 'update'}`, [
+    id,
+  ]);
+}
+
+export async function setUserActive(q: Queryable, id: string, active: boolean): Promise<void> {
+  await q.query(`update users set is_active = $2 where id = $1`, [id, active]);
+}

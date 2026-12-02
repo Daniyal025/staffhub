@@ -34,6 +34,3 @@ Thumbs.db
 # Android tooling caches
 **/android/.kotlin/
 **/android/.gradle/
-
-# Local AI tooling settings
-.claude/settings.local.json

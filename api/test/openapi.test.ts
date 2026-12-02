@@ -1,0 +1,42 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import request from 'supertest';
+import { buildOpenApiDocument } from '../src/openapi/document';
+import { buildTestApp } from './helpers/app';
+
+const { app } = buildTestApp();
+
+const AUTH_PATHS = [
+  '/api/v1/auth/login',
+  '/api/v1/auth/refresh',
+  '/api/v1/auth/logout',
+  '/api/v1/auth/logout-all',
+  '/api/v1/auth/me',
+  '/api/v1/auth/change-password',
+];
+
+describe('OpenAPI', () => {
+  it('documents every auth endpoint with problem responses', async () => {
+    const res = await request(app).get('/openapi.json').expect(200);
+    expect(res.body.openapi).toBe('3.1.0');
+    expect(res.body.info.title).toBe('StaffHub API');
+    for (const p of AUTH_PATHS) expect(res.body.paths).toHaveProperty([p]);
+    expect(res.body.paths['/api/v1/auth/login'].post.responses).toHaveProperty(['401']);
+    expect(res.body.paths['/api/v1/auth/me'].get.security).toEqual([{ bearerAuth: [] }]);
+    expect(res.body.components.schemas).toHaveProperty(['Problem']);
+    expect(res.body.components.securitySchemes).toHaveProperty(['bearerAuth']);
+    expect(res.body.components.securitySchemes).toHaveProperty(['refreshCookie']);
+  });
+
+  it('serves Swagger UI at /docs', async () => {
+    const res = await request(app).get('/docs/').expect(200);
+    expect(res.text).toMatch(/swagger-ui/);
+  });
+
+  it('committed openapi.json matches the generated document', () => {
+    const committed: unknown = JSON.parse(
+      readFileSync(path.join(__dirname, '..', 'openapi.json'), 'utf8'),
+    );
+    expect(committed).toEqual(JSON.parse(JSON.stringify(buildOpenApiDocument())));
+  });
+});

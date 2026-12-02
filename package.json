@@ -1,0 +1,22 @@
+{
+  "name": "staffhub",
+  "private": true,
+  "description": "Employee services platform: shared REST API, intranet portal and mobile app",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "api",
+    "web"
+  ],
+  "scripts": {
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm test --workspaces --if-present"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.1"
+  }
+}

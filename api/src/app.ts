@@ -1,0 +1,62 @@
+import cookieParser from 'cookie-parser';
+import cors from 'cors';
+import express, { type Express, type Router } from 'express';
+import helmet from 'helmet';
+import swaggerUi from 'swagger-ui-express';
+import { pinoHttp } from 'pino-http';
+import type { Env } from './config/env';
+import type { Db } from './db/db';
+import type { Clock } from './lib/clock';
+import type { Logger } from './lib/logger';
+import { errorHandler, notFoundHandler } from './middleware/error-handler';
+import { genRequestId } from './middleware/request-id';
+import { createAuthRouter } from './modules/auth/auth.routes';
+import { buildOpenApiDocument } from './openapi/document';
+
+export interface AppDeps {
+  env: Env;
+  db: Db;
+  clock: Clock;
+  logger: Logger;
+  /** Extra routes mounted under /api/v1 (used by tests to exercise middleware). */
+  extraRouter?: Router;
+}
+
+/** Builds the Express application without listening, so tests can drive it directly. */
+export function createApp(deps: AppDeps): Express {
+  const { env, db, logger } = deps;
+  const app = express();
+
+  app.disable('x-powered-by');
+  if (env.TRUST_PROXY_HOPS > 0) app.set('trust proxy', env.TRUST_PROXY_HOPS);
+
+  app.use(pinoHttp({ logger, genReqId: genRequestId }));
+  app.use(helmet());
+  app.use(cors({ origin: env.CORS_ORIGINS, credentials: true }));
+  app.use(express.json({ limit: '100kb' }));
+  app.use(cookieParser());
+
+  app.get('/health', async (_req, res) => {
+    try {
+      await db.ping();
+      res.status(200).json({ status: 'ok', db: 'up' });
+    } catch {
+      res.status(503).json({ status: 'degraded', db: 'down' });
+    }
+  });
+
+  const openApi = buildOpenApiDocument();
+  app.get('/openapi.json', (_req, res) => {
+    res.json(openApi);
+  });
+  app.use('/docs', swaggerUi.serve, swaggerUi.setup(openApi, { customSiteTitle: 'StaffHub API' }));
+
+  app.use('/api/v1/auth', createAuthRouter({ env, db, clock: deps.clock }));
+
+  if (deps.extraRouter) app.use('/api/v1', deps.extraRouter);
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}

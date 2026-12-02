@@ -1,0 +1,50 @@
+import type { Request, RequestHandler } from 'express';
+import type { Env } from '../config/env';
+import type { Queryable } from '../db/db';
+import type { Clock } from '../lib/clock';
+import { AppError } from '../lib/errors';
+import { verifyAccessToken, type Role } from '../lib/tokens';
+import { findUserById } from '../modules/users/users.repository';
+
+interface Deps {
+  db: Queryable;
+  clock: Clock;
+  env: Env;
+}
+
+/**
+ * Requires a valid Bearer access token for an active user and sets req.auth.
+ * The role comes from the database, so a demotion or deactivation applies immediately.
+ */
+export function createRequireAuth({ db, clock, env }: Deps): RequestHandler {
+  return async (req, _res, next) => {
+    const header = req.headers.authorization;
+    const match = header ? /^Bearer\s+(\S+)$/i.exec(header) : null;
+    const token = match?.[1];
+    if (!token) throw new AppError(401, 'UNAUTHENTICATED', 'Sign in to continue');
+
+    const claims = verifyAccessToken(token, { secret: env.JWT_ACCESS_SECRET, now: clock.now() });
+    const user = await findUserById(db, claims.sub);
+    if (!user?.isActive) {
+      throw new AppError(401, 'ACCOUNT_DISABLED', 'This account has been deactivated');
+    }
+    req.auth = { userId: user.id, role: user.role, departmentId: user.departmentId };
+    next();
+  };
+}
+
+/** The authenticated caller. Use only on routes behind requireAuth. */
+export function authOf(req: Request): NonNullable<Request['auth']> {
+  if (!req.auth) throw new AppError(401, 'UNAUTHENTICATED', 'Sign in to continue');
+  return req.auth;
+}
+
+/** Allows the request only if the authenticated user has one of the given roles. */
+export function requireRole(...roles: Role[]): RequestHandler {
+  return (req, _res, next) => {
+    if (!req.auth || !roles.includes(req.auth.role)) {
+      throw new AppError(403, 'FORBIDDEN', 'You do not have access to this resource');
+    }
+    next();
+  };
+}

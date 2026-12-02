@@ -9,6 +9,7 @@ import type { Clock } from './lib/clock';
 import type { Logger } from './lib/logger';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { genRequestId } from './middleware/request-id';
+import { createAuthRouter } from './modules/auth/auth.routes';
 
 export interface AppDeps {
   env: Env;
@@ -41,6 +42,8 @@ export function createApp(deps: AppDeps): Express {
       res.status(503).json({ status: 'degraded', db: 'down' });
     }
   });
+
+  app.use('/api/v1/auth', createAuthRouter({ env, db, clock: deps.clock }));
 
   if (deps.extraRouter) app.use('/api/v1', deps.extraRouter);
 

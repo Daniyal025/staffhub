@@ -1,4 +1,4 @@
-import type { RequestHandler } from 'express';
+import type { Request, RequestHandler } from 'express';
 import type { Env } from '../config/env';
 import type { Queryable } from '../db/db';
 import type { Clock } from '../lib/clock';
@@ -31,6 +31,12 @@ export function createRequireAuth({ db, clock, env }: Deps): RequestHandler {
     req.auth = { userId: user.id, role: user.role, departmentId: user.departmentId };
     next();
   };
+}
+
+/** The authenticated caller. Use only on routes behind requireAuth. */
+export function authOf(req: Request): NonNullable<Request['auth']> {
+  if (!req.auth) throw new AppError(401, 'UNAUTHENTICATED', 'Sign in to continue');
+  return req.auth;
 }
 
 /** Allows the request only if the authenticated user has one of the given roles. */

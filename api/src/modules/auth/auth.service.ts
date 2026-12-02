@@ -43,6 +43,8 @@ export interface AuthService {
   refresh(refreshToken: string, userAgent?: string): Promise<AuthResult>;
   logout(refreshToken: string | undefined): Promise<void>;
   logoutAll(userId: string): Promise<void>;
+  /** The caller's public profile. Throws 401 ACCOUNT_DISABLED if missing or inactive. */
+  getUser(userId: string): Promise<PublicUser>;
   changePassword(
     userId: string,
     currentPassword: string,
@@ -171,6 +173,14 @@ export function createAuthService({ db, clock, env }: Deps): AuthService {
 
     async logoutAll(userId) {
       await revokeAllForUser(db, userId, 'logout_all', clock.now());
+    },
+
+    async getUser(userId) {
+      const user = await findUserById(db, userId);
+      if (!user?.isActive) {
+        throw new AppError(401, 'ACCOUNT_DISABLED', 'This account has been deactivated');
+      }
+      return toPublicUser(user);
     },
 
     async changePassword(userId, currentPassword, newPassword, userAgent) {

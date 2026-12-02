@@ -280,6 +280,15 @@ describe('department links', () => {
     }
   });
 
+  it('normalises an upper-case scheme instead of failing the database check', async () => {
+    const dept = await createDept('Sales');
+    const res = await adminPost(`${ADMIN}/${dept.id}/links`, {
+      label: 'X',
+      url: 'HTTPS://Example.test/a',
+    }).expect(201);
+    expect((res.body as { url: string }).url).toBe('https://example.test/a');
+  });
+
   it('404s for a link of another department or an unknown department', async () => {
     const a = await createDept('Sales');
     const b = await createDept('Ops');

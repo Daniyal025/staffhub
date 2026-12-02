@@ -303,7 +303,14 @@
             "description": "Active members only"
           },
           "head": {
-            "$ref": "#/components/schemas/UserSummary"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -316,10 +323,7 @@
         ]
       },
       "UserSummary": {
-        "type": [
-          "object",
-          "null"
-        ],
+        "type": "object",
         "properties": {
           "id": {
             "type": "string",
@@ -367,7 +371,14 @@
             "description": "Active members only"
           },
           "head": {
-            "$ref": "#/components/schemas/UserSummary"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "members": {
             "type": "array",

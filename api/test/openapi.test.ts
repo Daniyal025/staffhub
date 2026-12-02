@@ -31,6 +31,16 @@ describe('OpenAPI', () => {
     expect(res.body.components.securitySchemes).toHaveProperty(['refreshCookie']);
   });
 
+  it('keeps UserSummary non-null and expresses nullability only on head', () => {
+    const schemas = buildOpenApiDocument().components?.schemas as Record<
+      string,
+      { type?: unknown; properties?: Record<string, unknown> }
+    >;
+    expect(schemas.UserSummary?.type).toBe('object');
+    const members = schemas.DepartmentPage?.properties?.members as { items: unknown };
+    expect(members.items).toEqual({ $ref: '#/components/schemas/UserSummary' });
+  });
+
   it('serves Swagger UI at /docs', async () => {
     const res = await request(app).get('/docs/').expect(200);
     expect(res.text).toMatch(/swagger-ui/);

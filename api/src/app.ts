@@ -7,7 +7,7 @@ import { pinoHttp } from 'pino-http';
 import type { Env } from './config/env';
 import type { Db } from './db/db';
 import type { Clock } from './lib/clock';
-import type { Logger } from './lib/logger';
+import { serializeRequest, type Logger } from './lib/logger';
 import type { Mailer } from './lib/mailer';
 import type { FileStorage } from './lib/storage';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
@@ -38,7 +38,7 @@ export function createApp(deps: AppDeps): Express {
   app.disable('x-powered-by');
   if (env.TRUST_PROXY_HOPS > 0) app.set('trust proxy', env.TRUST_PROXY_HOPS);
 
-  app.use(pinoHttp({ logger, genReqId: genRequestId }));
+  app.use(pinoHttp({ logger, genReqId: genRequestId, serializers: { req: serializeRequest } }));
   app.use(helmet());
   app.use(cors({ origin: env.CORS_ORIGINS, credentials: true }));
   app.use(express.json({ limit: '100kb' }));

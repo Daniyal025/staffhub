@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    name: API
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: staffhub
+          POSTGRES_PASSWORD: staffhub
+          POSTGRES_DB: staffhub_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U staffhub"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    # Throwaway values for the CI database only.
+    env:
+      NODE_ENV: test
+      TEST_DATABASE_URL: postgres://staffhub:staffhub@localhost:5432/staffhub_test?sslmode=disable
+      DATABASE_URL: postgres://staffhub:staffhub@localhost:5432/staffhub_test?sslmode=disable
+      JWT_ACCESS_SECRET: ci-only-secret-not-used-anywhere-else-0123456789
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Format
+        run: npm run format:check
+
+      - name: Lint
+        run: npm run lint -w api
+
+      - name: Typecheck
+        run: npm run typecheck -w api
+
+      - name: Migrate test database
+        run: npm run db:migrate:test -w api
+
+      - name: Test
+        run: npm test -w api -- --coverage
+
+      - name: OpenAPI document is up to date
+        run: |
+          npm run openapi:export -w api
+          git diff --exit-code api/openapi.json
+
+      - name: Build
+        run: npm run build -w api

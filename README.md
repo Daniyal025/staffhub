@@ -1,5 +1,56 @@
 # StaffHub
 
+[![CI](https://github.com/Daniyal025/staffhub/actions/workflows/ci.yml/badge.svg)](https://github.com/Daniyal025/staffhub/actions/workflows/ci.yml)
+
 StaffHub is an employee services platform for a fictional organisation. One Node.js/Express REST API, secured with JWT and backed by PostgreSQL, serves two clients: a React intranet portal (news, department pages, document library, helpdesk, admin panel) and a Flutter mobile app (announcements, staff directory, leave requests, helpdesk tickets).
 
-> Work in progress. See `docs/superpowers/specs/` for the design and `docs/superpowers/plans/` for the build plan.
+> Work in progress. The design is in `docs/superpowers/specs/` and the build plan in `docs/superpowers/plans/`.
+
+## Repository layout
+
+| Folder    | What it holds                                                           |
+| --------- | ----------------------------------------------------------------------- |
+| `api/`    | Express + TypeScript REST API, SQL migrations, seed data, tests         |
+| `web/`    | React portal (coming next)                                              |
+| `mobile/` | Flutter app                                                             |
+| `docs/`   | Design, plans, and (later) requirements, user and admin guides, runbook |
+
+## Run the API locally
+
+**Prerequisites:** Node.js 22+ and PostgreSQL 16+.
+
+1. Create a database role and two databases (one for development, one for tests):
+
+   ```sql
+   CREATE ROLE staffhub LOGIN PASSWORD '<choose-a-local-password>' CREATEDB;
+   CREATE DATABASE staffhub_dev OWNER staffhub;
+   CREATE DATABASE staffhub_test OWNER staffhub;
+   ```
+
+2. Configure the API:
+
+   ```bash
+   cp api/.env.example api/.env   # then fill in the passwords and JWT_ACCESS_SECRET
+   ```
+
+3. Install, migrate, seed and start:
+
+   ```bash
+   npm install
+   npm run db:migrate -w api
+   npm run db:seed -w api
+   npm run dev -w api
+   ```
+
+The API listens on `http://localhost:4000`. Interactive API docs are at `http://localhost:4000/docs`. The seed creates `admin@staffhub.test` and `employee@staffhub.test`, both with the password set in `SEED_DEMO_PASSWORD`.
+
+## Tests and checks
+
+```bash
+npm test -w api            # Jest + Supertest against the test database (migrations run automatically)
+npm run lint -w api        # ESLint (typescript-eslint strict)
+npm run typecheck -w api   # tsc --noEmit
+npm run format:check       # Prettier
+```
+
+CI runs all of these on every push, against a PostgreSQL 18 service container, and checks that `api/openapi.json` matches the code.

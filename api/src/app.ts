@@ -13,6 +13,9 @@ import type { FileStorage } from './lib/storage';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { genRequestId } from './middleware/request-id';
 import { createAuthRouter } from './modules/auth/auth.routes';
+import { createDepartmentsAdminRouter } from './modules/departments/departments.admin.routes';
+import { createDepartmentsRouter } from './modules/departments/departments.routes';
+import { createDepartmentService } from './modules/departments/departments.service';
 import { createFilesRouter } from './modules/files/files.routes';
 import { createPasswordTokensRouter } from './modules/password-tokens/password-tokens.routes';
 import { buildOpenApiDocument } from './openapi/document';
@@ -66,6 +69,16 @@ export function createApp(deps: AppDeps): Express {
   app.use(
     '/api/v1/auth',
     createPasswordTokensRouter({ env, db, clock: deps.clock, mailer: deps.mailer }),
+  );
+
+  const departments = createDepartmentService({ db, clock: deps.clock, storage: deps.storage });
+  app.use(
+    '/api/v1/departments',
+    createDepartmentsRouter({ env, db, clock: deps.clock, service: departments }),
+  );
+  app.use(
+    '/api/v1/admin/departments',
+    createDepartmentsAdminRouter({ env, db, clock: deps.clock, service: departments }),
   );
 
   if (deps.extraRouter) app.use('/api/v1', deps.extraRouter);

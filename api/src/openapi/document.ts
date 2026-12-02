@@ -6,6 +6,7 @@ import { registry } from './registry';
 // Each module's path registrations. Import order fixes the order in the document.
 import '../modules/auth/auth.openapi';
 import '../modules/password-tokens/password-tokens.openapi';
+import '../modules/departments/departments.openapi';
 
 type OpenApiDocument = ReturnType<OpenApiGeneratorV31['generateDocument']>;
 

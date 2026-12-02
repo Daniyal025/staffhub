@@ -1,0 +1,204 @@
+import request from 'supertest';
+import { FixedClock } from '../src/lib/clock';
+import { createPasswordTokenService } from '../src/modules/password-tokens/password-tokens.service';
+import { buildTestApp } from './helpers/app';
+import { getTestDb, truncateAll } from './helpers/db';
+import { testEnv } from './helpers/env';
+import { createUser, DEFAULT_PASSWORD } from './helpers/factories';
+
+const db = getTestDb();
+const clock = new FixedClock('2026-12-02T09:00:00.000Z');
+const { app, mailer } = buildTestApp({ clock });
+const NEW_PASSWORD = 'Brand-New-Pass-1!';
+const TOKEN_RE = /\/(?:reset-password|set-password)\?token=([A-Za-z0-9_-]{43})/;
+
+beforeEach(async () => {
+  await truncateAll(db);
+  mailer.sent = [];
+});
+
+function tokenFrom(email: string): string {
+  const match = TOKEN_RE.exec(mailer.lastTo(email)?.text ?? '');
+  if (!match?.[1]) throw new Error(`no token mailed to ${email}`);
+  return match[1];
+}
+
+function forgot(email: string): request.Test {
+  return request(app).post('/api/v1/auth/forgot-password').send({ email });
+}
+
+function reset(token: string, newPassword = NEW_PASSWORD): request.Test {
+  return request(app).post('/api/v1/auth/reset-password').send({ token, newPassword });
+}
+
+describe('POST /api/v1/auth/forgot-password', () => {
+  it('emails a reset link to an active user', async () => {
+    await createUser(db, { email: 'jane@staffhub.test' });
+    await forgot('Jane@staffhub.test ').expect(202);
+    expect(mailer.lastTo('jane@staffhub.test')).toMatchObject({
+      subject: 'Reset your StaffHub password',
+    });
+    expect(mailer.lastTo('jane@staffhub.test')!.text).toMatch(
+      /http:\/\/localhost:5173\/reset-password\?token=[A-Za-z0-9_-]{43}/,
+    );
+  });
+
+  it.each(['unknown', 'inactive', 'demo', 'active'])(
+    'gives an identical 202 {} response for a %s account',
+    async (kind) => {
+      if (kind === 'inactive') await createUser(db, { email: 'x@staffhub.test', isActive: false });
+      if (kind === 'demo')
+        await createUser(db, { email: 'x@staffhub.test', isDemoProtected: true });
+      if (kind === 'active') await createUser(db, { email: 'x@staffhub.test' });
+      const res = await forgot('x@staffhub.test');
+      expect(res.status).toBe(202);
+      expect(res.text).toBe('{}');
+      expect(mailer.sent).toHaveLength(kind === 'active' ? 1 : 0);
+    },
+  );
+
+  it('rejects a malformed email with VALIDATION_FAILED', async () => {
+    const res = await forgot('nope').expect(400);
+    expect(res.body.code).toBe('VALIDATION_FAILED');
+  });
+});
+
+describe('POST /api/v1/auth/reset-password', () => {
+  it('sets the password, ends all sessions, and the link stops working', async () => {
+    const { user } = await createUser(db, { email: 'jane@staffhub.test' });
+    const login = await request(app)
+      .post('/api/v1/auth/login')
+      .set('X-Client-Type', 'mobile')
+      .send({ email: user.email, password: DEFAULT_PASSWORD })
+      .expect(200);
+    await forgot(user.email).expect(202);
+    const token = tokenFrom(user.email);
+
+    await reset(token).expect(204);
+
+    await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: user.email, password: NEW_PASSWORD })
+      .expect(200);
+    await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: user.email, password: DEFAULT_PASSWORD })
+      .expect(401);
+    const refresh = await request(app)
+      .post('/api/v1/auth/refresh')
+      .set('X-Client-Type', 'mobile')
+      .send({ refreshToken: login.body.refreshToken })
+      .expect(401);
+    expect(refresh.body.code).toBe('REFRESH_INVALID');
+
+    const reuse = await reset(token).expect(400);
+    expect(reuse.body.code).toBe('PASSWORD_TOKEN_INVALID');
+
+    const audit = await db.query(
+      `select actor_id, entity_id from audit_log where action = 'auth.password_reset'`,
+    );
+    expect(audit.rows).toEqual([{ actor_id: user.id, entity_id: user.id }]);
+  });
+
+  it('expires a reset link after 1 hour', async () => {
+    const { user } = await createUser(db, { email: 'jane@staffhub.test' });
+    await forgot(user.email);
+    const token = tokenFrom(user.email);
+    clock.advance(3_600_001);
+    const res = await reset(token).expect(400);
+    expect(res.body.code).toBe('PASSWORD_TOKEN_INVALID');
+  });
+
+  it('a new link invalidates the previous one', async () => {
+    const { user } = await createUser(db, { email: 'jane@staffhub.test' });
+    await forgot(user.email);
+    const first = tokenFrom(user.email);
+    await forgot(user.email);
+    const second = tokenFrom(user.email);
+    expect(second).not.toBe(first);
+    await reset(first).expect(400);
+    await reset(second).expect(204);
+  });
+
+  it('rejects a short password with VALIDATION_FAILED', async () => {
+    const res = await reset('a'.repeat(43), 'short').expect(400);
+    expect(res.body.code).toBe('VALIDATION_FAILED');
+  });
+
+  it('answers a garbage token with PASSWORD_TOKEN_INVALID', async () => {
+    const res = await reset('not-a-real-token').expect(400);
+    expect(res.body.code).toBe('PASSWORD_TOKEN_INVALID');
+  });
+
+  it('refuses a demo-protected account with DEMO_PROTECTED', async () => {
+    const { user } = await createUser(db, { email: 'demo@staffhub.test' });
+    await forgot(user.email);
+    const token = tokenFrom(user.email);
+    await db.query('update users set is_demo_protected = true where id = $1', [user.id]);
+    const res = await reset(token).expect(403);
+    expect(res.body.code).toBe('DEMO_PROTECTED');
+  });
+
+  it('does not accept a link for an account deactivated after issue', async () => {
+    const { user } = await createUser(db, { email: 'gone@staffhub.test' });
+    await forgot(user.email);
+    const token = tokenFrom(user.email);
+    await db.query('update users set is_active = false where id = $1', [user.id]);
+    const res = await reset(token).expect(400);
+    expect(res.body.code).toBe('PASSWORD_TOKEN_INVALID');
+  });
+});
+
+describe('invite tokens', () => {
+  async function inviteFor(email: string): Promise<{ token: string; userId: string }> {
+    const { user } = await createUser(db, { email, fullName: 'Ada Lovelace' });
+    const svc = createPasswordTokenService({ db, clock, env: testEnv, mailer });
+    await db.withTransaction((tx) => svc.issue(tx, user, 'invite'));
+    return { token: tokenFrom(email), userId: user.id };
+  }
+
+  it('is mailed with the invite subject and set-password link, then accepted', async () => {
+    const { token, userId } = await inviteFor('ada@staffhub.test');
+    expect(mailer.lastTo('ada@staffhub.test')).toMatchObject({
+      subject: "You're invited to StaffHub",
+    });
+    expect(mailer.lastTo('ada@staffhub.test')!.text).toContain(
+      `http://localhost:5173/set-password?token=${token}`,
+    );
+    await reset(token).expect(204);
+    const audit = await db.query(
+      `select actor_id from audit_log where action = 'auth.invite_accepted'`,
+    );
+    expect(audit.rows).toEqual([{ actor_id: userId }]);
+  });
+
+  it('a reset request does not invalidate an outstanding invite', async () => {
+    const { token } = await inviteFor('ada@staffhub.test');
+    await forgot('ada@staffhub.test');
+    await reset(token).expect(204);
+  });
+});
+
+describe('GET /api/v1/auth/password-tokens/:token', () => {
+  it('returns purpose, email and full name for a valid token and 400 otherwise', async () => {
+    await createUser(db, { email: 'jane@staffhub.test', fullName: 'Jane Doe' });
+    await forgot('jane@staffhub.test');
+    const token = tokenFrom('jane@staffhub.test');
+    const ok = await request(app).get(`/api/v1/auth/password-tokens/${token}`).expect(200);
+    expect(ok.body).toEqual({
+      purpose: 'reset',
+      email: 'jane@staffhub.test',
+      fullName: 'Jane Doe',
+    });
+
+    const bad = await request(app).get('/api/v1/auth/password-tokens/nope').expect(400);
+    expect(bad.body.code).toBe('PASSWORD_TOKEN_INVALID');
+    const long = await request(app)
+      .get(`/api/v1/auth/password-tokens/${'a'.repeat(500)}`)
+      .expect(400);
+    expect(long.body.code).toBe('PASSWORD_TOKEN_INVALID');
+
+    await reset(token).expect(204);
+    await request(app).get(`/api/v1/auth/password-tokens/${token}`).expect(400);
+  });
+});

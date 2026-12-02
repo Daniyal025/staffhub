@@ -14,6 +14,7 @@ import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { genRequestId } from './middleware/request-id';
 import { createAuthRouter } from './modules/auth/auth.routes';
 import { createFilesRouter } from './modules/files/files.routes';
+import { createPasswordTokensRouter } from './modules/password-tokens/password-tokens.routes';
 import { buildOpenApiDocument } from './openapi/document';
 
 export interface AppDeps {
@@ -61,6 +62,11 @@ export function createApp(deps: AppDeps): Express {
   if (deps.files) app.use('/files', createFilesRouter({ clock: deps.clock, files: deps.files }));
 
   app.use('/api/v1/auth', createAuthRouter({ env, db, clock: deps.clock, storage: deps.storage }));
+
+  app.use(
+    '/api/v1/auth',
+    createPasswordTokensRouter({ env, db, clock: deps.clock, mailer: deps.mailer }),
+  );
 
   if (deps.extraRouter) app.use('/api/v1', deps.extraRouter);
 

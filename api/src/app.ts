@@ -4,19 +4,15 @@ import express, { type Express, type Router } from 'express';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import type { Env } from './config/env';
+import type { Db } from './db/db';
 import type { Clock } from './lib/clock';
 import type { Logger } from './lib/logger';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { genRequestId } from './middleware/request-id';
 
-/** Minimal database surface used by the app shell. Widened as features need more. */
-export interface AppDb {
-  ping(): Promise<void>;
-}
-
 export interface AppDeps {
   env: Env;
-  db: AppDb;
+  db: Db;
   clock: Clock;
   logger: Logger;
   /** Extra routes mounted under /api/v1 (used by tests to exercise middleware). */

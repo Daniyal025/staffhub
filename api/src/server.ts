@@ -1,14 +1,14 @@
 import 'dotenv/config';
 import { createApp } from './app';
 import { loadEnv } from './config/env';
+import { createDb } from './db/db';
 import { systemClock } from './lib/clock';
 import { createLogger } from './lib/logger';
 
 const env = loadEnv(process.env);
 const logger = createLogger(env);
 
-// Replaced by the real connection pool in the database task.
-const db = { ping: () => Promise.resolve(), close: () => Promise.resolve() };
+const db = createDb(env.DATABASE_URL);
 
 const app = createApp({ env, db, clock: systemClock, logger });
 const server = app.listen(env.PORT, () => {

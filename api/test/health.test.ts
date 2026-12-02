@@ -1,14 +1,17 @@
 import request from 'supertest';
 import { buildTestApp } from './helpers/app';
+import { getTestDb } from './helpers/db';
 
 describe('GET /health', () => {
   it('reports ok when the database answers', async () => {
-    const { app } = buildTestApp({ db: { ping: () => Promise.resolve() } });
+    const { app } = buildTestApp();
     await request(app).get('/health').expect(200, { status: 'ok', db: 'up' });
   });
 
   it('reports degraded when the database is down', async () => {
-    const { app } = buildTestApp({ db: { ping: () => Promise.reject(new Error('down')) } });
+    const { app } = buildTestApp({
+      db: { ...getTestDb(), ping: () => Promise.reject(new Error('down')) },
+    });
     await request(app).get('/health').expect(503, { status: 'degraded', db: 'down' });
   });
 

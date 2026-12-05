@@ -12,6 +12,7 @@ const clock = new FixedClock('2026-12-02T09:00:00.000Z');
 const { app, mailer } = buildTestApp({ clock });
 const NEW_PASSWORD = 'Brand-New-Pass-1!';
 const TOKEN_RE = /\/(?:reset-password|set-password)\?token=([0-9a-f-]{36}\.[A-Za-z0-9_-]{43})/;
+const WORKSPACE_LINE = 'Workspace: Test Organisation — http://localhost:5173/w/test-org';
 
 beforeEach(async () => {
   await truncateAll();
@@ -42,6 +43,12 @@ describe('POST /api/v1/auth/forgot-password', () => {
     expect(mailer.lastTo('jane@staffhub.test')!.text).toMatch(
       /http:\/\/localhost:5173\/reset-password\?token=[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}/,
     );
+  });
+
+  it('names the workspace and links to its sign-in page', async () => {
+    await createUser(db, { email: 'jane@staffhub.test' });
+    await forgot('jane@staffhub.test').expect(202);
+    expect(mailer.lastTo('jane@staffhub.test')!.text).toContain(WORKSPACE_LINE);
   });
 
   it.each(['unknown', 'inactive', 'demo', 'active'])(
@@ -202,9 +209,12 @@ describe('POST /api/v1/auth/reset-password', () => {
 });
 
 describe('invite tokens', () => {
-  async function inviteFor(email: string): Promise<{ token: string; userId: string }> {
+  async function inviteFor(
+    email: string,
+    env = testEnv,
+  ): Promise<{ token: string; userId: string }> {
     const { user } = await createUser(db, { email, fullName: 'Ada Lovelace' });
-    const svc = createPasswordTokenService({ db, clock, env: testEnv, mailer });
+    const svc = createPasswordTokenService({ db, clock, env, mailer });
     await db
       .forOrg(TEST_ORG_ID)
       .withTransaction((tx) => svc.issue(tx, TEST_ORG_ID, user, 'invite'));
@@ -219,11 +229,19 @@ describe('invite tokens', () => {
     expect(mailer.lastTo('ada@staffhub.test')!.text).toContain(
       `http://localhost:5173/set-password?token=${token}`,
     );
+    expect(mailer.lastTo('ada@staffhub.test')!.text).toContain(WORKSPACE_LINE);
     await reset(token).expect(204);
     const audit = await owner.query(
       `select actor_id from audit_log where action = 'auth.invite_accepted'`,
     );
     expect(audit.rows).toEqual([{ actor_id: userId }]);
+  });
+
+  it('builds the workspace link without a doubled slash when APP_WEB_URL ends in one', async () => {
+    await inviteFor('ada@staffhub.test', { ...testEnv, APP_WEB_URL: 'https://intranet.example/' });
+    const text = mailer.lastTo('ada@staffhub.test')!.text;
+    expect(text).toContain('Workspace: Test Organisation — https://intranet.example/w/test-org');
+    expect(text).toContain('https://intranet.example/set-password?token=');
   });
 
   it('a reset request does not invalidate an outstanding invite', async () => {
@@ -234,7 +252,7 @@ describe('invite tokens', () => {
 });
 
 describe('GET /api/v1/auth/password-tokens/:token', () => {
-  it('returns purpose, email and full name for a valid token and 400 otherwise', async () => {
+  it('returns purpose, email, full name and workspace for a valid token and 400 otherwise', async () => {
     await createUser(db, { email: 'jane@staffhub.test', fullName: 'Jane Doe' });
     await forgot('jane@staffhub.test');
     const token = tokenFrom('jane@staffhub.test');
@@ -243,6 +261,7 @@ describe('GET /api/v1/auth/password-tokens/:token', () => {
       purpose: 'reset',
       email: 'jane@staffhub.test',
       fullName: 'Jane Doe',
+      workspace: { slug: 'test-org', name: 'Test Organisation' },
     });
 
     const bad = await request(app).get('/api/v1/auth/password-tokens/nope').expect(400);

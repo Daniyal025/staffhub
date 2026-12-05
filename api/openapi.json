@@ -285,12 +285,29 @@
           },
           "fullName": {
             "type": "string"
+          },
+          "workspace": {
+            "type": "object",
+            "properties": {
+              "slug": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "slug",
+              "name"
+            ],
+            "description": "The workspace the user signs in to once the password is set"
           }
         },
         "required": [
           "purpose",
           "email",
-          "fullName"
+          "fullName",
+          "workspace"
         ]
       },
       "ResetPasswordRequest": {

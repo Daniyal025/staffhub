@@ -17,6 +17,9 @@ export const passwordTokenInfo = z
     purpose: z.enum(['invite', 'reset']),
     email: z.string(),
     fullName: z.string(),
+    workspace: z
+      .object({ slug: z.string(), name: z.string() })
+      .meta({ description: 'The workspace the user signs in to once the password is set' }),
   })
   .meta({ id: 'PasswordTokenInfo' });
 

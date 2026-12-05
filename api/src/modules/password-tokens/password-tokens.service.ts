@@ -6,6 +6,7 @@ import { AppError } from '../../lib/errors';
 import type { Mailer } from '../../lib/mailer';
 import { hashPassword } from '../../lib/password';
 import { generateOrgToken, parseOrgToken, sha256Hex } from '../../lib/tokens';
+import { findOrganization } from '../organization/organization.repository';
 import { resolveActiveWorkspace } from '../workspaces/resolve-workspace';
 import { revokeAllForUser } from '../auth/refresh-tokens.repository';
 import {
@@ -33,6 +34,8 @@ export interface PasswordTokenInfo {
   purpose: PasswordTokenPurpose;
   email: string;
   fullName: string;
+  /** Where the user signs in once the password is set. */
+  workspace: { slug: string; name: string };
 }
 
 export interface PasswordTokenService {
@@ -70,6 +73,8 @@ export function createPasswordTokenService(deps: {
     user: UserRow,
     purpose: PasswordTokenPurpose,
   ): Promise<void> {
+    const org = await findOrganization(q, orgId);
+    if (!org) throw new Error(`organisation ${orgId} is not visible to this transaction`);
     const now = clock.now();
     const token = generateOrgToken(orgId);
     await invalidateOpenTokens(q, user.id, purpose, now);
@@ -80,17 +85,19 @@ export function createPasswordTokenService(deps: {
       expiresAt: new Date(now.getTime() + TTL_MS[purpose]),
     });
     const base = env.APP_WEB_URL.replace(/\/+$/, '');
+    // Sign-in needs the workspace, so every mail says which one and links to its sign-in page.
+    const workspaceLine = `Workspace: ${org.name} — ${base}/w/${org.slug}`;
     if (purpose === 'invite') {
       await mailer.send({
         to: user.email,
         subject: "You're invited to StaffHub",
-        text: `Hello ${user.fullName},\n\nYou have been invited to StaffHub. Set your password here (the link works once and expires in 72 hours):\n\n${base}/set-password?token=${token}\n`,
+        text: `Hello ${user.fullName},\n\nYou have been invited to StaffHub. Set your password here (the link works once and expires in 72 hours):\n\n${base}/set-password?token=${token}\n\n${workspaceLine}\n`,
       });
     } else {
       await mailer.send({
         to: user.email,
         subject: 'Reset your StaffHub password',
-        text: `Hello ${user.fullName},\n\nReset your StaffHub password here (the link works once and expires in 1 hour):\n\n${base}/reset-password?token=${token}\n\nIf you did not ask for this, you can ignore this email.\n`,
+        text: `Hello ${user.fullName},\n\nReset your StaffHub password here (the link works once and expires in 1 hour):\n\n${base}/reset-password?token=${token}\n\n${workspaceLine}\n\nIf you did not ask for this, you can ignore this email.\n`,
       });
     }
   }
@@ -124,7 +131,14 @@ export function createPasswordTokenService(deps: {
       if (!usable(row, clock.now())) throw invalidToken();
       const user = await findUserById(scoped, row.userId);
       if (!user?.isActive) throw invalidToken();
-      return { purpose: row.purpose, email: user.email, fullName: user.fullName };
+      const org = await findOrganization(scoped, parsed.orgId);
+      if (!org) throw invalidToken();
+      return {
+        purpose: row.purpose,
+        email: user.email,
+        fullName: user.fullName,
+        workspace: { slug: org.slug, name: org.name },
+      };
     },
 
     async complete(token, newPassword, context = {}) {

@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { AppError } from './errors';
+import { isUuid } from './uuid';
 
 /** `owner` is only accepted by the database from Plan 03 Task 5; the type allows it now. */
 export type Role = 'employee' | 'admin' | 'owner';
@@ -75,5 +76,5 @@ export function generateOrgToken(orgId: string): string {
 /** The organisation named by a token, or null if the token is not in the org-prefixed shape. */
 export function parseOrgToken(token: string): { orgId: string } | null {
   const match = ORG_TOKEN.exec(token);
-  return match?.[1] ? { orgId: match[1] } : null;
+  return match?.[1] && isUuid(match[1]) ? { orgId: match[1] } : null;
 }

@@ -100,6 +100,14 @@ describe('POST /api/v1/auth/forgot-password', () => {
     expect(info.body.code).toBe('PASSWORD_TOKEN_INVALID');
   });
 
+  it('a token with a non-RFC uuid prefix is PASSWORD_TOKEN_INVALID, not a 500', async () => {
+    const forged = `aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.${'a'.repeat(43)}`;
+    const info = await request(app).get(`/api/v1/auth/password-tokens/${forged}`).expect(400);
+    expect(info.body.code).toBe('PASSWORD_TOKEN_INVALID');
+    const res = await reset(forged).expect(400);
+    expect(res.body.code).toBe('PASSWORD_TOKEN_INVALID');
+  });
+
   it('rejects a malformed email with VALIDATION_FAILED', async () => {
     const res = await forgot('nope').expect(400);
     expect(res.body.code).toBe('VALIDATION_FAILED');

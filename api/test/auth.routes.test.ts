@@ -159,7 +159,11 @@ describe('POST /api/v1/auth/login', () => {
 });
 
 describe('rate limits', () => {
-  const bad = (email: string) => ({ email, password: 'Wrong-Password-9' });
+  const bad = (email: string) => ({
+    workspace: 'test-org',
+    email,
+    password: 'Wrong-Password-9',
+  });
 
   it('limits one IP trying many different emails (password spraying)', async () => {
     const limited = buildTestApp({ env: { ...testEnv, LOGIN_IP_RATE_LIMIT_PER_MINUTE: 3 } }).app;
@@ -173,6 +177,18 @@ describe('rate limits', () => {
       .send(bad('spray-x@staffhub.test'))
       .expect(429);
     expect(res.body.code).toBe('RATE_LIMITED');
+  });
+
+  it('shares one per-email bucket across spellings of a workspace, but not across workspaces', async () => {
+    const limited = buildTestApp({ env: { ...testEnv, LOGIN_RATE_LIMIT_PER_MINUTE: 2 } }).app;
+    const attempt = (workspace: string) =>
+      request(limited)
+        .post('/api/v1/auth/login')
+        .send({ ...bad(creds.email), workspace });
+    await attempt('TEST-ORG').expect(401);
+    await attempt(' test-org ').expect(401);
+    await attempt('test-org').expect(429);
+    await attempt('other-org').expect(404);
   });
 
   it('limits one email attacked from many IPs behind a trusted proxy', async () => {
@@ -256,6 +272,17 @@ describe('POST /api/v1/auth/refresh', () => {
     await refreshWith(real).expect(200);
   });
 
+  it('a token with a non-RFC uuid prefix is REFRESH_INVALID, not a 500', async () => {
+    const secretPart = (await mobileLogin()).split('.')[1];
+    for (const prefix of [
+      'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      '00000000-0000-0000-0000-000000000002',
+    ]) {
+      const res = await refreshWith(`${prefix}.${secretPart}`).expect(401);
+      expect(res.body.code).toBe('REFRESH_INVALID');
+    }
+  });
+
   it('a legacy token without an org prefix is REFRESH_INVALID', async () => {
     const real = await mobileLogin();
     const res = await refreshWith(real.split('.')[1]!).expect(401);
@@ -276,6 +303,14 @@ describe('logout and session endpoints', () => {
     expect(setCookieHeader(res)).toMatch(/Expires=Thu, 01 Jan 1970/);
     const after = await agent.post('/api/v1/auth/refresh').expect(401);
     expect(after.body.code).toBe('REFRESH_INVALID');
+  });
+
+  it('logout with a non-RFC uuid prefix answers 204 and clears the cookie', async () => {
+    const res = await request(app)
+      .post('/api/v1/auth/logout')
+      .set('Cookie', `staffhub_rt=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.${'a'.repeat(43)}`)
+      .expect(204);
+    expect(setCookieHeader(res)).toMatch(/Expires=Thu, 01 Jan 1970/);
   });
 
   it('logout clears the cookie even when the body is malformed', async () => {

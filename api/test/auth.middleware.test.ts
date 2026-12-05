@@ -53,16 +53,10 @@ describe('requireAuth', () => {
     expect(res.body.code).toBe('UNAUTHENTICATED');
   });
 
-  it('exposes the caller on req.auth', async () => {
+  it('requireAuth exposes the caller, including orgId, on req.auth', async () => {
     const { accessToken, userId } = await login();
     const res = await request(app).get('/api/v1/whoami').set(bearer(accessToken)).expect(200);
     expect(res.body).toEqual({ orgId: TEST_ORG_ID, userId, role: 'employee', departmentId: null });
-  });
-
-  it('requireAuth puts orgId on req.auth', async () => {
-    const { accessToken } = await login();
-    const res = await request(app).get('/api/v1/whoami').set(bearer(accessToken)).expect(200);
-    expect(res.body.orgId).toBe(TEST_ORG_ID);
   });
 
   it('401 TOKEN_INVALID for a tampered token, never 500', async () => {

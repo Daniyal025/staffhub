@@ -98,6 +98,8 @@ describe('org-prefixed tokens', () => {
     ['a non-uuid prefix', `not-a-uuid.${secretPart}`],
     ['an uppercase uuid', `${lettered.toUpperCase()}.${secretPart}`],
     ['a short secret', `${org}.${'a'.repeat(42)}`],
+    ['a non-RFC uuid (variant)', `aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.${secretPart}`],
+    ['a non-RFC uuid (version)', `00000000-0000-0000-0000-000000000002.${secretPart}`],
     ['trailing characters', `${org}.${secretPart}x`],
   ])('parseOrgToken rejects %s', (_label, token) => {
     expect(parseOrgToken(token)).toBeNull();

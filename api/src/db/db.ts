@@ -1,5 +1,5 @@
 import pg, { type QueryResult, type QueryResultRow } from 'pg';
-import { z } from 'zod';
+import { isUuid } from '../lib/uuid';
 import type { OrgStatus } from '../lib/organization-types';
 
 // Return DATE columns as 'YYYY-MM-DD' strings, not JS Dates shifted by the server's time zone.
@@ -95,8 +95,6 @@ export async function runInTransaction<T>(
   }
 }
 
-const orgIdSchema = z.uuid();
-
 export function createDb(connectionString: string, options: DbOptions = {}): Db {
   const pool = createPool(connectionString, options);
 
@@ -120,7 +118,7 @@ export function createDb(connectionString: string, options: DbOptions = {}): Db 
     },
 
     forOrg(orgId: string): OrgDb {
-      if (!orgIdSchema.safeParse(orgId).success) throw new Error('forOrg requires a uuid');
+      if (!isUuid(orgId)) throw new Error('forOrg requires a uuid');
       const withTransaction = <T>(fn: (tx: Queryable) => Promise<T>): Promise<T> =>
         runInTransaction(pool, fn, async (client) => {
           // is_local = true: the setting dies with the transaction, so a pooled connection never leaks it.

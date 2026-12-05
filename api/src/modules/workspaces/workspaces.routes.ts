@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import type { Env } from '../../config/env';
 import type { Db } from '../../db/db';
+import type { Logger } from '../../lib/logger';
 import type { Mailer } from '../../lib/mailer';
 import { createLoginIpRateLimiter, createLoginRateLimiters } from '../../middleware/rate-limit';
 import { validate } from '../../middleware/validate';
@@ -16,11 +17,12 @@ interface Deps {
   env: Env;
   db: Db;
   mailer: Mailer;
+  logger: Logger;
 }
 
 /** Public workspace routes under /api/v1/workspaces, used before signing in. */
-export function createWorkspacesRouter({ env, db, mailer }: Deps): Router {
-  const service = createWorkspaceService({ db, env, mailer });
+export function createWorkspacesRouter({ env, db, mailer, logger }: Deps): Router {
+  const service = createWorkspaceService({ db, env, mailer, logger });
   const router = Router();
 
   // Always 202 with an empty body, so it never reveals whether an address has an account.

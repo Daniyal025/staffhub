@@ -77,7 +77,7 @@ export function createApp(deps: AppDeps): Express {
 
   if (deps.files) app.use('/files', createFilesRouter({ clock: deps.clock, files: deps.files }));
 
-  app.use('/api/v1/workspaces', createWorkspacesRouter({ env, db, mailer: deps.mailer }));
+  app.use('/api/v1/workspaces', createWorkspacesRouter({ env, db, mailer: deps.mailer, logger }));
 
   app.use('/api/v1/auth', createAuthRouter({ env, db, clock: deps.clock, storage: deps.storage }));
 

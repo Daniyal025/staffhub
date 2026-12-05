@@ -1,5 +1,9 @@
+import { Writable } from 'node:stream';
+import { pino } from 'pino';
 import request from 'supertest';
 import { FixedClock } from '../src/lib/clock';
+import type { Mailer } from '../src/lib/mailer';
+import { setUserActive } from '../src/modules/users/users.repository';
 import { buildTestApp } from './helpers/app';
 import { createOrg, getPlatformTestDb, getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
 import { createUser, DEFAULT_PASSWORD } from './helpers/factories';
@@ -36,6 +40,8 @@ describe('GET /api/v1/workspaces/{slug}', () => {
     ['33 characters', 'x'.repeat(33)],
     ['café', encodeURIComponent('café')],
     ['..%2Fadmin', '..%2Fadmin'],
+    ['%E0%A4%A', '%E0%A4%A'],
+    ['%', '%'],
   ])("GET /workspaces/{slug} answers 400 for '%s'", async (_label, segment) => {
     const res = await request(app).get(`/api/v1/workspaces/${segment}`).expect(400);
     expect(res.body.code).toBe('VALIDATION_FAILED');
@@ -95,6 +101,30 @@ describe('POST /api/v1/workspaces/find', () => {
     expect(mailer.sent).toHaveLength(0);
   });
 
+  it('find still answers 202 when the mail fails, and logs no address', async () => {
+    await createUser(db, { email });
+    const lines: string[] = [];
+    const sink = new Writable({
+      write(chunk: Buffer, _encoding, done) {
+        lines.push(chunk.toString());
+        done();
+      },
+    });
+    const failing: Mailer = {
+      send: () => Promise.reject(new Error(`550 mailbox unavailable: ${email}`)),
+    };
+    const { app: broken } = buildTestApp({
+      mailer: failing,
+      logger: pino({ level: 'warn' }, sink),
+    });
+
+    const res = await request(broken).post('/api/v1/workspaces/find').send({ email }).expect(202);
+    expect(res.body).toEqual({});
+    const log = lines.join('');
+    expect(log).toContain('Find-workspace mail failed');
+    expect(log).not.toContain(email);
+  });
+
   it('find answers 400 VALIDATION_FAILED for a malformed address', async () => {
     const res = await request(app)
       .post('/api/v1/workspaces/find')
@@ -134,6 +164,43 @@ describe('workspace status checks', () => {
       .send({ refreshToken: session.refreshToken })
       .expect(403);
     expect(refresh.body.code).toBe('WORKSPACE_SUSPENDED');
+  });
+
+  it('suspension keeps the refresh session: once restored, the same refresh token works', async () => {
+    await createUser(db, { email: creds.email });
+    const session = await signIn();
+    const refresh = () =>
+      request(app)
+        .post('/api/v1/auth/refresh')
+        .set('X-Client-Type', 'mobile')
+        .send({ refreshToken: session.refreshToken });
+
+    await setOrgStatus(TEST_ORG_ID, 'suspended');
+    const blocked = await refresh().expect(403);
+    expect(blocked.body.code).toBe('WORKSPACE_SUSPENDED');
+
+    await setOrgStatus(TEST_ORG_ID, 'active');
+    await refresh().expect(200);
+  });
+
+  it('a deactivated user of a suspended workspace gets ACCOUNT_DISABLED: the account is checked first', async () => {
+    const { user } = await createUser(db, { email: creds.email });
+    const session = await signIn();
+    await setUserActive(db.forOrg(TEST_ORG_ID), user.id, false);
+    await setOrgStatus(TEST_ORG_ID, 'suspended');
+
+    const me = await request(app)
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${session.accessToken}`)
+      .expect(401);
+    expect(me.body.code).toBe('ACCOUNT_DISABLED');
+
+    const refresh = await request(app)
+      .post('/api/v1/auth/refresh')
+      .set('X-Client-Type', 'mobile')
+      .send({ refreshToken: session.refreshToken })
+      .expect(401);
+    expect(refresh.body.code).toBe('ACCOUNT_DISABLED');
   });
 
   it('a workspace pending deletion mid-session answers 401 ACCOUNT_DISABLED', async () => {

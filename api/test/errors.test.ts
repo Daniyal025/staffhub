@@ -15,6 +15,9 @@ extraRouter.post(
 extraRouter.get('/search', validate({ query: z.object({ q: z.string().min(2) }) }), (req, res) => {
   res.json(req.validatedQuery);
 });
+extraRouter.get('/items/:id', (req, res) => {
+  res.json({ id: req.params.id });
+});
 extraRouter.get('/half', (_req, res) => {
   res.write('x');
   throw new Error('late');
@@ -66,6 +69,16 @@ describe('problem+json errors', () => {
     await request(app).get('/api/v1/search?q=abc').expect(200, { q: 'abc' });
     const res = await request(app).get('/api/v1/search?q=a').expect(400);
     expect(res.body.errors[0].path).toBe('q');
+  });
+
+  it('answers 400 VALIDATION_FAILED for a malformed percent-escape in a path parameter', async () => {
+    const res = await request(app).get('/api/v1/items/%E0%A4%A').expect(400);
+    expect(res.headers['content-type']).toMatch(/application\/problem\+json/);
+    expect(res.body).toMatchObject({
+      status: 400,
+      code: 'VALIDATION_FAILED',
+      errors: [{ path: 'params', message: expect.any(String) }],
+    });
   });
 
   it('maps other body-parser client errors to their 4xx status', async () => {

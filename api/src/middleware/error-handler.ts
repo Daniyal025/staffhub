@@ -53,6 +53,14 @@ function toAppError(error: unknown): AppError | undefined {
   if (hasType(error) && error.type === 'entity.too.large') {
     return new AppError(413, 'PAYLOAD_TOO_LARGE', 'The request body is too large');
   }
+  // The router throws a URIError with status 400 (but not marked expose) when it cannot decode a
+  // path parameter such as '%E0%A4%A'. The raw value is not echoed back. A URIError without that
+  // status came from our own code and stays a 500.
+  if (error instanceof URIError && (error as URIError & { status?: unknown }).status === 400) {
+    return new AppError(400, 'VALIDATION_FAILED', 'The request is invalid', [
+      { path: 'params', message: 'A path parameter is not valid percent-encoding' },
+    ]);
+  }
   if (isClientError(error)) {
     return new AppError(
       error.status,

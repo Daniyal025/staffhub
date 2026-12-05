@@ -2,12 +2,13 @@ import type { Queryable } from '../../db/db';
 import type { Role } from '../../lib/tokens';
 import type { UserRow } from './users.types';
 
-export const USER_COLUMNS = `id, email, password_hash, full_name, job_title, phone, extension, location,
+export const USER_COLUMNS = `id, org_id, email, password_hash, full_name, job_title, phone, extension, location,
   avatar_key, department_id, manager_id, role, is_active, is_demo_protected, hired_on,
   created_at, updated_at`;
 
 export interface UserRecord {
   id: string;
+  org_id: string;
   email: string;
   password_hash: string;
   full_name: string;
@@ -29,6 +30,7 @@ export interface UserRecord {
 export function mapUserRow(r: UserRecord): UserRow {
   return {
     id: r.id,
+    orgId: r.org_id,
     email: r.email,
     passwordHash: r.password_hash,
     fullName: r.full_name,

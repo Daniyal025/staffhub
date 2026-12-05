@@ -1,0 +1,228 @@
+import pg from 'pg';
+import type { Queryable } from '../src/db/db';
+import { createOrg, getOwnerTestDb, getPlatformTestDb, getTestDb, truncateAll } from './helpers/db';
+import { testEnv } from './helpers/env';
+
+const TENANT_TABLES = [
+  'users',
+  'departments',
+  'department_links',
+  'refresh_tokens',
+  'password_tokens',
+  'audit_log',
+];
+
+const db = getTestDb();
+const owner = getOwnerTestDb();
+
+interface OrgRows {
+  orgId: string;
+  departmentId: string;
+  userId: string;
+}
+
+let a: OrgRows;
+let b: OrgRows;
+
+/** One row in every tenant table, inserted through the app role for that organisation. */
+async function seedOrg(slug: string): Promise<OrgRows> {
+  const org = await createOrg({ slug });
+  return db.forOrg(org.id).withTransaction(async (tx) => {
+    const dept = await tx.query<{ id: string }>(
+      `insert into departments (name, slug) values ($1, $2) returning id`,
+      [`Operations ${slug}`, `operations-${slug}`],
+    );
+    const departmentId = dept.rows[0]!.id;
+    await tx.query(
+      `insert into department_links (department_id, label, url) values ($1, 'Rota', 'https://rota.test')`,
+      [departmentId],
+    );
+    const user = await tx.query<{ id: string }>(
+      `insert into users (email, password_hash, full_name, department_id)
+       values ($1, 'h', 'Person', $2) returning id`,
+      [`person@${slug}.test`, departmentId],
+    );
+    const userId = user.rows[0]!.id;
+    await tx.query(
+      `insert into refresh_tokens (user_id, family_id, token_hash, expires_at)
+       values ($1, gen_random_uuid(), $2, now() + interval '1 day')`,
+      [userId, `refresh-${slug}`],
+    );
+    await tx.query(
+      `insert into password_tokens (user_id, purpose, token_hash, expires_at)
+       values ($1, 'reset', $2, now() + interval '1 hour')`,
+      [userId, `password-${slug}`],
+    );
+    await tx.query(
+      `insert into audit_log (actor_id, action, entity_type, entity_id)
+       values ($1, 'test.seeded', 'user', $1)`,
+      [userId],
+    );
+    return { orgId: org.id, departmentId, userId };
+  });
+}
+
+async function countRows(q: Queryable, table: string): Promise<number> {
+  const { rows } = await q.query<{ n: number }>(`select count(*)::int as n from ${table}`);
+  return rows[0]!.n;
+}
+
+beforeEach(async () => {
+  await truncateAll();
+  a = await seedOrg('org-a');
+  b = await seedOrg('org-b');
+});
+
+describe('tenancy', () => {
+  it('every table except organizations and schema_migrations is a tenant table with forced RLS and both policies', async () => {
+    const { rows } = await owner.query<{
+      table: string;
+      rls: boolean;
+      forced: boolean;
+      hasOrgId: boolean;
+      policies: string[];
+    }>(
+      `select c.relname as table,
+              c.relrowsecurity as rls,
+              c.relforcerowsecurity as forced,
+              exists (select 1 from pg_attribute att
+                       where att.attrelid = c.oid and att.attname = 'org_id' and not att.attisdropped)
+                as "hasOrgId",
+              array(select p.polname || ':' || r.rolname
+                      from pg_policy p
+                      cross join lateral unnest(p.polroles) as pr(oid)
+                      join pg_roles r on r.oid = pr.oid
+                     where p.polrelid = c.oid
+                     order by 1) as policies
+         from pg_class c
+         join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'public' and c.relkind in ('r', 'p')`,
+    );
+    const byName = new Map(rows.map((row) => [row.table, row]));
+    expect([...byName.keys()].sort()).toEqual(
+      [...TENANT_TABLES, 'organizations', 'schema_migrations'].sort(),
+    );
+    for (const table of TENANT_TABLES) {
+      expect({ table, ...byName.get(table) }).toEqual({
+        table,
+        rls: true,
+        forced: true,
+        hasOrgId: true,
+        policies: ['platform_access:staffhub_platform', 'tenant_isolation:staffhub_app'],
+      });
+    }
+    expect(byName.get('organizations')).toMatchObject({
+      rls: true,
+      forced: true,
+      policies: ['org_self:staffhub_app', 'platform_access:staffhub_platform'],
+    });
+  });
+
+  it('with no organisation set the app role sees zero rows in every tenant table and no organisations', async () => {
+    const client = new pg.Client({ connectionString: testEnv.DATABASE_URL });
+    await client.connect();
+    try {
+      const { rows } = await client.query<{ user: string }>('select current_user as user');
+      expect(rows[0]?.user).toBe('staffhub_app');
+      for (const table of TENANT_TABLES) {
+        expect({ table, count: await countRows(client, table) }).toEqual({ table, count: 0 });
+      }
+      expect(await countRows(client, 'organizations')).toBe(0);
+    } finally {
+      await client.end();
+    }
+  });
+
+  it("with organisation A set the app role sees exactly A's rows and only A in organizations", async () => {
+    await db.forOrg(a.orgId).withTransaction(async (tx) => {
+      for (const table of TENANT_TABLES) {
+        const { rows } = await tx.query<{ org_id: string }>(`select org_id from ${table}`);
+        expect({ table, orgIds: rows.map((row) => row.org_id) }).toEqual({
+          table,
+          orgIds: [a.orgId],
+        });
+      }
+      const orgs = await tx.query<{ id: string }>('select id from organizations');
+      expect(orgs.rows.map((row) => row.id)).toEqual([a.orgId]);
+    });
+  });
+
+  it("inserting a row tagged with organisation B inside A's transaction fails with 42501", async () => {
+    await expect(
+      db
+        .forOrg(a.orgId)
+        .query(`insert into departments (org_id, name, slug) values ($1, 'Smuggled', 'smuggled')`, [
+          b.orgId,
+        ]),
+    ).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it('updating a row to move it to organisation B fails with 42501', async () => {
+    await expect(
+      db
+        .forOrg(a.orgId)
+        .query(`update audit_log set org_id = $1 where actor_id = $2`, [b.orgId, a.userId]),
+    ).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it("a reference to another organisation's row fails the composite foreign key with 23503", async () => {
+    const scoped = db.forOrg(a.orgId);
+    await expect(
+      scoped.query(
+        `insert into users (email, password_hash, full_name, department_id)
+         values ('x@org-a.test', 'h', 'X', $1)`,
+        [b.departmentId],
+      ),
+    ).rejects.toMatchObject({ code: '23503' });
+    await expect(
+      scoped.query(`update users set manager_id = $1 where id = $2`, [b.userId, a.userId]),
+    ).rejects.toMatchObject({ code: '23503' });
+    await expect(
+      scoped.query(
+        `insert into department_links (department_id, label, url) values ($1, 'x', 'https://x.test')`,
+        [b.departmentId],
+      ),
+    ).rejects.toMatchObject({ code: '23503' });
+  });
+
+  it('deleting a manager nulls manager_id but keeps org_id', async () => {
+    const scoped = db.forOrg(a.orgId);
+    const manager = await scoped.query<{ id: string }>(
+      `insert into users (email, password_hash, full_name) values ('boss@org-a.test', 'h', 'Boss')
+       returning id`,
+    );
+    await scoped.query('update users set manager_id = $1 where id = $2', [
+      manager.rows[0]!.id,
+      a.userId,
+    ]);
+    await scoped.query('delete from users where id = $1', [manager.rows[0]!.id]);
+    const { rows } = await scoped.query<{ manager_id: string | null; org_id: string }>(
+      'select manager_id, org_id from users where id = $1',
+      [a.userId],
+    );
+    expect(rows).toEqual([{ manager_id: null, org_id: a.orgId }]);
+  });
+
+  it('the same email may exist once per organisation, and twice in one fails with 23505', async () => {
+    const insert = (orgId: string, email: string) =>
+      db
+        .forOrg(orgId)
+        .query(`insert into users (email, password_hash, full_name) values ($1, 'h', 'Alice')`, [
+          email,
+        ]);
+    await insert(a.orgId, 'alice@x.test');
+    await insert(b.orgId, 'alice@x.test');
+    await expect(insert(a.orgId, 'ALICE@x.test')).rejects.toMatchObject({ code: '23505' });
+  });
+
+  it('deleting an organisation through the platform role removes its rows from every tenant table and leaves B intact', async () => {
+    await getPlatformTestDb().query('delete from organizations where id = $1', [a.orgId]);
+    for (const table of TENANT_TABLES) {
+      const { rows } = await owner.query<{ org_id: string }>(`select org_id from ${table}`);
+      expect({ table, orgIds: rows.map((row) => row.org_id) }).toEqual({
+        table,
+        orgIds: [b.orgId],
+      });
+    }
+  });
+});

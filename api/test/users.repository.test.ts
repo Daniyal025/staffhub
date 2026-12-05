@@ -31,6 +31,7 @@ describe('users repository', () => {
   it('maps rows to camelCase with defaults', async () => {
     const { user } = await createUser(db, { role: 'admin', fullName: 'Ada Admin' });
     expect(user).toMatchObject({
+      orgId: TEST_ORG_ID,
       fullName: 'Ada Admin',
       role: 'admin',
       isActive: true,

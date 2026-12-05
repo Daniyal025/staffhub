@@ -28,7 +28,7 @@ async function seedDepartments(q: Queryable): Promise<number> {
   for (const d of SEED_DEPARTMENTS) {
     const res = await q.query(
       `insert into departments (name, slug, description) values ($1, $2, $3)
-       on conflict (slug) do nothing`,
+       on conflict (org_id, slug) do nothing`,
       [d.name, d.slug, d.description],
     );
     created += res.rowCount ?? 0;
@@ -59,7 +59,7 @@ async function seedDemoUsers(q: Queryable, password: string): Promise<number> {
     const res = await q.query(
       `insert into users (email, password_hash, full_name, job_title, role, department_id, is_demo_protected)
        values ($1, $2, $3, $4, $5, (select id from departments where slug = $6), true)
-       on conflict (email) do nothing`,
+       on conflict (org_id, email) do nothing`,
       [u.email, passwordHash, u.fullName, u.jobTitle, u.role, u.dept],
     );
     created += res.rowCount ?? 0;
@@ -77,7 +77,7 @@ async function seedPeople(q: Queryable, people: SeedPerson[]): Promise<Set<strin
           department_id, role, hired_on)
        values ($1, $2, $3, $4, $5, $6, $7,
                (select id from departments where slug = $8), 'employee', $9)
-       on conflict (email) do nothing`,
+       on conflict (org_id, email) do nothing`,
       [
         p.email,
         UNUSABLE_PASSWORD_HASH,

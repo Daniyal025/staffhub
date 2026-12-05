@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { buildTestApp } from './helpers/app';
 import { bearerFor } from './helpers/auth';
-import { getOwnerTestDb, getTestDb, truncateAll } from './helpers/db';
+import { getOwnerTestDb, getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
 import { createUser } from './helpers/factories';
 
 const db = getTestDb();
@@ -9,10 +9,12 @@ const owner = getOwnerTestDb();
 const { app } = buildTestApp();
 
 async function createDepartment(name: string): Promise<string> {
-  const { rows } = await owner.query<{ id: string }>(
-    `insert into departments (name, slug) values ($1, $2) returning id`,
-    [name, name.toLowerCase()],
-  );
+  const { rows } = await db
+    .forOrg(TEST_ORG_ID)
+    .query<{ id: string }>(`insert into departments (name, slug) values ($1, $2) returning id`, [
+      name,
+      name.toLowerCase(),
+    ]);
   const row = rows[0];
   if (!row) throw new Error('no department');
   return row.id;

@@ -4,6 +4,7 @@ import { buildTestApp } from './helpers/app';
 import { createOrg, getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
 import { testEnv } from './helpers/env';
 import { createUser, DEFAULT_PASSWORD } from './helpers/factories';
+import { findUserById } from '../src/modules/users/users.repository';
 
 const db = getTestDb();
 const creds = {
@@ -11,7 +12,7 @@ const creds = {
   email: 'employee@staffhub.test',
   password: DEFAULT_PASSWORD,
 };
-const { app } = buildTestApp();
+const { app, mailer } = buildTestApp();
 
 beforeEach(async () => {
   await truncateAll();
@@ -155,6 +156,55 @@ describe('POST /api/v1/auth/login', () => {
         password: 'Wrong-Password-9',
       })
       .expect(401);
+  });
+});
+
+describe('one email in two workspaces', () => {
+  const email = 'alice@x.test';
+  const P1 = 'Test-Org-Pass-1!';
+  const P2 = 'Other-Org-Pass-2!';
+  const resetLink = /\/reset-password\?token=(([0-9a-f-]{36})\.[A-Za-z0-9_-]{43})/;
+
+  it('the same email in two workspaces signs in to each separately', async () => {
+    const other = await createOrg({ slug: 'other-org' });
+    await createUser(db, { email, password: P1 });
+    const { user: otherAlice } = await createUser(db, { email, password: P2, orgId: other.id });
+
+    const wrong = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ workspace: 'other-org', email, password: P1 })
+      .expect(401);
+    expect(wrong.body.code).toBe('INVALID_CREDENTIALS');
+
+    const right = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ workspace: 'other-org', email, password: P2 })
+      .expect(200);
+    const claims = jwt.decode(right.body.accessToken as string) as { org: string; sub: string };
+    expect(claims).toMatchObject({ org: other.id, sub: otherAlice.id });
+
+    await request(app)
+      .post('/api/v1/auth/forgot-password')
+      .send({ workspace: 'test-org', email })
+      .expect(202);
+    const match = resetLink.exec(mailer.lastTo(email)?.text ?? '');
+    expect(match?.[2]).toBe(TEST_ORG_ID);
+    const token = match?.[1];
+    await request(app)
+      .post('/api/v1/auth/reset-password')
+      .send({ token, newPassword: 'Reset-Pass-3!' })
+      .expect(204);
+
+    const otherAfter = await findUserById(db.forOrg(other.id), otherAlice.id);
+    expect(otherAfter?.passwordHash).toBe(otherAlice.passwordHash);
+    await request(app)
+      .post('/api/v1/auth/login')
+      .send({ workspace: 'other-org', email, password: P2 })
+      .expect(200);
+    await request(app)
+      .post('/api/v1/auth/login')
+      .send({ workspace: 'test-org', email, password: 'Reset-Pass-3!' })
+      .expect(200);
   });
 });
 

@@ -95,9 +95,11 @@ describe('GET /api/v1/admin/users', () => {
   });
 
   it('filters by role, department and search', async () => {
-    const { rows } = await owner.query<{ id: string }>(
-      `insert into departments (name, slug) values ('Sales', 'sales') returning id`,
-    );
+    const { rows } = await db
+      .forOrg(TEST_ORG_ID)
+      .query<{ id: string }>(
+        `insert into departments (name, slug) values ('Sales', 'sales') returning id`,
+      );
     const deptId = rows[0]?.id;
     await createUser(db, { fullName: 'Fatima Sales', departmentId: deptId ?? null });
     const byRole = (await adminGet(`${BASE}?role=admin`).expect(200)).body as ListBody;

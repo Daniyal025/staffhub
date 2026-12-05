@@ -19,8 +19,8 @@ export default tseslint.config(
     languageOptions: {
       globals: { ...globals.node },
       parserOptions: {
-        // src/modules/x.ts is the stand-in file test/lint-boundaries.test.ts lints from stdin.
-        projectService: { allowDefaultProject: ['src/modules/x.ts'] },
+        // src/<dir>/x.ts is the stand-in file test/lint-boundaries.test.ts lints from stdin.
+        projectService: { allowDefaultProject: ['src/*/x.ts'] },
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -33,7 +33,18 @@ export default tseslint.config(
     },
   },
   {
-    // Request code reaches the database only through Db.forOrg, never the platform pool or pg itself.
+    // pg is only for the database layers; scripts/, db/seed/ and test/ sit outside src/.
+    files: ['src/**/*.ts'],
+    ignores: ['src/db/**', 'src/platform/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { paths: [{ name: 'pg', message: 'Use Db.forOrg(orgId) instead of pg directly.' }] },
+      ],
+    },
+  },
+  {
+    // Request code also must not reach the platform pool (this block replaces the one above for these files).
     files: ['src/modules/**/*.ts', 'src/middleware/**/*.ts', 'src/app.ts'],
     rules: {
       'no-restricted-imports': [
@@ -42,7 +53,7 @@ export default tseslint.config(
           paths: [{ name: 'pg', message: 'Use Db.forOrg(orgId) instead of pg directly.' }],
           patterns: [
             {
-              group: ['**/platform/**'],
+              group: ['**/platform', '**/platform/**'],
               message: 'Request code must not use the platform database.',
             },
           ],

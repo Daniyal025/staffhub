@@ -134,27 +134,40 @@ export async function updateUserFields(q: Queryable, id: string, v: EditableUser
 }
 
 /**
- * Locks the user and every active admin in one statement, in id order, so two admins changing
- * each other's role queue up instead of deadlocking. The target is locked even when it is not
- * an active admin. FOR NO KEY UPDATE, so foreign-key checks on these rows are not blocked.
+ * Locks the user and every active admin or owner in one statement, in id order, so two admins
+ * changing each other's role queue up instead of deadlocking. The target is locked even when it
+ * is not an active admin. FOR NO KEY UPDATE, so foreign-key checks on these rows are not blocked.
  */
 export async function lockUserAndActiveAdmins(q: Queryable, userId: string): Promise<void> {
   await q.query(
     `select id from users
-     where id = $1 or (role = 'admin' and is_active)
+     where id = $1 or (role in ('admin', 'owner') and is_active)
      order by id
      for no key update`,
     [userId],
   );
 }
 
-/** Active admins other than `exceptId`. Call it while holding lockUserAndActiveAdmins. */
+/**
+ * Locks the given users in one statement, in id order, so transactions that lock overlapping
+ * sets queue up instead of deadlocking.
+ */
+export async function lockUsersInOrder(q: Queryable, ids: string[]): Promise<void> {
+  await q.query(`select 1 from users where id = any($1) order by id for no key update`, [ids]);
+}
+
+/** Active admins and owners other than `exceptId`. Call it while holding lockUserAndActiveAdmins. */
 export async function countOtherActiveAdmins(q: Queryable, exceptId: string): Promise<number> {
   const { rows } = await q.query<{ n: string }>(
-    `select count(*) as n from users where role = 'admin' and is_active and id <> $1`,
+    `select count(*) as n from users
+     where role in ('admin', 'owner') and is_active and id <> $1`,
     [exceptId],
   );
   return Number(rows[0]?.n ?? 0);
+}
+
+export async function setUserRole(q: Queryable, id: string, role: Role): Promise<void> {
+  await q.query(`update users set role = $2 where id = $1`, [id, role]);
 }
 
 export async function departmentExists(q: Queryable, id: string): Promise<boolean> {

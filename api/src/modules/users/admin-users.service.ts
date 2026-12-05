@@ -53,6 +53,13 @@ const EDITABLE_FIELDS = [
 
 const notFound = (): AppError => new AppError(404, 'NOT_FOUND', 'User not found');
 
+const ownerProtected = (): AppError =>
+  new AppError(
+    403,
+    'OWNER_PROTECTED',
+    'The organisation owner cannot be changed this way; transfer ownership first',
+  );
+
 function isUniqueViolation(error: unknown): boolean {
   return (
     typeof error === 'object' && error !== null && (error as { code?: unknown }).code === '23505'
@@ -191,6 +198,11 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
           if (before.isDemoProtected && (emailChanged || roleChanged)) {
             throw new AppError(403, 'DEMO_PROTECTED', 'This demo account cannot be changed');
           }
+          // Only the owner may change the owner's email: otherwise an admin could redirect the
+          // owner's password reset to an address they control.
+          if (before.role === 'owner' && (roleChanged || (emailChanged && actor.id !== id))) {
+            throw ownerProtected();
+          }
           if (roleChanged && actor.id === id) {
             throw new AppError(409, 'CANNOT_MODIFY_SELF', 'You cannot change your own role');
           }
@@ -267,6 +279,7 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
         if (actor.id === id) {
           throw new AppError(409, 'CANNOT_MODIFY_SELF', 'You cannot deactivate your own account');
         }
+        if (before.role === 'owner') throw ownerProtected();
         if (before.isDemoProtected) {
           throw new AppError(403, 'DEMO_PROTECTED', 'This demo account cannot be changed');
         }
@@ -316,6 +329,7 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
         await lockUser(tx, id, 'update');
         const user = await findUserById(tx, id);
         if (!user) throw notFound();
+        if (user.role === 'owner') throw ownerProtected();
         if (user.isDemoProtected) {
           throw new AppError(403, 'DEMO_PROTECTED', 'This demo account cannot be changed');
         }

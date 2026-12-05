@@ -5,7 +5,7 @@ export const publicUserSchema = z
     id: z.uuid(),
     email: z.email(),
     fullName: z.string(),
-    role: z.enum(['employee', 'admin']),
+    role: z.enum(['employee', 'admin', 'owner']),
     departmentId: z.uuid().nullable(),
     jobTitle: z.string(),
     avatarUrl: z.url().nullable(),

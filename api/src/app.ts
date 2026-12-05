@@ -19,6 +19,11 @@ import { createDepartmentService } from './modules/departments/departments.servi
 import { createDirectoryRouter } from './modules/directory/directory.routes';
 import { createDirectoryService } from './modules/directory/directory.service';
 import { createFilesRouter } from './modules/files/files.routes';
+import {
+  createOrganizationAdminRouter,
+  createOrganizationRouter,
+} from './modules/organization/organization.routes';
+import { createOrganizationService } from './modules/organization/organization.service';
 import { createPasswordTokensRouter } from './modules/password-tokens/password-tokens.routes';
 import { createPasswordTokenService } from './modules/password-tokens/password-tokens.service';
 import { createAdminUsersRouter } from './modules/users/admin-users.routes';
@@ -76,6 +81,16 @@ export function createApp(deps: AppDeps): Express {
   app.use(
     '/api/v1/auth',
     createPasswordTokensRouter({ env, db, clock: deps.clock, mailer: deps.mailer }),
+  );
+
+  const organization = createOrganizationService({ db, clock: deps.clock });
+  app.use(
+    '/api/v1/organization',
+    createOrganizationRouter({ env, db, clock: deps.clock, service: organization }),
+  );
+  app.use(
+    '/api/v1/admin/organization',
+    createOrganizationAdminRouter({ env, db, clock: deps.clock, service: organization }),
   );
 
   const departments = createDepartmentService({ db, clock: deps.clock, storage: deps.storage });

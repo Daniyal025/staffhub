@@ -74,6 +74,23 @@ describe('RBAC sweep', () => {
     expect(failures).toEqual([]);
   });
 
+  it('the owner passes every admin route', async () => {
+    const { user } = await createUser(db, { role: 'owner' });
+    const headers = bearerFor(user);
+    const failures: string[] = [];
+    for (const route of documentedRoutes()) {
+      if (!route.template.startsWith('/api/v1/admin/')) continue;
+      const res = await call(route, headers);
+      if (res.status === 403 || res.status === 401) {
+        const code = (res.body as { code?: string }).code;
+        failures.push(
+          `${route.method.toUpperCase()} ${route.template} -> ${String(res.status)} ${String(code)}`,
+        );
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+
   it('every protected route answers 401 without a token', async () => {
     const failures: string[] = [];
     for (const route of documentedRoutes()) {

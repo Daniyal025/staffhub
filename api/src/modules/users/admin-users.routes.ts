@@ -2,7 +2,7 @@ import { Router, type Request } from 'express';
 import type { Env } from '../../config/env';
 import type { Db } from '../../db/db';
 import type { Clock } from '../../lib/clock';
-import { authOf, createRequireAuth, requireRole } from '../../middleware/auth';
+import { authOf, createRequireAuth, requireAdmin } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
 import {
   adminUserIdParams,
@@ -34,7 +34,7 @@ const idOf = (req: Request): string => (req.params as { id: string }).id;
 /** Admin user management under /api/v1/admin/users. Every route is behind the admin guard. */
 export function createAdminUsersRouter({ env, db, clock, service }: Deps): Router {
   const router = Router();
-  router.use(createRequireAuth({ db, clock, env }), requireRole('admin'));
+  router.use(createRequireAuth({ db, clock, env }), requireAdmin());
 
   router.get('/', validate({ query: listAdminUsersQuery }), async (req, res) => {
     const { page, pageSize, ...filters } = req.validatedQuery as ListAdminUsersQuery;

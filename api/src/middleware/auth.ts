@@ -53,3 +53,8 @@ export function requireRole(...roles: Role[]): RequestHandler {
     next();
   };
 }
+
+/** Allows owners and admins: the guard for every /api/v1/admin route. */
+export function requireAdmin(): RequestHandler {
+  return requireRole('owner', 'admin');
+}

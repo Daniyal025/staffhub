@@ -1,14 +1,15 @@
 import request from 'supertest';
 import { buildTestApp } from './helpers/app';
 import { bearerFor } from './helpers/auth';
-import { getTestDb, truncateAll } from './helpers/db';
+import { getOwnerTestDb, getTestDb, truncateAll } from './helpers/db';
 import { createUser } from './helpers/factories';
 
 const db = getTestDb();
+const owner = getOwnerTestDb();
 const { app } = buildTestApp();
 
 async function createDepartment(name: string): Promise<string> {
-  const { rows } = await db.query<{ id: string }>(
+  const { rows } = await owner.query<{ id: string }>(
     `insert into departments (name, slug) values ($1, $2) returning id`,
     [name, name.toLowerCase()],
   );
@@ -19,7 +20,7 @@ async function createDepartment(name: string): Promise<string> {
 
 async function setFields(id: string, fields: Record<string, unknown>): Promise<void> {
   for (const [column, value] of Object.entries(fields)) {
-    await db.query(`update users set ${column} = $2 where id = $1`, [id, value]);
+    await owner.query(`update users set ${column} = $2 where id = $1`, [id, value]);
   }
 }
 

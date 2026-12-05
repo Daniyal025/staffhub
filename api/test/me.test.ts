@@ -3,12 +3,13 @@ import { join } from 'node:path';
 import request from 'supertest';
 import { buildTestApp } from './helpers/app';
 import { bearerFor } from './helpers/auth';
-import { getTestDb, truncateAll } from './helpers/db';
+import { getOwnerTestDb, getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
 import { createUser } from './helpers/factories';
 import { jpegBuffer, pngBuffer } from './helpers/files';
 import { TEST_STORAGE_DIR } from './helpers/storage';
 
 const db = getTestDb();
+const owner = getOwnerTestDb();
 const { app, deps } = buildTestApp();
 
 let me: Awaited<ReturnType<typeof createUser>>['user'];
@@ -21,7 +22,7 @@ beforeEach(async () => {
 });
 
 async function avatarKey(): Promise<string | null> {
-  const { rows } = await db.query<{ avatar_key: string | null }>(
+  const { rows } = await owner.query<{ avatar_key: string | null }>(
     'select avatar_key from users where id = $1',
     [me.id],
   );
@@ -29,12 +30,12 @@ async function avatarKey(): Promise<string | null> {
 }
 
 function filesFor(userId: string): string[] {
-  const dir = join(TEST_STORAGE_DIR, 'avatars', userId);
+  const dir = join(TEST_STORAGE_DIR, 'orgs', TEST_ORG_ID, 'avatars', userId);
   return existsSync(dir) ? readdirSync(dir) : [];
 }
 
 const auditActions = async (): Promise<string[]> =>
-  (await db.query<{ action: string }>('select action from audit_log')).rows
+  (await owner.query<{ action: string }>('select action from audit_log')).rows
     .map((r) => r.action)
     .sort();
 
@@ -57,7 +58,7 @@ describe('PATCH /api/v1/me/profile', () => {
       directReports: [],
       manager: null,
     });
-    const { rows } = await db.query<{ actor_id: string; entity_id: string; changes: unknown }>(
+    const { rows } = await owner.query<{ actor_id: string; entity_id: string; changes: unknown }>(
       `select actor_id, entity_id, changes from audit_log where action = 'user.profile_updated'`,
     );
     expect(rows).toHaveLength(1);
@@ -112,7 +113,7 @@ describe('PATCH /api/v1/me/profile', () => {
       .set(auth)
       .send({ role: 'admin', fullName: 'Hacked', phone: '1' })
       .expect(200);
-    const { rows } = await db.query<{ role: string; full_name: string }>(
+    const { rows } = await owner.query<{ role: string; full_name: string }>(
       'select role, full_name from users where id = $1',
       [me.id],
     );
@@ -125,6 +126,20 @@ describe('PUT /api/v1/me/avatar', () => {
     await request(app).put('/api/v1/me/avatar').attach('avatar', pngBuffer, 'me.png').expect(401);
   });
 
+  it('a new avatar is stored under orgs/<orgId>/', async () => {
+    await request(app)
+      .put('/api/v1/me/avatar')
+      .set(auth)
+      .attach('avatar', pngBuffer, 'me.png')
+      .expect(200);
+    const { rows } = await getOwnerTestDb().query<{ avatar_key: string }>(
+      'select avatar_key from users where id = $1',
+      [me.id],
+    );
+    const key = rows[0]?.avatar_key ?? '';
+    expect(key.startsWith(`orgs/${TEST_ORG_ID}/`)).toBe(true);
+  });
+
   it('uploads a PNG avatar and returns a working signed URL', async () => {
     const res = await request(app)
       .put('/api/v1/me/avatar')
@@ -133,14 +148,14 @@ describe('PUT /api/v1/me/avatar', () => {
       .expect(200);
     const url = new URL((res.body as { avatarUrl: string }).avatarUrl);
     const key = await avatarKey();
-    expect(key).toMatch(new RegExp(`^avatars/${me.id}/[0-9a-f-]{36}\\.png$`));
+    expect(key).toMatch(new RegExp(`^orgs/${TEST_ORG_ID}/avatars/${me.id}/[0-9a-f-]{36}\\.png$`));
     const file = await request(app)
       .get(url.pathname + url.search)
       .responseType('blob');
     expect(file.status).toBe(200);
     expect(file.headers['content-type']).toBe('image/png');
     expect(await auditActions()).toEqual(['user.avatar_updated']);
-    const { rows } = await db.query<{ changes: unknown }>('select changes from audit_log');
+    const { rows } = await owner.query<{ changes: unknown }>('select changes from audit_log');
     expect(JSON.stringify(rows[0]?.changes)).not.toContain('http');
   });
 
@@ -238,7 +253,13 @@ describe('PUT /api/v1/me/avatar', () => {
 
   it('removes the new file when the database update fails', async () => {
     const failing = buildTestApp({
-      db: { ...db, withTransaction: () => Promise.reject(new Error('boom')) },
+      db: {
+        ...db,
+        forOrg: (orgId) => ({
+          ...db.forOrg(orgId),
+          withTransaction: () => Promise.reject(new Error('boom')),
+        }),
+      },
     });
     await request(failing.app)
       .put('/api/v1/me/avatar')

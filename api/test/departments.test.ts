@@ -2,10 +2,11 @@ import request from 'supertest';
 import type { UserRow } from '../src/modules/users/users.types';
 import { buildTestApp } from './helpers/app';
 import { bearerFor } from './helpers/auth';
-import { getTestDb, truncateAll } from './helpers/db';
+import { getOwnerTestDb, getTestDb, truncateAll } from './helpers/db';
 import { createUser } from './helpers/factories';
 
 const db = getTestDb();
+const owner = getOwnerTestDb();
 
 /** Moves one millisecond per reading, so audit rows written in one test sort in call order. */
 let tick = 0;
@@ -45,7 +46,7 @@ interface AuditRow {
 }
 
 async function audits(): Promise<AuditRow[]> {
-  const { rows } = await db.query<AuditRow>(
+  const { rows } = await owner.query<AuditRow>(
     'select action, entity_type, entity_id, changes from audit_log order by at',
   );
   return rows;
@@ -59,7 +60,7 @@ describe('GET /api/v1/departments', () => {
   it('lists departments by name with active member counts and head', async () => {
     const sales = await createDept('Sales');
     const eng = await createDept('Engineering', { headUserId: admin.id });
-    await db.query('update users set department_id = $1 where id = any($2)', [
+    await owner.query('update users set department_id = $1 where id = any($2)', [
       eng.id,
       [admin.id, employee.id],
     ]);

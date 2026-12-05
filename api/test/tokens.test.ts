@@ -23,6 +23,7 @@ const badRolePayload: Record<string, unknown> = {
   role: 'root',
   dept: null,
 };
+const missingOrgPayload = { sub: claims.sub, role: 'admin', dept: null };
 const nonUuidSubPayload: Record<string, unknown> = {
   sub: 'not-a-uuid',
   org: claims.org,
@@ -59,7 +60,7 @@ describe('access tokens', () => {
     ['bad role claim', () => jwt.sign(badRolePayload, secret)],
     ['non-uuid sub', () => jwt.sign(nonUuidSubPayload, secret)],
     ['missing sub', () => jwt.sign({ org: claims.org, role: 'admin', dept: null }, secret)],
-    ['missing org', () => jwt.sign({ sub: claims.sub, role: 'admin', dept: null }, secret)],
+    ['missing org', () => jwt.sign(missingOrgPayload, secret)],
   ])('rejects %s with TOKEN_INVALID', (_label, make) => {
     expect(() => verifyAccessToken(make(), { secret, now })).toThrow(
       expect.objectContaining({ code: 'TOKEN_INVALID', status: 401 }),

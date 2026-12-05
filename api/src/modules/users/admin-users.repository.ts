@@ -171,7 +171,9 @@ export async function userExists(q: Queryable, id: string): Promise<boolean> {
 export const MANAGER_CHANGE_LOCK = 7_020_001;
 
 export async function lockManagerChanges(q: Queryable): Promise<void> {
-  await q.query('select pg_advisory_xact_lock($1)', [MANAGER_CHANGE_LOCK]);
+  await q.query('select pg_advisory_xact_lock($1, hashtext(app_current_org()::text))', [
+    MANAGER_CHANGE_LOCK,
+  ]);
 }
 
 /** True when making `managerId` the manager of `userId` would be self-management or a loop. */

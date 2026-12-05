@@ -19,6 +19,7 @@ import {
 /** Who is acting on their own account, for the audit row. */
 export interface Self {
   id: string;
+  orgId: string;
   ip: string | null;
 }
 
@@ -50,7 +51,7 @@ export function createMeService({ db, clock, storage, logger, directory }: Deps)
 
   return {
     async updateProfile(self: Self, input: UpdateProfileBody): Promise<DirectoryProfile> {
-      await db.withTransaction(async (tx) => {
+      await db.forOrg(self.orgId).withTransaction(async (tx) => {
         await lockUser(tx, self.id, 'update');
         const before = await findUserById(tx, self.id);
         if (!before) throw new AppError(404, 'NOT_FOUND', 'Person not found');
@@ -73,7 +74,7 @@ export function createMeService({ db, clock, storage, logger, directory }: Deps)
           at: clock.now(),
         });
       });
-      return directory.getProfile(self.id);
+      return directory.getProfile(self.orgId, self.id);
     },
 
     /** Stores the new file first, swaps the key in one transaction, then drops the old file. */
@@ -87,12 +88,12 @@ export function createMeService({ db, clock, storage, logger, directory }: Deps)
         );
       }
       const { extension, contentType } = IMAGE_TYPES[type];
-      const key = `avatars/${self.id}/${randomUUID()}.${extension}`;
+      const key = `orgs/${self.orgId}/avatars/${self.id}/${randomUUID()}.${extension}`;
       await storage.put(key, file, contentType);
 
       let oldKey: string | null;
       try {
-        oldKey = await db.withTransaction(async (tx) => {
+        oldKey = await db.forOrg(self.orgId).withTransaction(async (tx) => {
           await lockUser(tx, self.id, 'update');
           const previous = await findAvatarKey(tx, self.id);
           await setAvatarKey(tx, self.id, key);
@@ -123,7 +124,7 @@ export function createMeService({ db, clock, storage, logger, directory }: Deps)
 
     /** Clears the avatar. Having none already is fine. */
     async removeAvatar(self: Self): Promise<void> {
-      const oldKey = await db.withTransaction(async (tx) => {
+      const oldKey = await db.forOrg(self.orgId).withTransaction(async (tx) => {
         await lockUser(tx, self.id, 'update');
         const previous = await findAvatarKey(tx, self.id);
         if (!previous) return null;

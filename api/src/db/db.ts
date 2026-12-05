@@ -27,22 +27,12 @@ export interface WorkspaceRef {
   status: OrgStatus;
 }
 
-export interface Db extends Queryable {
+export interface Db {
   ping(): Promise<void>;
   /** Returns a handle whose every statement runs with `app.org_id` set to orgId. */
   forOrg(orgId: string): OrgDb;
   /** Looks a workspace up by its slug (case-insensitive) without choosing an organisation. */
   resolveWorkspace(slug: string): Promise<WorkspaceRef | null>;
-  /**
-   * Runs fn in one transaction: COMMIT on success, ROLLBACK and rethrow on error.
-   * @deprecated Not org-scoped. Use forOrg(orgId).withTransaction instead.
-   */
-  withTransaction<T>(fn: (tx: Queryable) => Promise<T>): Promise<T>;
-  /** @deprecated Not org-scoped. Use forOrg(orgId).query instead. */
-  query<R extends QueryResultRow = QueryResultRow>(
-    text: string,
-    params?: unknown[],
-  ): Promise<QueryResult<R>>;
   close(): Promise<void>;
 }
 
@@ -99,9 +89,6 @@ export function createDb(connectionString: string, options: DbOptions = {}): Db 
   const pool = createPool(connectionString, options);
 
   return {
-    query: <R extends QueryResultRow>(text: string, params?: unknown[]) =>
-      pool.query<R>(text, params),
-
     async ping() {
       await pool.query('select 1');
     },
@@ -131,8 +118,6 @@ export function createDb(connectionString: string, options: DbOptions = {}): Db 
           withTransaction((tx) => tx.query<R>(text, params)),
       };
     },
-
-    withTransaction: <T>(fn: (tx: Queryable) => Promise<T>) => runInTransaction(pool, fn),
 
     close: () => pool.end(),
   };

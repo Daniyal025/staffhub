@@ -122,18 +122,22 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
   ];
 
   return {
-    async list(filters: repo.AdminUserFilters, page: PageQuery): Promise<Page<AdminUser>> {
-      const { rows, total } = await repo.listAdminUsers(db, filters, page);
+    async list(
+      orgId: string,
+      filters: repo.AdminUserFilters,
+      page: PageQuery,
+    ): Promise<Page<AdminUser>> {
+      const { rows, total } = await repo.listAdminUsers(db.forOrg(orgId), filters, page);
       return { items: rows.map(toAdminUser), page: page.page, pageSize: page.pageSize, total };
     },
 
-    get(id: string): Promise<AdminUser> {
-      return adminUserById(db, id);
+    get(orgId: string, id: string): Promise<AdminUser> {
+      return adminUserById(db.forOrg(orgId), id);
     },
 
     async create(actor: Actor, input: CreateAdminUserBody): Promise<AdminUser> {
       return guardDuplicateEmail(() =>
-        db.withTransaction(async (tx) => {
+        db.forOrg(actor.orgId).withTransaction(async (tx) => {
           if (input.departmentId) await requireDepartment(tx, input.departmentId);
           if (input.managerId) await requireManager(tx, input.managerId);
           const user = await insertUser(tx, {
@@ -173,7 +177,7 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
 
     async update(actor: Actor, id: string, input: UpdateAdminUserBody): Promise<AdminUser> {
       return guardDuplicateEmail(() =>
-        db.withTransaction(async (tx) => {
+        db.forOrg(actor.orgId).withTransaction(async (tx) => {
           // A role change also locks every active admin (in id order) for the last-admin count.
           if (input.role === undefined) await lockUser(tx, id, 'update');
           else await repo.lockUserAndActiveAdmins(tx, id);
@@ -255,7 +259,7 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
     },
 
     async deactivate(actor: Actor, id: string): Promise<AdminUser> {
-      return db.withTransaction(async (tx) => {
+      return db.forOrg(actor.orgId).withTransaction(async (tx) => {
         // Deactivating an admin can leave no active admin, so take the same locks as a role change.
         await repo.lockUserAndActiveAdmins(tx, id);
         const before = await repo.findAdminUser(tx, id);
@@ -288,7 +292,7 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
     },
 
     async reactivate(actor: Actor, id: string): Promise<AdminUser> {
-      return db.withTransaction(async (tx) => {
+      return db.forOrg(actor.orgId).withTransaction(async (tx) => {
         await lockUser(tx, id, 'update');
         const before = await repo.findAdminUser(tx, id);
         if (!before) throw notFound();
@@ -308,7 +312,7 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
     },
 
     async sendPasswordReset(actor: Actor, id: string): Promise<void> {
-      await db.withTransaction(async (tx) => {
+      await db.forOrg(actor.orgId).withTransaction(async (tx) => {
         await lockUser(tx, id, 'update');
         const user = await findUserById(tx, id);
         if (!user) throw notFound();
@@ -336,15 +340,18 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
       filters: repo.AdminUserFilters,
     ): Promise<{ csv: string; filename: string }> {
       const now = clock.now();
-      const rows = await repo.listAdminUsersForExport(db, filters);
-      await recordAudit(db, {
-        actorId: actor.id,
-        action: 'user.exported',
-        entityType: 'user',
-        entityId: null,
-        changes: { count: rows.length },
-        ip: actor.ip,
-        at: now,
+      const rows = await db.forOrg(actor.orgId).withTransaction(async (tx) => {
+        const found = await repo.listAdminUsersForExport(tx, filters);
+        await recordAudit(tx, {
+          actorId: actor.id,
+          action: 'user.exported',
+          entityType: 'user',
+          entityId: null,
+          changes: { count: found.length },
+          ip: actor.ip,
+          at: now,
+        });
+        return found;
       });
       const body = rows.map((r) => [
         r.fullName,

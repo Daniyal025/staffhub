@@ -18,16 +18,35 @@ export default tseslint.config(
   {
     languageOptions: {
       globals: { ...globals.node },
-      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+      parserOptions: {
+        // src/modules/x.ts is the stand-in file test/lint-boundaries.test.ts lints from stdin.
+        projectService: { allowDefaultProject: ['src/modules/x.ts'] },
+        tsconfigRootDir: import.meta.dirname,
+      },
     },
     rules: {
-      // Db.query and Db.withTransaction are deprecated but still used until every module is org-scoped.
-      // Turn this back on when they are removed.
-      '@typescript-eslint/no-deprecated': 'off',
       '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
       '@typescript-eslint/no-unused-vars': [
         'error',
         { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
+      ],
+    },
+  },
+  {
+    // Request code reaches the database only through Db.forOrg, never the platform pool or pg itself.
+    files: ['src/modules/**/*.ts', 'src/middleware/**/*.ts', 'src/app.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [{ name: 'pg', message: 'Use Db.forOrg(orgId) instead of pg directly.' }],
+          patterns: [
+            {
+              group: ['**/platform/**'],
+              message: 'Request code must not use the platform database.',
+            },
+          ],
+        },
       ],
     },
   },

@@ -1,17 +1,19 @@
 import request from 'supertest';
 import { FixedClock } from '../src/lib/clock';
 import { createPasswordTokenService } from '../src/modules/password-tokens/password-tokens.service';
+import { lockManagerChanges } from '../src/modules/users/admin-users.repository';
 import { createAdminUserService } from '../src/modules/users/admin-users.service';
 import type { UserRow } from '../src/modules/users/users.types';
 import { buildTestApp } from './helpers/app';
 import { bearerFor } from './helpers/auth';
-import { getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
+import { createOrg, getOwnerTestDb, getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
 import { testEnv } from './helpers/env';
 import { createUser } from './helpers/factories';
 import { CapturingMailer } from './helpers/mailer';
 import { createTestStorage } from './helpers/storage';
 
 const db = getTestDb();
+const owner = getOwnerTestDb();
 const { app, mailer } = buildTestApp();
 const BASE = '/api/v1/admin/users';
 const MISSING = '11111111-1111-4111-8111-111111111111';
@@ -40,7 +42,7 @@ interface AuditRow {
 }
 
 async function audits(action: string): Promise<AuditRow[]> {
-  const { rows } = await db.query<AuditRow>(
+  const { rows } = await owner.query<AuditRow>(
     'select action, entity_id, actor_id, changes from audit_log where action = $1 order by at, id',
     [action],
   );
@@ -93,7 +95,7 @@ describe('GET /api/v1/admin/users', () => {
   });
 
   it('filters by role, department and search', async () => {
-    const { rows } = await db.query<{ id: string }>(
+    const { rows } = await owner.query<{ id: string }>(
       `insert into departments (name, slug) values ('Sales', 'sales') returning id`,
     );
     const deptId = rows[0]?.id;
@@ -223,7 +225,7 @@ describe('PATCH /api/v1/admin/users/:id', () => {
       mailer.lastTo('typo@staffhub.test')?.text ?? '',
     )?.[1];
     expect(oldToken).toBeDefined();
-    const { rows } = await db.query<{ id: string }>('select id from users where email = $1', [
+    const { rows } = await owner.query<{ id: string }>('select id from users where email = $1', [
       'typo@staffhub.test',
     ]);
     await adminPatch(`${BASE}/${rows[0]?.id}`, { email: 'right@staffhub.test' }).expect(200);
@@ -292,7 +294,7 @@ describe('PATCH /api/v1/admin/users/:id', () => {
 
   it('409 LAST_ADMIN when demoting the only active admin, even if another admin is inactive', async () => {
     await createUser(db, { role: 'admin', isActive: false });
-    await db.query('update users set role = $2 where id = $1', [admin.id, 'employee']);
+    await owner.query('update users set role = $2 where id = $1', [admin.id, 'employee']);
     const only = (await createUser(db, { role: 'admin', fullName: 'Only Admin' })).user;
     // The caller is never the target, so reaching this rule needs an actor who is not an
     // active admin; the service does not re-check the actor's role.
@@ -301,7 +303,7 @@ describe('PATCH /api/v1/admin/users/:id', () => {
         role: 'employee',
       }),
     ).rejects.toMatchObject({ status: 409, code: 'LAST_ADMIN' });
-    const { rows } = await db.query<{ role: string }>('select role from users where id = $1', [
+    const { rows } = await owner.query<{ role: string }>('select role from users where id = $1', [
       only.id,
     ]);
     expect(rows[0]?.role).toBe('admin');
@@ -320,7 +322,7 @@ describe('PATCH /api/v1/admin/users/:id', () => {
   it('422 MANAGER_CYCLE for self-management and for A to B to A', async () => {
     const a = (await createUser(db)).user;
     const b = (await createUser(db)).user;
-    await db.query('update users set manager_id = $1 where id = $2', [a.id, b.id]);
+    await owner.query('update users set manager_id = $1 where id = $2', [a.id, b.id]);
     const self = await adminPatch(`${BASE}/${a.id}`, { managerId: a.id }).expect(422);
     expect(self.body).toMatchObject({ code: 'MANAGER_CYCLE' });
     const loop = await adminPatch(`${BASE}/${a.id}`, { managerId: b.id }).expect(422);
@@ -390,7 +392,7 @@ describe('last admin race', () => {
     const a = admin;
     const b = (await createUser(db, { role: 'admin', fullName: 'Bob Admin' })).user;
     for (let round = 0; round < 5; round++) {
-      await db.query(`update users set role = 'admin' where id = any($1)`, [[a.id, b.id]]);
+      await owner.query(`update users set role = 'admin' where id = any($1)`, [[a.id, b.id]]);
       const results = await Promise.allSettled([
         service.update({ id: a.id, orgId: TEST_ORG_ID, ip: null }, b.id, { role: 'employee' }),
         service.update({ id: b.id, orgId: TEST_ORG_ID, ip: null }, a.id, { role: 'employee' }),
@@ -399,10 +401,29 @@ describe('last admin race', () => {
       expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
       expect(rejected).toHaveLength(1);
       expect(rejected[0]?.reason).toMatchObject({ status: 409, code: 'LAST_ADMIN' });
-      const { rows } = await db.query<{ n: string }>(
+      const { rows } = await owner.query<{ n: string }>(
         `select count(*) as n from users where role = 'admin' and is_active`,
       );
       expect(rows[0]?.n).toBe('1');
     }
+  });
+});
+
+describe('manager-change locks', () => {
+  it('manager-change locks are per organisation', async () => {
+    const orgA = await createOrg({ slug: 'lock-a' });
+    const orgB = await createOrg({ slug: 'lock-b' });
+    const withTimeout = async (orgId: string): Promise<void> => {
+      await db.forOrg(orgId).withTransaction(async (tx) => {
+        await tx.query(`set local lock_timeout = '500ms'`);
+        await lockManagerChanges(tx);
+      });
+    };
+
+    await db.forOrg(orgA.id).withTransaction(async (tx) => {
+      await lockManagerChanges(tx);
+      await expect(withTimeout(orgB.id)).resolves.toBeUndefined();
+      await expect(withTimeout(orgA.id)).rejects.toMatchObject({ code: '55P03' });
+    });
   });
 });

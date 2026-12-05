@@ -5,13 +5,14 @@ import { createAdminUserService } from '../src/modules/users/admin-users.service
 import type { UserRow } from '../src/modules/users/users.types';
 import { buildTestApp } from './helpers/app';
 import { bearerFor } from './helpers/auth';
-import { getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
+import { getOwnerTestDb, getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
 import { testEnv } from './helpers/env';
 import { createUser, DEFAULT_PASSWORD } from './helpers/factories';
 import { CapturingMailer } from './helpers/mailer';
 import { createTestStorage } from './helpers/storage';
 
 const db = getTestDb();
+const owner = getOwnerTestDb();
 const { app, mailer } = buildTestApp();
 const BASE = '/api/v1/admin/users';
 const MISSING = '11111111-1111-4111-8111-111111111111';
@@ -31,7 +32,7 @@ const adminPost = (path: string): request.Test =>
   request(app).post(path).set(bearerFor(admin)).send({});
 
 async function auditCount(action: string): Promise<number> {
-  const { rows } = await db.query<{ n: string }>(
+  const { rows } = await owner.query<{ n: string }>(
     'select count(*) as n from audit_log where action = $1',
     [action],
   );
@@ -73,7 +74,7 @@ describe('POST /:id/deactivate', () => {
       .set('X-Client-Type', 'mobile')
       .send({ refreshToken: login.body.refreshToken })
       .expect(401);
-    const { rows } = await db.query<{ revoked_reason: string | null }>(
+    const { rows } = await owner.query<{ revoked_reason: string | null }>(
       'select revoked_reason from refresh_tokens where user_id = $1',
       [employee.id],
     );
@@ -100,7 +101,7 @@ describe('POST /:id/deactivate', () => {
       serviceOnClock().deactivate({ id: gone.id, orgId: TEST_ORG_ID, ip: null }, admin.id),
     ).rejects.toMatchObject({ status: 409, code: 'LAST_ADMIN' });
     expect(
-      (await db.query('select 1 from users where id = $1 and is_active', [admin.id])).rowCount,
+      (await owner.query('select 1 from users where id = $1 and is_active', [admin.id])).rowCount,
     ).toBe(1);
   });
 
@@ -190,7 +191,7 @@ describe('GET /export.csv', () => {
       '﻿Name,Email,Job title,Department,Role,Status,Phone,Extension,Location,Hired on',
     );
     expect(res.text).toContain("'=cmd|calc");
-    const { rows } = await db.query<{ changes: { count: number }; actor_id: string }>(
+    const { rows } = await owner.query<{ changes: { count: number }; actor_id: string }>(
       `select changes, actor_id from audit_log where action = 'user.exported'`,
     );
     expect(rows).toHaveLength(1);

@@ -6,6 +6,7 @@
  */
 import 'dotenv/config';
 import { createDb, type Queryable } from '../../src/db/db';
+import { createPlatformDb } from '../../src/platform/platform-db';
 import { hashPassword } from '../../src/lib/password';
 import {
   DEMO_ADMIN_EMAIL,
@@ -16,6 +17,8 @@ import {
 } from './people';
 
 const SEED = 20261202;
+const ORG_SLUG = 'sample-hospital';
+const ORG_NAME = 'Sample Hospital';
 
 /** Not a valid argon2 hash, so verification fails and generated people cannot log in. */
 const UNUSABLE_PASSWORD_HASH = '!seeded';
@@ -133,17 +136,40 @@ async function linkPeople(
   return { managers, heads };
 }
 
+/** Creates the sample organisation if it is missing and returns its id. */
+async function upsertOrganization(platformUrl: string): Promise<string> {
+  const platform = createPlatformDb(platformUrl);
+  try {
+    await platform.query(
+      'insert into organizations (slug, name) values ($1, $2) on conflict (slug) do nothing',
+      [ORG_SLUG, ORG_NAME],
+    );
+    const { rows } = await platform.query<{ id: string }>(
+      'select id from organizations where slug = $1',
+      [ORG_SLUG],
+    );
+    const id = rows[0]?.id;
+    if (!id) throw new Error(`Organisation ${ORG_SLUG} was not created`);
+    return id;
+  } finally {
+    await platform.close();
+  }
+}
+
 async function main(): Promise<void> {
   const url = process.env.DATABASE_URL;
+  const platformUrl = process.env.PLATFORM_DATABASE_URL;
   const password = process.env.SEED_DEMO_PASSWORD;
   if (!url) throw new Error('DATABASE_URL is not set');
+  if (!platformUrl) throw new Error('PLATFORM_DATABASE_URL is not set');
   if (!password || password.length < 10) {
     throw new Error('SEED_DEMO_PASSWORD must be set and at least 10 characters');
   }
   const people = generatePeople(SEED);
+  const orgId = await upsertOrganization(platformUrl);
   const db = createDb(url);
   try {
-    const result = await db.withTransaction(async (tx) => {
+    const result = await db.forOrg(orgId).withTransaction(async (tx) => {
       const departments = await seedDepartments(tx);
       const demoUsers = await seedDemoUsers(tx, password);
       const inserted = await seedPeople(tx, people);

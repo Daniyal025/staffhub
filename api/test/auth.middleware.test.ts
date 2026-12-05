@@ -5,13 +5,14 @@ import { createRequireAuth, requireRole } from '../src/middleware/auth';
 import { createAuthService } from '../src/modules/auth/auth.service';
 import { setUserActive } from '../src/modules/users/users.repository';
 import { buildTestApp } from './helpers/app';
-import { getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
+import { getOwnerTestDb, getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
 import { testEnv } from './helpers/env';
 import { createTestStorage } from './helpers/storage';
 import { createUser } from './helpers/factories';
 import type { Role } from '../src/lib/tokens';
 
 const db = getTestDb();
+const owner = getOwnerTestDb();
 const clock = new FixedClock('2026-12-02T09:00:00.000Z');
 const deps = { db, clock, env: testEnv };
 const auth = createAuthService({ ...deps, storage: createTestStorage() });
@@ -80,7 +81,7 @@ describe('requireAuth', () => {
 
   it('401 ACCOUNT_DISABLED once the user is deactivated, even with a live token', async () => {
     const { accessToken, userId } = await login();
-    await setUserActive(db, userId, false);
+    await setUserActive(db.forOrg(TEST_ORG_ID), userId, false);
     const res = await request(app).get('/api/v1/whoami').set(bearer(accessToken)).expect(401);
     expect(res.body.code).toBe('ACCOUNT_DISABLED');
   });
@@ -100,7 +101,7 @@ describe('requireRole', () => {
 
   it('uses the current database role, not the role in the token', async () => {
     const { accessToken, userId } = await login('admin');
-    await db.query(`update users set role = 'employee' where id = $1`, [userId]);
+    await owner.query(`update users set role = 'employee' where id = $1`, [userId]);
     await request(app).get('/api/v1/admin-only').set(bearer(accessToken)).expect(403);
   });
 });

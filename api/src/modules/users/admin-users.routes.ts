@@ -38,7 +38,7 @@ export function createAdminUsersRouter({ env, db, clock, service }: Deps): Route
 
   router.get('/', validate({ query: listAdminUsersQuery }), async (req, res) => {
     const { page, pageSize, ...filters } = req.validatedQuery as ListAdminUsersQuery;
-    res.json(await service.list(filters, { page, pageSize }));
+    res.json(await service.list(authOf(req).orgId, filters, { page, pageSize }));
   });
 
   router.post('/', validate({ body: createAdminUserBody }), async (req, res) => {
@@ -57,7 +57,7 @@ export function createAdminUsersRouter({ env, db, clock, service }: Deps): Route
   });
 
   router.get('/:id', validate({ params: adminUserIdParams }), async (req, res) => {
-    res.json(await service.get(idOf(req)));
+    res.json(await service.get(authOf(req).orgId, idOf(req)));
   });
 
   router.patch(

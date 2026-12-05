@@ -1,11 +1,12 @@
 import request from 'supertest';
 import { FixedClock } from '../src/lib/clock';
 import { buildTestApp } from './helpers/app';
-import { getTestDb, truncateAll } from './helpers/db';
+import { getOwnerTestDb, getTestDb, truncateAll } from './helpers/db';
 import { createUser, DEFAULT_PASSWORD } from './helpers/factories';
 import { TEST_PUBLIC_URL } from './helpers/storage';
 
 const db = getTestDb();
+const owner = getOwnerTestDb();
 const clock = new FixedClock('2026-12-02T09:00:00.000Z');
 const { app, deps } = buildTestApp({ clock });
 const storage = deps.storage;
@@ -99,7 +100,7 @@ describe('GET /files/*key', () => {
 describe('avatarUrl on users', () => {
   it('login response includes avatarUrl when the user has an avatar', async () => {
     const { user } = await createUser(db);
-    await db.query('update users set avatar_key = $2 where id = $1', [
+    await owner.query('update users set avatar_key = $2 where id = $1', [
       user.id,
       `avatars/${user.id}/x.png`,
     ]);

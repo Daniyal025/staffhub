@@ -1,12 +1,13 @@
 import { FixedClock } from '../src/lib/clock';
 import { createAuthService, type AuthService } from '../src/modules/auth/auth.service';
 import { setUserActive } from '../src/modules/users/users.repository';
-import { getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
+import { getOwnerTestDb, getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
 import { testEnv } from './helpers/env';
 import { createTestStorage } from './helpers/storage';
 import { createUser, DEFAULT_PASSWORD } from './helpers/factories';
 
 const db = getTestDb();
+const owner = getOwnerTestDb();
 let clock: FixedClock;
 let auth: AuthService;
 
@@ -52,7 +53,7 @@ describe('login', () => {
   it('stores only a hash of the refresh token', async () => {
     await createUser(db, { email: creds.email });
     const result = await auth.login(creds);
-    const { rows } = await db.query<{ token_hash: string }>(
+    const { rows } = await owner.query<{ token_hash: string }>(
       `select token_hash from refresh_tokens`,
     );
     expect(rows).toHaveLength(1);
@@ -100,7 +101,7 @@ describe('refresh', () => {
     await expect(auth.refresh(second.tokens.refreshToken)).rejects.toMatchObject({
       code: 'REFRESH_INVALID',
     });
-    const { rows } = await db.query(`select action from audit_log`);
+    const { rows } = await owner.query(`select action from audit_log`);
     expect(rows).toEqual([{ action: 'auth.refresh_reuse' }]);
   });
 
@@ -114,12 +115,12 @@ describe('refresh', () => {
 
   it('refuses to refresh once the user is deactivated, and revokes the family', async () => {
     const session = await auth.login(creds);
-    await setUserActive(db, session.user.id, false);
+    await setUserActive(db.forOrg(TEST_ORG_ID), session.user.id, false);
     await expect(auth.refresh(session.tokens.refreshToken)).rejects.toMatchObject({
       code: 'ACCOUNT_DISABLED',
       status: 401,
     });
-    const { rows } = await db.query(`select revoked_reason from refresh_tokens`);
+    const { rows } = await owner.query(`select revoked_reason from refresh_tokens`);
     expect(rows).toEqual([{ revoked_reason: 'deactivated' }]);
   });
 });

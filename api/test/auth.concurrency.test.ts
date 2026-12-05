@@ -1,11 +1,12 @@
 import { FixedClock } from '../src/lib/clock';
 import { createAuthService, type AuthService } from '../src/modules/auth/auth.service';
-import { getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
+import { getOwnerTestDb, getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
 import { testEnv } from './helpers/env';
 import { createTestStorage } from './helpers/storage';
 import { createUser, DEFAULT_PASSWORD } from './helpers/factories';
 
 const db = getTestDb();
+const owner = getOwnerTestDb();
 const creds = { workspace: 'test-org', email: 'race@staffhub.test', password: DEFAULT_PASSWORD };
 let auth: AuthService;
 let userId: string;
@@ -17,7 +18,7 @@ const after = <T>(ms: number, fn: () => Promise<T>): Promise<T> =>
   new Promise((resolve) => setTimeout(resolve, ms)).then(fn);
 
 async function activeTokens(): Promise<number> {
-  const { rows } = await db.query<{ n: string }>(
+  const { rows } = await owner.query<{ n: string }>(
     `select count(*) as n from refresh_tokens where user_id = $1 and revoked_at is null`,
     [userId],
   );

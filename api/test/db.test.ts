@@ -103,16 +103,19 @@ describe('Db', () => {
       .forOrg(TEST_ORG_ID)
       .query(`insert into users (email, password_hash, full_name) values ('A@x.test', 'h', 'A')`);
     await expect(
-      db.query(`insert into users (email, password_hash, full_name) values ('a@X.test', 'h', 'B')`),
+      db
+        .forOrg(TEST_ORG_ID)
+        .query(`insert into users (email, password_hash, full_name) values ('a@X.test', 'h', 'B')`),
     ).rejects.toMatchObject({ code: '23505' });
   });
 
   it('maintains updated_at on update', async () => {
-    await db.query(
+    const scoped = db.forOrg(TEST_ORG_ID);
+    await scoped.query(
       `insert into departments (name, slug, updated_at) values ('IT', 'it', '2020-01-01')`,
     );
-    await db.query(`update departments set description = 'x' where slug = 'it'`);
-    const { rows } = await db.query<{ updated_at: Date }>(
+    await scoped.query(`update departments set description = 'x' where slug = 'it'`);
+    const { rows } = await scoped.query<{ updated_at: Date }>(
       `select updated_at from departments where slug = 'it'`,
     );
     expect(rows[0]!.updated_at.getUTCFullYear()).toBeGreaterThan(2020);
@@ -124,8 +127,10 @@ describe('Db idle connection errors', () => {
     const onIdleError = jest.fn();
     const victim = createDb(testEnv.DATABASE_URL, { onIdleError });
     try {
-      const { rows } = await victim.query<{ pid: number }>('select pg_backend_pid() as pid');
-      await db.query('select pg_terminate_backend($1)', [rows[0]!.pid]);
+      const { rows } = await victim
+        .forOrg(TEST_ORG_ID)
+        .query<{ pid: number }>('select pg_backend_pid() as pid');
+      await db.forOrg(TEST_ORG_ID).query('select pg_terminate_backend($1)', [rows[0]!.pid]);
       for (let i = 0; i < 50 && onIdleError.mock.calls.length === 0; i++) {
         await new Promise((resolve) => setTimeout(resolve, 20));
       }

@@ -1,4 +1,4 @@
-import type { Queryable } from '../../db/db';
+import type { Db, Queryable } from '../../db/db';
 import type { Clock } from '../../lib/clock';
 import { AppError } from '../../lib/errors';
 import type { Page, PageQuery } from '../../lib/pagination';
@@ -23,7 +23,7 @@ export interface DirectoryProfile extends DirectoryEntry {
 }
 
 interface Deps {
-  db: Queryable;
+  db: Db;
   clock: Clock;
   storage: FileStorage;
 }
@@ -43,11 +43,12 @@ export function createDirectoryService({ db, clock, storage }: Deps) {
 
   return {
     async search(
+      orgId: string,
       filter: { q?: string | undefined; departmentId?: string | undefined },
       page: PageQuery,
     ): Promise<Page<DirectoryEntry>> {
       const { rows, total } = await repo.searchDirectory(
-        db,
+        db.forOrg(orgId),
         { tsQuery: toPrefixTsQuery(filter.q ?? ''), departmentId: filter.departmentId },
         page,
       );
@@ -55,7 +56,11 @@ export function createDirectoryService({ db, clock, storage }: Deps) {
     },
 
     /** An active person's profile. Pass a transaction to read inside it. */
-    async getProfile(id: string, q: Queryable = db): Promise<DirectoryProfile> {
+    async getProfile(
+      orgId: string,
+      id: string,
+      q: Queryable = db.forOrg(orgId),
+    ): Promise<DirectoryProfile> {
       const row = await repo.findActiveProfile(q, id);
       if (!row) throw new AppError(404, 'NOT_FOUND', 'Person not found');
       const reports = await repo.listActiveReports(q, id);

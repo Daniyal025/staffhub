@@ -2,11 +2,12 @@ import request from 'supertest';
 import { FixedClock } from '../src/lib/clock';
 import { createPasswordTokenService } from '../src/modules/password-tokens/password-tokens.service';
 import { buildTestApp } from './helpers/app';
-import { createOrg, getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
+import { createOrg, getOwnerTestDb, getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
 import { testEnv } from './helpers/env';
 import { createUser, DEFAULT_PASSWORD } from './helpers/factories';
 
 const db = getTestDb();
+const owner = getOwnerTestDb();
 const clock = new FixedClock('2026-12-02T09:00:00.000Z');
 const { app, mailer } = buildTestApp({ clock });
 const NEW_PASSWORD = 'Brand-New-Pass-1!';
@@ -145,7 +146,7 @@ describe('POST /api/v1/auth/reset-password', () => {
     const reuse = await reset(token).expect(400);
     expect(reuse.body.code).toBe('PASSWORD_TOKEN_INVALID');
 
-    const audit = await db.query(
+    const audit = await owner.query(
       `select actor_id, entity_id, host(ip) as ip from audit_log where action = 'auth.password_reset'`,
     );
     expect(audit.rows).toEqual([{ actor_id: user.id, entity_id: user.id, ip: expect.any(String) }]);
@@ -185,7 +186,7 @@ describe('POST /api/v1/auth/reset-password', () => {
     const { user } = await createUser(db, { email: 'demo@staffhub.test' });
     await forgot(user.email);
     const token = tokenFrom(user.email);
-    await db.query('update users set is_demo_protected = true where id = $1', [user.id]);
+    await owner.query('update users set is_demo_protected = true where id = $1', [user.id]);
     const res = await reset(token).expect(403);
     expect(res.body.code).toBe('DEMO_PROTECTED');
   });
@@ -194,7 +195,7 @@ describe('POST /api/v1/auth/reset-password', () => {
     const { user } = await createUser(db, { email: 'gone@staffhub.test' });
     await forgot(user.email);
     const token = tokenFrom(user.email);
-    await db.query('update users set is_active = false where id = $1', [user.id]);
+    await owner.query('update users set is_active = false where id = $1', [user.id]);
     const res = await reset(token).expect(400);
     expect(res.body.code).toBe('PASSWORD_TOKEN_INVALID');
   });
@@ -219,7 +220,7 @@ describe('invite tokens', () => {
       `http://localhost:5173/set-password?token=${token}`,
     );
     await reset(token).expect(204);
-    const audit = await db.query(
+    const audit = await owner.query(
       `select actor_id from audit_log where action = 'auth.invite_accepted'`,
     );
     expect(audit.rows).toEqual([{ actor_id: userId }]);

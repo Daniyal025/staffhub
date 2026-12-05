@@ -1,8 +1,9 @@
 import { diffFields, recordAudit } from '../src/lib/audit';
 import { createUser } from './helpers/factories';
-import { getTestDb, truncateAll } from './helpers/db';
+import { getOwnerTestDb, getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
 
 const db = getTestDb();
+const owner = getOwnerTestDb();
 
 beforeEach(async () => {
   await truncateAll();
@@ -22,7 +23,7 @@ describe('recordAudit', () => {
   it('writes one row with the given time', async () => {
     const { user } = await createUser(db);
     const at = new Date('2026-12-02T10:00:00.000Z');
-    await recordAudit(db, {
+    await recordAudit(db.forOrg(TEST_ORG_ID), {
       actorId: user.id,
       action: 'user.update',
       entityType: 'user',
@@ -31,7 +32,7 @@ describe('recordAudit', () => {
       ip: '203.0.113.5',
       at,
     });
-    const { rows } = await db.query<{
+    const { rows } = await owner.query<{
       action: string;
       at: Date;
       changes: unknown;
@@ -45,14 +46,14 @@ describe('recordAudit', () => {
   });
 
   it('defaults changes to an empty object and allows null actor, entity and ip', async () => {
-    await recordAudit(db, {
+    await recordAudit(db.forOrg(TEST_ORG_ID), {
       actorId: null,
       action: 'x',
       entityType: 'user',
       entityId: null,
       at: new Date(),
     });
-    const { rows } = await db.query<{ changes: unknown }>('select changes from audit_log');
+    const { rows } = await owner.query<{ changes: unknown }>('select changes from audit_log');
     expect(rows[0]?.changes).toEqual({});
   });
 });

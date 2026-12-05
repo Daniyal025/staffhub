@@ -10,6 +10,8 @@
 > - the old Plans 03–11 below become 06–14, with the changes listed in that §11.
 >
 > Plans 01 and 02 are merged.
+>
+> 6 Dec 2026: Plan 03 (tenancy core) is built: every organisation's data is isolated by row-level security, and the seed creates two sample workspaces.
 
 The spec covers four subsystems, so it ships as eleven plans. Each plan ends in working, tested software on `main`. Only Plan 01 is written in full now. Each later plan is written in detail when the one before it is merged, so it can use the real interfaces rather than guessed ones. The outlines below fix each plan's scope, its exit criteria and the skills that govern it.
 

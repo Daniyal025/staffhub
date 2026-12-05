@@ -38,12 +38,12 @@ StaffHub is an employee services platform for a fictional organisation. One Node
    ```bash
    npm install
    npm run db:roles -w api      # creates the staffhub_app and staffhub_platform roles (same password in the dev and TEST_ urls)
-   npm run db:migrate -w api
-   npm run db:seed -w api
+   npm run db:migrate -w api    # runs as the owner role from MIGRATION_DATABASE_URL
+   npm run db:seed -w api       # seeds two workspaces: sample-hospital and sample-college
    npm run dev -w api
    ```
 
-The API listens on `http://localhost:4000`. Interactive API docs are at `http://localhost:4000/docs`. The seed creates `admin@staffhub.test` and `employee@staffhub.test`, both with the password set in `SEED_DEMO_PASSWORD`.
+The API listens on `http://localhost:4000`. Interactive API docs are at `http://localhost:4000/docs`. The seed creates two workspaces, `sample-hospital` and `sample-college`. Each has `admin@staffhub.test` (the workspace owner) and `employee@staffhub.test`, both with the password set in `SEED_DEMO_PASSWORD`. Sign in with the workspace name as well as the email and password.
 
 ## API endpoints
 

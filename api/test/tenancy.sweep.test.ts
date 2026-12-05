@@ -1,0 +1,356 @@
+/**
+ * Cross-organisation sweep. Organisation A's owner calls every documented route with organisation
+ * B's ids and slug, and B's data must never show up, change, or cause a server error.
+ *
+ * Any failure here is an isolation bug in the code under test. Fix the code, not the sweep. A new
+ * mutating route fails the guard test until it gets a VALID_BODIES or a SKIP entry.
+ */
+import request from 'supertest';
+import { buildTestApp } from './helpers/app';
+import { bearerFor } from './helpers/auth';
+import { createOrg, getPlatformTestDb, getTestDb, truncateAll } from './helpers/db';
+import { createUser } from './helpers/factories';
+import { documentedRoutes, fillPath, PUBLIC_PATHS, type DocumentedRoute } from './helpers/routes';
+
+const db = getTestDb();
+const platform = getPlatformTestDb();
+const { app } = buildTestApp();
+
+const B_SLUG = 'bravo-org';
+const B_DEPARTMENT_SLUG = 'bravo-ops';
+/** Every B email ends with this, and every B name contains 'Bravo'. */
+const B_EMAIL_DOMAIN = '@bravo.test';
+
+/** Stands for "a B id of the right kind" in the bodies of mutating routes without path parameters. */
+const B_REF = '<b-id>';
+
+/** Body fields that hold ids, and the kind of B row each one must point at. */
+const ID_FIELDS: Record<string, 'user' | 'department'> = {
+  departmentId: 'department',
+  managerId: 'user',
+  headUserId: 'user',
+  userId: 'user',
+};
+
+/** Minimal valid bodies, by `METHOD template`. null means the route takes no body. */
+const VALID_BODIES: Record<string, Record<string, unknown> | null> = {
+  'POST /api/v1/admin/organization/transfer-ownership': { userId: B_REF },
+  'POST /api/v1/admin/departments': { name: 'Sweep Department', headUserId: B_REF },
+  'PATCH /api/v1/admin/departments/{id}': { description: 'Changed by the sweep' },
+  'DELETE /api/v1/admin/departments/{id}': null,
+  'POST /api/v1/admin/departments/{id}/links': { label: 'Sweep', url: 'https://sweep.test' },
+  'PATCH /api/v1/admin/departments/{id}/links/{linkId}': { label: 'Sweep' },
+  'DELETE /api/v1/admin/departments/{id}/links/{linkId}': null,
+  'POST /api/v1/admin/users': {
+    email: 'sweep-new@staffhub.test',
+    fullName: 'Sweep New',
+    departmentId: B_REF,
+    managerId: B_REF,
+  },
+  'PATCH /api/v1/admin/users/{id}': { jobTitle: 'Changed by the sweep' },
+  'POST /api/v1/admin/users/{id}/deactivate': null,
+  'POST /api/v1/admin/users/{id}/reactivate': null,
+  'POST /api/v1/admin/users/{id}/reset-password': null,
+};
+
+/** Mutating routes the sweep does not call, with the reason. */
+const SKIP = new Map<string, string>([
+  ['POST /api/v1/auth/logout-all', "revokes only the caller's own sessions; takes no ids"],
+  ['POST /api/v1/auth/change-password', "changes only the caller's own password; takes no ids"],
+  ['PATCH /api/v1/me/profile', "edits only the caller's own contact details; takes no ids"],
+  ['PUT /api/v1/me/avatar', "replaces only the caller's own avatar; takes no ids"],
+  ['DELETE /api/v1/me/avatar', "removes only the caller's own avatar; takes no ids"],
+]);
+
+/** Extra query strings for GET routes without path parameters: searches and filters aimed at B. */
+function queryVariants(key: string): Record<string, string>[] {
+  const byDepartment = { departmentId: b.departmentId };
+  switch (key) {
+    case 'GET /api/v1/admin/users':
+    case 'GET /api/v1/admin/users/export.csv':
+      return [{}, { search: 'Bravo' }, { search: 'bravo' }, byDepartment, { status: 'all' }];
+    case 'GET /api/v1/directory':
+      return [{}, { q: 'Bravo' }, { q: 'bravo' }, byDepartment];
+    default:
+      return [{}];
+  }
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+interface Bravo {
+  orgId: string;
+  departmentId: string;
+  linkId: string;
+  adminId: string;
+  managerId: string;
+  reportId: string;
+  passwordTokenId: string;
+  refreshTokenId: string;
+}
+
+let b: Bravo;
+let bIds: string[];
+let bUserIds: string[];
+let ownerAuth: { Authorization: string };
+let before: Record<string, unknown>;
+
+/** Organisation B: a department with a link, an admin, a manager with a report, and tokens. */
+async function seedBravo(): Promise<Bravo> {
+  const org = await createOrg({ slug: B_SLUG, name: 'Bravo Org' });
+  const scoped = db.forOrg(org.id);
+  const { rows: depts } = await scoped.query<{ id: string }>(
+    `insert into departments (name, slug, description)
+     values ('Bravo Operations', $1, 'Bravo rota and rooms') returning id`,
+    [B_DEPARTMENT_SLUG],
+  );
+  const departmentId = depts[0]!.id;
+  const admin = await createUser(db, {
+    orgId: org.id,
+    role: 'admin',
+    email: `admin${B_EMAIL_DOMAIN}`,
+    fullName: 'Bravo Admin',
+    departmentId,
+  });
+  const manager = await createUser(db, {
+    orgId: org.id,
+    email: `manager${B_EMAIL_DOMAIN}`,
+    fullName: 'Bravo Manager',
+    departmentId,
+  });
+  const report = await createUser(db, {
+    orgId: org.id,
+    email: `report${B_EMAIL_DOMAIN}`,
+    fullName: 'Bravo Report',
+    departmentId,
+  });
+  return scoped.withTransaction(async (tx) => {
+    await tx.query('update users set manager_id = $1 where id = $2', [
+      manager.user.id,
+      report.user.id,
+    ]);
+    await tx.query('update departments set head_user_id = $1 where id = $2', [
+      admin.user.id,
+      departmentId,
+    ]);
+    const link = await tx.query<{ id: string }>(
+      `insert into department_links (department_id, label, url)
+       values ($1, 'Bravo Rota', 'https://rota.bravo.test') returning id`,
+      [departmentId],
+    );
+    const passwordToken = await tx.query<{ id: string }>(
+      `insert into password_tokens (user_id, purpose, token_hash, expires_at)
+       values ($1, 'reset', 'bravo-password-token', now() + interval '1 hour') returning id`,
+      [report.user.id],
+    );
+    const refreshToken = await tx.query<{ id: string }>(
+      `insert into refresh_tokens (user_id, family_id, token_hash, expires_at)
+       values ($1, gen_random_uuid(), 'bravo-refresh-token', now() + interval '1 day') returning id`,
+      [manager.user.id],
+    );
+    return {
+      orgId: org.id,
+      departmentId,
+      linkId: link.rows[0]!.id,
+      adminId: admin.user.id,
+      managerId: manager.user.id,
+      reportId: report.user.id,
+      passwordTokenId: passwordToken.rows[0]!.id,
+      refreshTokenId: refreshToken.rows[0]!.id,
+    };
+  });
+}
+
+/** B's rows in every table that has org_id, plus its organizations row, read through the platform role. */
+async function snapshotBravo(): Promise<Record<string, unknown>> {
+  const { rows: tables } = await platform.query<{ table: string }>(
+    `select table_name as table from information_schema.columns
+      where table_schema = 'public' and column_name = 'org_id'
+      order by table_name`,
+  );
+  const snapshot: Record<string, unknown> = {};
+  for (const { table } of tables) {
+    const { rows } = await platform.query<{ rows: unknown }>(
+      `select coalesce(jsonb_agg(to_jsonb(t) order by t.id), '[]'::jsonb) as rows
+         from "${table}" t where t.org_id = $1`,
+      [b.orgId],
+    );
+    snapshot[table] = rows[0]!.rows;
+  }
+  const { rows: org } = await platform.query<{ row: unknown }>(
+    'select to_jsonb(o) as row from organizations o where o.id = $1',
+    [b.orgId],
+  );
+  snapshot.organizations = org[0]!.row;
+  expect(tables.length).toBeGreaterThanOrEqual(6);
+  return snapshot;
+}
+
+/** Problems with one response under the no-leak rules; empty when it is clean. */
+function leaks(res: request.Response): string[] {
+  const problems: string[] = [];
+  if (res.status >= 500) problems.push(`status ${String(res.status)}`);
+  const text = `${JSON.stringify(res.headers)}\n${res.text}`;
+  for (const needle of [B_EMAIL_DOMAIN, 'Bravo', ...bIds]) {
+    if (text.includes(needle)) problems.push(`contains ${needle}`);
+  }
+  return problems;
+}
+
+function describeCall(route: DocumentedRoute, url: string, res: request.Response): string {
+  const code = (res.body as { code?: unknown } | undefined)?.code;
+  return `${route.method.toUpperCase()} ${url} -> ${String(res.status)} ${String(code)}`;
+}
+
+async function call(
+  route: DocumentedRoute,
+  url: string,
+  body: Record<string, unknown> | null | undefined,
+  query: Record<string, string> = {},
+): Promise<request.Response> {
+  const req = request(app)[route.method](url).set(ownerAuth).query(query);
+  return body ? req.send(body) : req;
+}
+
+/** Every way of filling the id fields of a body with B ids: each field alone, then all together. */
+function bodiesWithBravoIds(body: Record<string, unknown>): Record<string, unknown>[] {
+  const fields = Object.keys(body).filter((f) => f in ID_FIELDS);
+  const idsOf = (field: string): string[] =>
+    ID_FIELDS[field] === 'department' ? [b.departmentId] : bUserIds;
+  const without = Object.fromEntries(Object.entries(body).filter(([f]) => !(f in ID_FIELDS)));
+  const variants: Record<string, unknown>[] = [];
+  for (const field of fields) {
+    for (const id of idsOf(field)) variants.push({ ...without, [field]: id });
+  }
+  if (fields.length > 1) {
+    variants.push({ ...without, ...Object.fromEntries(fields.map((f) => [f, idsOf(f)[0]])) });
+  }
+  return variants;
+}
+
+/** All combinations of candidates across the route's placeholders. */
+function combinations(names: string[], candidates: string[]): Record<string, string>[] {
+  let result: Record<string, string>[] = [{}];
+  for (const name of names) {
+    result = result.flatMap((partial) =>
+      candidates.map((value) => ({ ...partial, [name]: value })),
+    );
+  }
+  return result;
+}
+
+const sweptRoutes = (): DocumentedRoute[] =>
+  documentedRoutes().filter(
+    (r) => r.template.startsWith('/api/v1/') && !PUBLIC_PATHS.has(r.template),
+  );
+
+beforeAll(async () => {
+  await truncateAll();
+  const { user: owner } = await createUser(db, { role: 'owner', fullName: 'Alpha Owner' });
+  ownerAuth = bearerFor(owner);
+  b = await seedBravo();
+  bUserIds = [b.adminId, b.managerId, b.reportId];
+  bIds = [b.orgId, b.departmentId, b.linkId, ...bUserIds, b.passwordTokenId, b.refreshTokenId];
+  before = await snapshotBravo();
+});
+
+describe("cross-organisation sweep: A's owner against B", () => {
+  it('covers every mutating route with a valid body or a reasoned skip', () => {
+    const missing = sweptRoutes()
+      .filter((r) => r.method !== 'get')
+      .filter((r) => !(r.key in VALID_BODIES) && !SKIP.has(r.key))
+      .map((r) => r.key);
+    expect(missing).toEqual([]);
+
+    const documented = new Set(documentedRoutes().map((r) => r.key));
+    const stale = [...Object.keys(VALID_BODIES), ...SKIP.keys()].filter((k) => !documented.has(k));
+    expect(stale).toEqual([]);
+  });
+
+  it('routes with path parameters answer 404 to every B id and slug, or 400 when it does not fit', async () => {
+    const candidates = [...bIds, B_DEPARTMENT_SLUG];
+    const failures: string[] = [];
+    let routes = 0;
+    for (const route of sweptRoutes()) {
+      if (route.pathParams.length === 0 || SKIP.has(route.key)) continue;
+      routes += 1;
+      let reachedLookup = false;
+      const body = route.method === 'get' ? null : VALID_BODIES[route.key];
+      for (const values of combinations(
+        route.pathParams.map((p) => p.name),
+        candidates,
+      )) {
+        const url = fillPath(route.template, (name) => values[name]!);
+        const res = await call(route, url, body);
+        const misfit = route.pathParams.some(
+          (p) => p.format === 'uuid' && !UUID.test(values[p.name]!),
+        );
+        const expected = misfit ? 400 : 404;
+        if (res.status === 404) reachedLookup = true;
+        const problems = leaks(res);
+        if (res.status !== expected) problems.push(`expected ${String(expected)}`);
+        if (problems.length > 0) {
+          failures.push(`${describeCall(route, url, res)}: ${problems.join(', ')}`);
+        }
+      }
+      if (!reachedLookup) failures.push(`${route.key}: never answered 404`);
+    }
+    expect(failures).toEqual([]);
+    expect(routes).toBeGreaterThanOrEqual(12);
+  });
+
+  it('mutating routes without path parameters reject B ids in the body with 404 or 422', async () => {
+    const failures: string[] = [];
+    let calls = 0;
+    for (const route of sweptRoutes()) {
+      if (route.method === 'get' || route.pathParams.length > 0 || SKIP.has(route.key)) continue;
+      const body = VALID_BODIES[route.key];
+      const variants = body ? bodiesWithBravoIds(body) : [];
+      if (variants.length === 0) failures.push(`${route.key}: no id field to fill with a B id`);
+      for (const variant of variants) {
+        calls += 1;
+        const res = await call(route, route.template, variant);
+        const problems = leaks(res);
+        if (res.status !== 404 && res.status !== 422) problems.push('expected 404 or 422');
+        if (problems.length > 0) {
+          failures.push(
+            `${describeCall(route, route.template, res)} ${JSON.stringify(variant)}: ${problems.join(', ')}`,
+          );
+        }
+      }
+    }
+    expect(failures).toEqual([]);
+    expect(calls).toBeGreaterThanOrEqual(3);
+  });
+
+  it("GET routes without path parameters answer 2xx and never show B's data", async () => {
+    const failures: string[] = [];
+    let routes = 0;
+    for (const route of sweptRoutes()) {
+      if (route.method !== 'get' || route.pathParams.length > 0) continue;
+      routes += 1;
+      for (const query of queryVariants(route.key)) {
+        const res = await call(route, route.template, null, query);
+        const problems = leaks(res);
+        if (res.status < 200 || res.status > 299) problems.push('expected 2xx');
+        if (problems.length > 0) {
+          failures.push(
+            `${describeCall(route, route.template, res)} ${JSON.stringify(query)}: ${problems.join(', ')}`,
+          );
+        }
+      }
+    }
+    expect(failures).toEqual([]);
+    expect(routes).toBeGreaterThanOrEqual(6);
+  });
+
+  it('the public workspace lookup shows only the slug and name of B', async () => {
+    const res = await request(app).get(`/api/v1/workspaces/${B_SLUG}`).expect(200);
+    expect(res.body).toEqual({ slug: B_SLUG, name: 'Bravo Org' });
+    for (const id of bIds) expect(res.text).not.toContain(id);
+  });
+
+  it("leaves every one of B's rows exactly as it was", async () => {
+    expect(await snapshotBravo()).toEqual(before);
+  });
+});

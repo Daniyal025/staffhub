@@ -1,12 +1,13 @@
 /**
- * Idempotent demo seed: eight departments, the two demo accounts and about sixty
- * generated people. Run with `npm run db:seed -w api`. Safe to run repeatedly:
- * rows that already exist are left alone, and reporting lines and department heads
- * are only filled in where they are still empty.
+ * Idempotent demo seed: two workspaces, Sample Hospital and Sample College. Each gets eight
+ * departments, the two demo accounts (the demo admin is the workspace owner) and about sixty
+ * generated people. Run with `npm run db:seed -w api`. Safe to run repeatedly: rows that already
+ * exist are left alone, and reporting lines, department heads and the owner are only filled in
+ * where they are still empty.
  */
 import 'dotenv/config';
-import { createDb, type Queryable } from '../../src/db/db';
-import { createPlatformDb } from '../../src/platform/platform-db';
+import { createDb, type Db, type Queryable } from '../../src/db/db';
+import { createPlatformDb, type PlatformDb } from '../../src/platform/platform-db';
 import { hashPassword } from '../../src/lib/password';
 import {
   DEMO_ADMIN_EMAIL,
@@ -16,9 +17,28 @@ import {
   type SeedPerson,
 } from './people';
 
-const SEED = 20261202;
-const ORG_SLUG = 'sample-hospital';
-const ORG_NAME = 'Sample Hospital';
+/** The seeded workspaces. Each seed number gives that workspace its own generated people. */
+export const SEED_ORGANIZATIONS = [
+  { slug: 'sample-hospital', name: 'Sample Hospital', seed: 20261202 },
+  { slug: 'sample-college', name: 'Sample College', seed: 20261205 },
+] as const;
+
+export interface SeedOrganizationInput {
+  slug: string;
+  name: string;
+  seed: number;
+  demoPassword: string;
+}
+
+/** What one run added to one workspace. Zero everywhere when it was already seeded. */
+export interface SeedResult {
+  orgId: string;
+  departments: number;
+  users: number;
+  managers: number;
+  heads: number;
+  owners: number;
+}
 
 /** Not a valid argon2 hash, so verification fails and generated people cannot log in. */
 const UNUSABLE_PASSWORD_HASH = '!seeded';
@@ -136,24 +156,54 @@ async function linkPeople(
   return { managers, heads };
 }
 
-/** Creates the sample organisation if it is missing and returns its id. */
-async function upsertOrganization(platformUrl: string): Promise<string> {
-  const platform = createPlatformDb(platformUrl);
-  try {
-    await platform.query(
-      'insert into organizations (slug, name) values ($1, $2) on conflict (slug) do nothing',
-      [ORG_SLUG, ORG_NAME],
-    );
-    const { rows } = await platform.query<{ id: string }>(
-      'select id from organizations where slug = $1',
-      [ORG_SLUG],
-    );
-    const id = rows[0]?.id;
-    if (!id) throw new Error(`Organisation ${ORG_SLUG} was not created`);
-    return id;
-  } finally {
-    await platform.close();
-  }
+/** Makes the demo admin the owner, unless the workspace already has one. */
+async function setOwner(q: Queryable): Promise<number> {
+  const res = await q.query(
+    `update users set role = 'owner'
+      where email = $1 and not exists (select 1 from users where role = 'owner')`,
+    [DEMO_ADMIN_EMAIL],
+  );
+  return res.rowCount ?? 0;
+}
+
+/** Creates the organisation if it is missing and returns its id. */
+async function upsertOrganization(
+  platform: PlatformDb,
+  slug: string,
+  name: string,
+): Promise<string> {
+  await platform.query(
+    'insert into organizations (slug, name) values ($1, $2) on conflict (slug) do nothing',
+    [slug, name],
+  );
+  const { rows } = await platform.query<{ id: string }>(
+    'select id from organizations where slug = $1',
+    [slug],
+  );
+  const id = rows[0]?.id;
+  if (!id) throw new Error(`Organisation ${slug} was not created`);
+  return id;
+}
+
+/**
+ * Seeds one workspace. The organisation row goes through the platform pool; everything inside it
+ * goes through the app pool, scoped to that organisation, in one transaction.
+ */
+export async function seedOrganization(
+  platform: PlatformDb,
+  db: Db,
+  input: SeedOrganizationInput,
+): Promise<SeedResult> {
+  const people = generatePeople(input.seed);
+  const orgId = await upsertOrganization(platform, input.slug, input.name);
+  return db.forOrg(orgId).withTransaction(async (tx) => {
+    const departments = await seedDepartments(tx);
+    const demoUsers = await seedDemoUsers(tx, input.demoPassword);
+    const inserted = await seedPeople(tx, people);
+    const links = await linkPeople(tx, people, inserted);
+    const owners = await setOwner(tx);
+    return { orgId, departments, users: demoUsers + inserted.size, ...links, owners };
+  });
 }
 
 async function main(): Promise<void> {
@@ -165,27 +215,27 @@ async function main(): Promise<void> {
   if (!password || password.length < 10) {
     throw new Error('SEED_DEMO_PASSWORD must be set and at least 10 characters');
   }
-  const people = generatePeople(SEED);
-  const orgId = await upsertOrganization(platformUrl);
+  const platform = createPlatformDb(platformUrl);
   const db = createDb(url);
   try {
-    const result = await db.forOrg(orgId).withTransaction(async (tx) => {
-      const departments = await seedDepartments(tx);
-      const demoUsers = await seedDemoUsers(tx, password);
-      const inserted = await seedPeople(tx, people);
-      const links = await linkPeople(tx, people, inserted);
-      return { departments, users: demoUsers + inserted.size, ...links };
-    });
-    console.log(
-      `Seed complete: ${result.departments} new departments, ${result.users} new users, ` +
-        `${result.managers} reporting lines and ${result.heads} department heads set`,
-    );
+    for (const org of SEED_ORGANIZATIONS) {
+      const result = await seedOrganization(platform, db, { ...org, demoPassword: password });
+      console.log(
+        `Seeded ${org.slug}: ${result.departments} new departments, ${result.users} new users, ` +
+          `${result.managers} reporting lines and ${result.heads} department heads set; ` +
+          (result.owners > 0 ? 'the demo admin is now the owner' : 'owner unchanged'),
+      );
+    }
   } finally {
     await db.close();
+    await platform.close();
   }
 }
 
-main().catch((error: unknown) => {
-  console.error(error);
-  process.exit(1);
-});
+// Runs only as a script (npm run db:seed), not when a test imports seedOrganization.
+if (require.main === module) {
+  main().catch((error: unknown) => {
+    console.error(error);
+    process.exit(1);
+  });
+}

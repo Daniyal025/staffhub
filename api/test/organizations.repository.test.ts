@@ -68,4 +68,30 @@ describe('organizations repository', () => {
     await expect(deleteOrganization(getOwnerTestDb(), org.id)).resolves.toBe(true);
     await expect(deleteOrganization(getOwnerTestDb(), org.id)).resolves.toBe(false);
   });
+
+  it('neither application role has any privilege on schema_migrations', async () => {
+    const { rows } = await getOwnerTestDb().query<{ app: boolean; platform: boolean }>(
+      `select has_table_privilege('staffhub_app', 'schema_migrations', 'select,insert,update,delete') as app,
+              has_table_privilege('staffhub_platform', 'schema_migrations', 'select,insert,update,delete') as platform`,
+    );
+    expect(rows[0]).toEqual({ app: false, platform: false });
+  });
+
+  it('app_resolve_workspace is a locked-down security definer owned by the platform role', async () => {
+    const { rows } = await getOwnerTestDb().query<{
+      owner: string;
+      definer: boolean;
+      config: string[];
+      public_exec: boolean;
+      app_exec: boolean;
+    }>(
+      `select pg_get_userbyid(proowner) as owner, prosecdef as definer, proconfig as config,
+              has_function_privilege('public', oid, 'execute') as public_exec,
+              has_function_privilege('staffhub_app', oid, 'execute') as app_exec
+         from pg_proc where proname = 'app_resolve_workspace'`,
+    );
+    expect(rows[0]).toMatchObject({ owner: 'staffhub_platform', definer: true, app_exec: true });
+    expect(rows[0]!.config).toContain('search_path=public, pg_temp');
+    expect(rows[0]!.public_exec).toBe(false);
+  });
 });

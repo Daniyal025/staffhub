@@ -25,6 +25,22 @@ function roleFromUrl(envName: string, expectedUser: RoleSpec['name']): RoleSpec 
   return { name: expectedUser, password };
 }
 
+// Roles are cluster-wide: the dev and test databases share them, so their passwords must match.
+function warnIfTestPasswordsDiffer(roles: RoleSpec[]): void {
+  const testUrls = {
+    staffhub_app: process.env.TEST_DATABASE_URL,
+    staffhub_platform: process.env.TEST_PLATFORM_DATABASE_URL,
+  };
+  for (const role of roles) {
+    const testUrl = testUrls[role.name];
+    if (testUrl && decodeURIComponent(new URL(testUrl).password) !== role.password) {
+      console.warn(
+        `Warning: the TEST_ url for ${role.name} has a different password; roles are cluster-wide, so use the same one.`,
+      );
+    }
+  }
+}
+
 async function main(): Promise<void> {
   const prefix = process.argv.includes('--test') ? 'TEST_' : '';
   const migrationUrl = requiredEnv(`${prefix}MIGRATION_DATABASE_URL`);
@@ -32,6 +48,8 @@ async function main(): Promise<void> {
     roleFromUrl(`${prefix}DATABASE_URL`, 'staffhub_app'),
     roleFromUrl(`${prefix}PLATFORM_DATABASE_URL`, 'staffhub_platform'),
   ];
+
+  if (!prefix) warnIfTestPasswordsDiffer(roles);
 
   const client = new pg.Client({ connectionString: migrationUrl });
   await client.connect();
@@ -49,8 +67,12 @@ async function main(): Promise<void> {
           `CREATE ROLE ${name} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOINHERIT PASSWORD ${password}`,
         );
       } else {
-        await client.query(`ALTER ROLE ${name} PASSWORD ${password}`);
+        await client.query(
+          `ALTER ROLE ${name} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOINHERIT PASSWORD ${password}`,
+        );
       }
+      // The migrations hand function ownership to staffhub_platform, which a non-superuser needs membership for.
+      await client.query(`GRANT ${name} TO CURRENT_USER`);
       await client.query(`GRANT CONNECT ON DATABASE ${database} TO ${name}`);
       await client.query(`GRANT USAGE ON SCHEMA public TO ${name}`);
     }

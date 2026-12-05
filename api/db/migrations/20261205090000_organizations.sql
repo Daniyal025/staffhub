@@ -30,7 +30,12 @@ CREATE FUNCTION app_resolve_workspace(p_slug citext)
 RETURNS TABLE (id uuid, slug citext, name text, status text)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp
 AS $$ SELECT o.id, o.slug, o.name, o.status FROM organizations o WHERE o.slug = p_slug $$;
+-- Changing the owner needs the new owner to hold CREATE on the schema (public has none since PG15).
+-- Grant it only for the duration of the ALTER. The migration role must also be a member of
+-- staffhub_platform, which db-roles.ts arranges.
+GRANT CREATE ON SCHEMA public TO staffhub_platform;
 ALTER FUNCTION app_resolve_workspace(citext) OWNER TO staffhub_platform;
+REVOKE CREATE ON SCHEMA public FROM staffhub_platform;
 REVOKE ALL ON FUNCTION app_resolve_workspace(citext) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app_resolve_workspace(citext) TO staffhub_app;
 

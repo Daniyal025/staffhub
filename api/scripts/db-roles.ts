@@ -2,6 +2,7 @@
 // Roles are cluster-level objects, so this runs outside the migrations; migrations only grant privileges to them.
 import 'dotenv/config';
 import pg from 'pg';
+import { ensureRole } from './role-setup';
 
 interface RoleSpec {
   name: 'staffhub_app' | 'staffhub_platform';
@@ -57,25 +58,7 @@ async function main(): Promise<void> {
     const { rows } = await client.query<{ name: string }>('select current_database() as name');
     const current = rows[0];
     if (!current) throw new Error('could not read the current database name');
-    const database = client.escapeIdentifier(current.name);
-    for (const role of roles) {
-      const name = client.escapeIdentifier(role.name);
-      const password = client.escapeLiteral(role.password);
-      const existing = await client.query('select 1 from pg_roles where rolname = $1', [role.name]);
-      if (existing.rowCount === 0) {
-        await client.query(
-          `CREATE ROLE ${name} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOINHERIT PASSWORD ${password}`,
-        );
-      } else {
-        await client.query(
-          `ALTER ROLE ${name} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOINHERIT PASSWORD ${password}`,
-        );
-      }
-      // The migrations hand function ownership to staffhub_platform, which a non-superuser needs membership for.
-      await client.query(`GRANT ${name} TO CURRENT_USER`);
-      await client.query(`GRANT CONNECT ON DATABASE ${database} TO ${name}`);
-      await client.query(`GRANT USAGE ON SCHEMA public TO ${name}`);
-    }
+    for (const role of roles) await ensureRole(client, role, current.name);
   } finally {
     await client.end();
   }

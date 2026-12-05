@@ -16,6 +16,8 @@ const PUBLIC_PATHS = new Set([
   '/api/v1/auth/forgot-password',
   '/api/v1/auth/reset-password',
   '/api/v1/auth/password-tokens/{token}',
+  '/api/v1/workspaces/{slug}',
+  '/api/v1/workspaces/find',
 ]);
 
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;

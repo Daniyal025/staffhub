@@ -30,6 +30,7 @@ import { createAdminUsersRouter } from './modules/users/admin-users.routes';
 import { createAdminUserService } from './modules/users/admin-users.service';
 import { createMeRouter } from './modules/users/me.routes';
 import { createMeService } from './modules/users/me.service';
+import { createWorkspacesRouter } from './modules/workspaces/workspaces.routes';
 import { buildOpenApiDocument } from './openapi/document';
 
 export interface AppDeps {
@@ -75,6 +76,8 @@ export function createApp(deps: AppDeps): Express {
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(openApi, { customSiteTitle: 'StaffHub API' }));
 
   if (deps.files) app.use('/files', createFilesRouter({ clock: deps.clock, files: deps.files }));
+
+  app.use('/api/v1/workspaces', createWorkspacesRouter({ env, db, mailer: deps.mailer }));
 
   app.use('/api/v1/auth', createAuthRouter({ env, db, clock: deps.clock, storage: deps.storage }));
 

@@ -33,6 +33,11 @@ export interface Db {
   forOrg(orgId: string): OrgDb;
   /** Looks a workspace up by its slug (case-insensitive) without choosing an organisation. */
   resolveWorkspace(slug: string): Promise<WorkspaceRef | null>;
+  /**
+   * The active workspaces where the email (case-insensitive) has an active account, by name.
+   * Reads across organisations, so it returns nothing but the slug and name.
+   */
+  workspacesForEmail(email: string): Promise<{ slug: string; name: string }[]>;
   close(): Promise<void>;
 }
 
@@ -102,6 +107,14 @@ export function createDb(connectionString: string, options: DbOptions = {}): Db 
       }>('select id, slug, name, status from app_resolve_workspace($1)', [slug]);
       const row = rows[0];
       return row ? { orgId: row.id, slug: row.slug, name: row.name, status: row.status } : null;
+    },
+
+    async workspacesForEmail(email: string): Promise<{ slug: string; name: string }[]> {
+      const { rows } = await pool.query<{ slug: string; name: string }>(
+        'select slug, name from app_workspaces_for_email($1)',
+        [email],
+      );
+      return rows.map((row) => ({ slug: row.slug, name: row.name }));
     },
 
     forOrg(orgId: string): OrgDb {

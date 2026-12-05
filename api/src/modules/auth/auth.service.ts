@@ -6,13 +6,15 @@ import { AppError } from '../../lib/errors';
 import type { FileStorage } from '../../lib/storage';
 import { hashPassword, verifyAgainstDummy, verifyPassword } from '../../lib/password';
 import { generateOrgToken, parseOrgToken, sha256Hex, signAccessToken } from '../../lib/tokens';
+import { touchLastActive } from '../organization/organization.repository';
 import {
+  findActor,
   findUserByEmail,
   findUserById,
   lockUser,
   updatePasswordHash,
 } from '../users/users.repository';
-import { resolveActiveWorkspace } from '../workspaces/resolve-workspace';
+import { resolveActiveWorkspace, sessionWorkspaceError } from '../workspaces/resolve-workspace';
 import { createUserPresenter } from '../users/user-presenter';
 import type { PublicUser, UserRow } from '../users/users.types';
 import {
@@ -152,14 +154,18 @@ export function createAuthService({ db, clock, env, storage }: Deps): AuthServic
         return new AppError(401, 'REFRESH_EXPIRED', 'Session has expired; sign in again');
       }
 
-      const user = await findUserById(tx, row.userId);
+      const user = await findActor(tx, row.userId);
       if (!user?.isActive) {
         await revokeFamily(tx, row.familyId, 'deactivated', now);
         return new AppError(401, 'ACCOUNT_DISABLED', 'This account has been deactivated');
       }
+      // The tokens are kept: a suspended workspace may be restored.
+      const closed = sessionWorkspaceError(user.orgStatus);
+      if (closed) return closed;
 
       const issued = await issueSession(tx, orgId, user, row.familyId, userAgent);
       await markRotated(tx, row.id, issued.id, now);
+      await touchLastActive(tx, now);
       return issued.result;
     });
   }
@@ -177,8 +183,11 @@ export function createAuthService({ db, clock, env, storage }: Deps): AuthServic
       if (!user.isActive) {
         throw new AppError(403, 'ACCOUNT_DISABLED', 'This account has been deactivated');
       }
-      const { result } = await issueSession(scoped, ref.orgId, user, randomUUID(), userAgent);
-      return result;
+      return scoped.withTransaction(async (tx) => {
+        const { result } = await issueSession(tx, ref.orgId, user, randomUUID(), userAgent);
+        await touchLastActive(tx, clock.now());
+        return result;
+      });
     },
 
     async refresh(refreshToken, userAgent) {

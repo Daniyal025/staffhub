@@ -27,6 +27,11 @@ function limiter(limit: number, key: (req: Request) => string): RequestHandler {
   });
 }
 
+/** The per-IP login limit on its own, for public routes that carry no email to key on. */
+export function createLoginIpRateLimiter(env: LimitEnv): RequestHandler {
+  return limiter(env.LOGIN_IP_RATE_LIMIT_PER_MINUTE, (req) => `ip:${ipKeyGenerator(req.ip ?? '')}`);
+}
+
 /**
  * Two independent login limits:
  * - per client IP across all emails, which stops one machine spraying passwords at many accounts;
@@ -35,7 +40,7 @@ function limiter(limit: number, key: (req: Request) => string): RequestHandler {
  */
 export function createLoginRateLimiters(env: LimitEnv): RequestHandler[] {
   return [
-    limiter(env.LOGIN_IP_RATE_LIMIT_PER_MINUTE, (req) => `ip:${ipKeyGenerator(req.ip ?? '')}`),
+    createLoginIpRateLimiter(env),
     limiter(env.LOGIN_RATE_LIMIT_PER_MINUTE, (req) => attemptKey(req.body)),
   ];
 }

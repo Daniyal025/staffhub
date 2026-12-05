@@ -114,8 +114,29 @@ describe('tenancy', () => {
     expect(byName.get('organizations')).toMatchObject({
       rls: true,
       forced: true,
-      policies: ['org_self:staffhub_app', 'platform_access:staffhub_platform'],
+      policies: [
+        'org_self:staffhub_app',
+        'org_self_touch:staffhub_app',
+        'platform_access:staffhub_platform',
+      ],
     });
+  });
+
+  it('the app role may set only last_active_at, and only on the organisation it is serving', async () => {
+    const at = new Date('2026-12-02T09:00:00.000Z');
+    const scoped = db.forOrg(a.orgId);
+    await scoped.query('update organizations set last_active_at = $1', [at]);
+    await expect(scoped.query(`update organizations set status = 'active'`)).rejects.toMatchObject({
+      code: '42501',
+    });
+    const { rows } = await getPlatformTestDb().query<{ id: string; last_active_at: Date | null }>(
+      'select id, last_active_at from organizations where id = any($1) order by slug',
+      [[a.orgId, b.orgId]],
+    );
+    expect(rows).toEqual([
+      { id: a.orgId, last_active_at: at },
+      { id: b.orgId, last_active_at: null },
+    ]);
   });
 
   it('with no organisation set the app role sees zero rows in every tenant table and no organisations', async () => {

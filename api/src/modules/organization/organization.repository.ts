@@ -17,3 +17,16 @@ export async function findOrganization(q: Queryable, id: string): Promise<Organi
   );
   return rows[0] ?? null;
 }
+
+/**
+ * Records activity on the organisation the transaction is scoped to, at most once an hour, so
+ * signing in does not write the row on every request.
+ */
+export async function touchLastActive(q: Queryable, at: Date): Promise<void> {
+  await q.query(
+    `update organizations set last_active_at = $1
+      where id = app_current_org()
+        and (last_active_at is null or last_active_at < $1::timestamptz - interval '1 hour')`,
+    [at],
+  );
+}

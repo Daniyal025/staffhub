@@ -4,6 +4,7 @@ import path from 'node:path';
 import { registry } from './registry';
 
 // Each module's path registrations. Import order fixes the order in the document.
+import '../modules/workspaces/workspaces.openapi';
 import '../modules/auth/auth.openapi';
 import '../modules/password-tokens/password-tokens.openapi';
 import '../modules/organization/organization.openapi';

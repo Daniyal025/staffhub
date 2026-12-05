@@ -27,7 +27,7 @@ let auth: { Authorization: string };
 let me: Awaited<ReturnType<typeof createUser>>['user'];
 
 beforeEach(async () => {
-  await truncateAll(db);
+  await truncateAll();
   me = (await createUser(db, { fullName: 'Viewer Vee' })).user;
   auth = bearerFor(me);
 });

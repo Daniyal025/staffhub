@@ -9,7 +9,7 @@ const creds = { email: 'employee@staffhub.test', password: DEFAULT_PASSWORD };
 const { app } = buildTestApp();
 
 beforeEach(async () => {
-  await truncateAll(db);
+  await truncateAll();
   await createUser(db, { email: creds.email });
 });
 

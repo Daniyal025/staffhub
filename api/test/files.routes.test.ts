@@ -16,7 +16,7 @@ const signed = (key: string): string =>
   pathOf(storage.signedUrl(key, { ttlSeconds: 3600, now: clock.now() }));
 
 beforeEach(async () => {
-  await truncateAll(db);
+  await truncateAll();
 });
 
 describe('GET /files/*key', () => {

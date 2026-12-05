@@ -13,7 +13,7 @@ import { createUser } from './helpers/factories';
 const db = getTestDb();
 
 beforeEach(async () => {
-  await truncateAll(db);
+  await truncateAll();
 });
 
 describe('users repository', () => {

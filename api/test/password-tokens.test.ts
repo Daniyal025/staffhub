@@ -13,7 +13,7 @@ const NEW_PASSWORD = 'Brand-New-Pass-1!';
 const TOKEN_RE = /\/(?:reset-password|set-password)\?token=([A-Za-z0-9_-]{43})/;
 
 beforeEach(async () => {
-  await truncateAll(db);
+  await truncateAll();
   mailer.sent = [];
 });
 

@@ -13,7 +13,7 @@ let auth: AuthService;
 const creds = { email: 'admin@staffhub.test', password: DEFAULT_PASSWORD };
 
 beforeEach(async () => {
-  await truncateAll(db);
+  await truncateAll();
   clock = new FixedClock('2026-12-02T09:00:00.000Z');
   auth = createAuthService({ db, clock, env: testEnv, storage: createTestStorage() });
 });

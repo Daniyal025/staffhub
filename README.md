@@ -37,6 +37,7 @@ StaffHub is an employee services platform for a fictional organisation. One Node
 
    ```bash
    npm install
+   npm run db:roles -w api      # creates the staffhub_app and staffhub_platform roles
    npm run db:migrate -w api
    npm run db:seed -w api
    npm run dev -w api

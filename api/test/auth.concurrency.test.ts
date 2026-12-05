@@ -25,7 +25,7 @@ async function activeTokens(): Promise<number> {
 }
 
 beforeEach(async () => {
-  await truncateAll(db);
+  await truncateAll();
   auth = createAuthService({
     db,
     clock: new FixedClock('2026-12-02T09:00:00.000Z'),

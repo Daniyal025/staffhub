@@ -50,7 +50,7 @@ async function call(route: Route, headers: Record<string, string>): Promise<requ
 }
 
 describe('RBAC sweep', () => {
-  beforeEach(() => truncateAll(db));
+  beforeEach(() => truncateAll());
 
   it('walks a non-trivial number of routes', () => {
     const routes = documentedRoutes();

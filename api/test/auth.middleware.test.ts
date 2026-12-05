@@ -36,7 +36,7 @@ async function login(role: Role = 'employee'): Promise<{ accessToken: string; us
 const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
 
 beforeEach(async () => {
-  await truncateAll(db);
+  await truncateAll();
 });
 
 describe('requireAuth', () => {

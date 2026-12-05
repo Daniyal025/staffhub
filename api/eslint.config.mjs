@@ -21,6 +21,9 @@ export default tseslint.config(
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
     },
     rules: {
+      // Db.query and Db.withTransaction are deprecated but still used until every module is org-scoped.
+      // Turn this back on when they are removed.
+      '@typescript-eslint/no-deprecated': 'off',
       '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
       '@typescript-eslint/no-unused-vars': [
         'error',

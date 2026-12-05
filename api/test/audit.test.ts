@@ -5,7 +5,7 @@ import { getTestDb, truncateAll } from './helpers/db';
 const db = getTestDb();
 
 beforeEach(async () => {
-  await truncateAll(db);
+  await truncateAll();
 });
 
 describe('diffFields', () => {

@@ -19,7 +19,7 @@ let admin: UserRow;
 let employee: UserRow;
 
 beforeEach(async () => {
-  await truncateAll(db);
+  await truncateAll();
   admin = (await createUser(db, { role: 'admin', fullName: 'Ada Admin' })).user;
   employee = (await createUser(db, { fullName: 'Eve Employee' })).user;
 });

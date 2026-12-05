@@ -12,6 +12,9 @@ const TENANT_TABLES = [
   'audit_log',
 ];
 
+// The policy expression exactly as Postgres stores it (pg_policies.qual and with_check).
+const TENANT_EXPRESSION = '(org_id = ( SELECT app_current_org() AS app_current_org))';
+
 const db = getTestDb();
 const owner = getOwnerTestDb();
 
@@ -120,6 +123,86 @@ describe('tenancy', () => {
         'platform_access:staffhub_platform',
       ],
     });
+  });
+
+  it('each tenant table has the canonical tenant_isolation and platform_access policies', async () => {
+    const { rows } = await owner.query<{
+      table: string;
+      policy: string;
+      permissive: string;
+      roles: string[];
+      cmd: string;
+      qual: string | null;
+      withCheck: string | null;
+    }>(
+      `select tablename as table, policyname as policy, permissive, roles::text[] as roles, cmd,
+              qual, with_check as "withCheck"
+         from pg_policies
+        where schemaname = 'public' and tablename = any($1::text[])
+        order by tablename, policyname`,
+      [TENANT_TABLES],
+    );
+    const policies = new Map(rows.map((row) => [`${row.table}.${row.policy}`, row]));
+    expect(rows).toHaveLength(TENANT_TABLES.length * 2);
+    for (const table of TENANT_TABLES) {
+      expect(policies.get(`${table}.tenant_isolation`)).toEqual({
+        table,
+        policy: 'tenant_isolation',
+        permissive: 'PERMISSIVE',
+        roles: ['staffhub_app'],
+        cmd: 'ALL',
+        qual: TENANT_EXPRESSION,
+        withCheck: TENANT_EXPRESSION,
+      });
+      expect(policies.get(`${table}.platform_access`)).toEqual({
+        table,
+        policy: 'platform_access',
+        permissive: 'PERMISSIVE',
+        roles: ['staffhub_platform'],
+        cmd: 'ALL',
+        qual: 'true',
+        withCheck: 'true',
+      });
+    }
+  });
+
+  it('the app role has full DML on every tenant table and the platform role only SELECT', async () => {
+    // has_table_privilege with a comma list is true if any one is held, so each is checked alone.
+    const { rows } = await owner.query<{ table: string; role: string; privileges: string[] }>(
+      `select t.name as table, r.role,
+              array(select p.priv from unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) as p(priv)
+                     where has_table_privilege(r.role, format('public.%I', t.name), p.priv)
+                     order by p.priv) as privileges
+         from unnest($1::text[]) as t(name)
+        cross join (values ('staffhub_app'), ('staffhub_platform')) as r(role)
+        order by t.name collate "C", r.role`,
+      [TENANT_TABLES],
+    );
+    expect(rows).toEqual(
+      [...TENANT_TABLES].sort().flatMap((table) => [
+        { table, role: 'staffhub_app', privileges: ['DELETE', 'INSERT', 'SELECT', 'UPDATE'] },
+        { table, role: 'staffhub_platform', privileges: ['SELECT'] },
+      ]),
+    );
+  });
+
+  it('public has no view without security_invoker and neither app role may create objects in it', async () => {
+    const views = await owner.query<{ name: string }>(
+      `select c.relname as name
+         from pg_class c
+         join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'public' and c.relkind in ('v', 'm')
+          and not exists (
+            select 1 from unnest(coalesce(c.reloptions, '{}'::text[])) as o(opt)
+             where lower(o.opt) in ('security_invoker=true', 'security_invoker=on',
+                                    'security_invoker=1', 'security_invoker=yes'))`,
+    );
+    expect(views.rows).toEqual([]);
+    const { rows } = await owner.query<{ app: boolean; platform: boolean }>(
+      `select has_schema_privilege('staffhub_app', 'public', 'CREATE') as app,
+              has_schema_privilege('staffhub_platform', 'public', 'CREATE') as platform`,
+    );
+    expect(rows).toEqual([{ app: false, platform: false }]);
   });
 
   it('the app role may set only last_active_at, and only on the organisation it is serving', async () => {

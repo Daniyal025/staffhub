@@ -8,7 +8,7 @@
 import request from 'supertest';
 import { buildTestApp } from './helpers/app';
 import { bearerFor } from './helpers/auth';
-import { createOrg, getPlatformTestDb, getTestDb, truncateAll } from './helpers/db';
+import { createOrg, getPlatformTestDb, getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
 import { createUser } from './helpers/factories';
 import { documentedRoutes, fillPath, PUBLIC_PATHS, type DocumentedRoute } from './helpers/routes';
 
@@ -76,6 +76,19 @@ function queryVariants(key: string): Record<string, string>[] {
   }
 }
 
+/** The rows seedBravo creates in each table with org_id, so the side-effect snapshot is not vacuous. */
+const BRAVO_ROW_COUNTS: Record<string, number> = {
+  audit_log: 1,
+  department_links: 1,
+  departments: 1,
+  password_tokens: 1,
+  refresh_tokens: 1,
+  users: 3,
+};
+
+/** The path sweep makes a few hundred requests and runs past Jest's 5 s default. */
+const PATH_SWEEP_TIMEOUT_MS = 60_000;
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface Bravo {
@@ -87,6 +100,7 @@ interface Bravo {
   reportId: string;
   passwordTokenId: string;
   refreshTokenId: string;
+  auditId: string;
 }
 
 let b: Bravo;
@@ -95,7 +109,7 @@ let bUserIds: string[];
 let ownerAuth: { Authorization: string };
 let before: Record<string, unknown>;
 
-/** Organisation B: a department with a link, an admin, a manager with a report, and tokens. */
+/** Organisation B: a department with a link, an admin, a manager with a report, tokens and an audit row. */
 async function seedBravo(): Promise<Bravo> {
   const org = await createOrg({ slug: B_SLUG, name: 'Bravo Org' });
   const scoped = db.forOrg(org.id);
@@ -148,6 +162,11 @@ async function seedBravo(): Promise<Bravo> {
        values ($1, gen_random_uuid(), 'bravo-refresh-token', now() + interval '1 day') returning id`,
       [manager.user.id],
     );
+    const audit = await tx.query<{ id: string }>(
+      `insert into audit_log (actor_id, action, entity_type, entity_id)
+       values ($1, 'test.seeded', 'user', $2) returning id`,
+      [admin.user.id, report.user.id],
+    );
     return {
       orgId: org.id,
       departmentId,
@@ -157,6 +176,7 @@ async function seedBravo(): Promise<Bravo> {
       reportId: report.user.id,
       passwordTokenId: passwordToken.rows[0]!.id,
       refreshTokenId: refreshToken.rows[0]!.id,
+      auditId: audit.rows[0]!.id,
     };
   });
 }
@@ -191,7 +211,7 @@ function leaks(res: request.Response): string[] {
   const problems: string[] = [];
   if (res.status >= 500) problems.push(`status ${String(res.status)}`);
   const text = `${JSON.stringify(res.headers)}\n${res.text}`;
-  for (const needle of [B_EMAIL_DOMAIN, 'Bravo', ...bIds]) {
+  for (const needle of [B_EMAIL_DOMAIN, 'Bravo', ...bIds, b.auditId]) {
     if (text.includes(needle)) problems.push(`contains ${needle}`);
   }
   return problems;
@@ -252,6 +272,13 @@ beforeAll(async () => {
   bUserIds = [b.adminId, b.managerId, b.reportId];
   bIds = [b.orgId, b.departmentId, b.linkId, ...bUserIds, b.passwordTokenId, b.refreshTokenId];
   before = await snapshotBravo();
+  const { organizations, ...tables } = before;
+  expect(organizations).toMatchObject({ id: b.orgId, slug: B_SLUG });
+  expect(
+    Object.fromEntries(
+      Object.entries(tables).map(([table, rows]) => [table, (rows as unknown[]).length]),
+    ),
+  ).toEqual(BRAVO_ROW_COUNTS);
 });
 
 describe("cross-organisation sweep: A's owner against B", () => {
@@ -262,42 +289,52 @@ describe("cross-organisation sweep: A's owner against B", () => {
       .map((r) => r.key);
     expect(missing).toEqual([]);
 
-    const documented = new Set(documentedRoutes().map((r) => r.key));
+    const documented = new Map(documentedRoutes().map((r) => [r.key, r]));
     const stale = [...Object.keys(VALID_BODIES), ...SKIP.keys()].filter((k) => !documented.has(k));
     expect(stale).toEqual([]);
+
+    // A skipped route must not take an id in its path, or the path sweep would never reach it.
+    const skippedWithPathParams = [...SKIP.keys()].filter(
+      (k) => (documented.get(k)?.pathParams.length ?? 0) > 0,
+    );
+    expect(skippedWithPathParams).toEqual([]);
   });
 
-  it('routes with path parameters answer 404 to every B id and slug, or 400 when it does not fit', async () => {
-    const candidates = [...bIds, B_DEPARTMENT_SLUG];
-    const failures: string[] = [];
-    let routes = 0;
-    for (const route of sweptRoutes()) {
-      if (route.pathParams.length === 0 || SKIP.has(route.key)) continue;
-      routes += 1;
-      let reachedLookup = false;
-      const body = route.method === 'get' ? null : VALID_BODIES[route.key];
-      for (const values of combinations(
-        route.pathParams.map((p) => p.name),
-        candidates,
-      )) {
-        const url = fillPath(route.template, (name) => values[name]!);
-        const res = await call(route, url, body);
-        const misfit = route.pathParams.some(
-          (p) => p.format === 'uuid' && !UUID.test(values[p.name]!),
-        );
-        const expected = misfit ? 400 : 404;
-        if (res.status === 404) reachedLookup = true;
-        const problems = leaks(res);
-        if (res.status !== expected) problems.push(`expected ${String(expected)}`);
-        if (problems.length > 0) {
-          failures.push(`${describeCall(route, url, res)}: ${problems.join(', ')}`);
+  it(
+    'routes with path parameters answer 404 to every B id and slug, or 400 when it does not fit',
+    async () => {
+      const candidates = [...bIds, B_DEPARTMENT_SLUG];
+      const failures: string[] = [];
+      let routes = 0;
+      for (const route of sweptRoutes()) {
+        if (route.pathParams.length === 0 || SKIP.has(route.key)) continue;
+        routes += 1;
+        let reachedLookup = false;
+        const body = route.method === 'get' ? null : VALID_BODIES[route.key];
+        for (const values of combinations(
+          route.pathParams.map((p) => p.name),
+          candidates,
+        )) {
+          const url = fillPath(route.template, (name) => values[name]!);
+          const res = await call(route, url, body);
+          const misfit = route.pathParams.some(
+            (p) => p.format === 'uuid' && !UUID.test(values[p.name]!),
+          );
+          const expected = misfit ? 400 : 404;
+          if (res.status === 404) reachedLookup = true;
+          const problems = leaks(res);
+          if (res.status !== expected) problems.push(`expected ${String(expected)}`);
+          if (problems.length > 0) {
+            failures.push(`${describeCall(route, url, res)}: ${problems.join(', ')}`);
+          }
         }
+        if (!reachedLookup) failures.push(`${route.key}: never answered 404`);
       }
-      if (!reachedLookup) failures.push(`${route.key}: never answered 404`);
-    }
-    expect(failures).toEqual([]);
-    expect(routes).toBeGreaterThanOrEqual(12);
-  });
+      expect(failures).toEqual([]);
+      expect(routes).toBeGreaterThanOrEqual(12);
+    },
+    PATH_SWEEP_TIMEOUT_MS,
+  );
 
   it('mutating routes without path parameters reject B ids in the body with 404 or 422', async () => {
     const failures: string[] = [];
@@ -321,6 +358,62 @@ describe("cross-organisation sweep: A's owner against B", () => {
     }
     expect(failures).toEqual([]);
     expect(calls).toBeGreaterThanOrEqual(3);
+  });
+
+  it("PATCH routes on A's own rows reject B ids in the body with 404 or 422 and leave A's rows alone", async () => {
+    const scoped = db.forOrg(TEST_ORG_ID);
+    const { rows: depts } = await scoped.query<{ id: string }>(
+      `insert into departments (name, slug) values ('Alpha Operations', 'alpha-ops') returning id`,
+    );
+    const aDepartmentId = depts[0]!.id;
+    const { user: employee } = await createUser(db, {
+      email: 'employee@alpha.test',
+      fullName: 'Alpha Employee',
+      departmentId: aDepartmentId,
+    });
+    const snapshotAlpha = async (): Promise<{ employee: unknown; department: unknown }> => {
+      const { rows } = await platform.query<{ employee: unknown; department: unknown }>(
+        `select (select to_jsonb(u) from users u where u.id = $1) as employee,
+                (select to_jsonb(d) from departments d where d.id = $2) as department`,
+        [employee.id, aDepartmentId],
+      );
+      return rows[0]!;
+    };
+    const alphaBefore = await snapshotAlpha();
+    expect(alphaBefore.employee).toMatchObject({ id: employee.id, department_id: aDepartmentId });
+    expect(alphaBefore.department).toMatchObject({ id: aDepartmentId, head_user_id: null });
+
+    const cases: { method: 'patch'; url: string; body: Record<string, unknown> }[] = [
+      ...bUserIds.map((id) => ({
+        method: 'patch' as const,
+        url: `/api/v1/admin/users/${employee.id}`,
+        body: { managerId: id },
+      })),
+      {
+        method: 'patch',
+        url: `/api/v1/admin/users/${employee.id}`,
+        body: { departmentId: b.departmentId },
+      },
+      ...bUserIds.map((id) => ({
+        method: 'patch' as const,
+        url: `/api/v1/admin/departments/${aDepartmentId}`,
+        body: { headUserId: id },
+      })),
+    ];
+    const failures: string[] = [];
+    for (const { method, url, body } of cases) {
+      const res = await request(app)[method](url).set(ownerAuth).send(body);
+      const problems = leaks(res);
+      if (res.status !== 404 && res.status !== 422) problems.push('expected 404 or 422');
+      if (problems.length > 0) {
+        const code = (res.body as { code?: unknown } | undefined)?.code;
+        failures.push(
+          `PATCH ${url} ${JSON.stringify(body)} -> ${String(res.status)} ${String(code)}: ${problems.join(', ')}`,
+        );
+      }
+    }
+    expect(failures).toEqual([]);
+    expect(await snapshotAlpha()).toEqual(alphaBefore);
   });
 
   it("GET routes without path parameters answer 2xx and never show B's data", async () => {

@@ -60,13 +60,16 @@ describe('organizations repository', () => {
     expect(rows).toEqual([{ status: 'suspended' }]);
   });
 
-  it('the platform role can update and the owner can delete', async () => {
+  it('the platform role can update and delete an organisation', async () => {
+    const platform = getPlatformTestDb();
     const org = await createOrg({ slug: 'gone' });
-    await getPlatformTestDb().query(`update organizations set status = 'suspended' where id = $1`, [
-      org.id,
-    ]);
-    await expect(deleteOrganization(getOwnerTestDb(), org.id)).resolves.toBe(true);
-    await expect(deleteOrganization(getOwnerTestDb(), org.id)).resolves.toBe(false);
+    const updated = await platform.query(
+      `update organizations set status = 'suspended' where id = $1`,
+      [org.id],
+    );
+    expect(updated.rowCount).toBe(1);
+    await expect(deleteOrganization(platform, org.id)).resolves.toBe(true);
+    await expect(deleteOrganization(platform, org.id)).resolves.toBe(false);
   });
 
   it('neither application role has any privilege on schema_migrations', async () => {

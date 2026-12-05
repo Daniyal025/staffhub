@@ -1,11 +1,10 @@
 import request from 'supertest';
 import { buildTestApp } from './helpers/app';
 import { bearerFor } from './helpers/auth';
-import { getOwnerTestDb, getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
+import { getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
 import { createUser } from './helpers/factories';
 
 const db = getTestDb();
-const owner = getOwnerTestDb();
 const { app } = buildTestApp();
 
 async function createDepartment(name: string): Promise<string> {
@@ -20,9 +19,11 @@ async function createDepartment(name: string): Promise<string> {
   return row.id;
 }
 
+/** Sets columns the factories do not cover, through the app role scoped to the test organisation. */
 async function setFields(id: string, fields: Record<string, unknown>): Promise<void> {
+  const scoped = db.forOrg(TEST_ORG_ID);
   for (const [column, value] of Object.entries(fields)) {
-    await owner.query(`update users set ${column} = $2 where id = $1`, [id, value]);
+    await scoped.query(`update users set ${column} = $2 where id = $1`, [id, value]);
   }
 }
 

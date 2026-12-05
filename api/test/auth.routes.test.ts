@@ -241,6 +241,26 @@ describe('rate limits', () => {
     await attempt('other-org').expect(404);
   });
 
+  it("exhausting one workspace's bucket for an email leaves the same email in another workspace its full allowance", async () => {
+    const email = 'alice@x.test';
+    const other = await createOrg({ slug: 'other-org' });
+    await createUser(db, { email });
+    await createUser(db, { email, orgId: other.id });
+    const limited = buildTestApp({ env: { ...testEnv, LOGIN_RATE_LIMIT_PER_MINUTE: 2 } }).app;
+    const attempt = (workspace: string, password = 'Wrong-Password-9') =>
+      request(limited).post('/api/v1/auth/login').send({ workspace, email, password });
+
+    await attempt('test-org').expect(401);
+    await attempt('test-org').expect(401);
+    await attempt('test-org').expect(429);
+
+    // other-org keeps both of its attempts: a right password signs in, a wrong one is judged on its merits.
+    const signedIn = await attempt('other-org', DEFAULT_PASSWORD).expect(200);
+    expect(jwt.decode(signedIn.body.accessToken as string)).toMatchObject({ org: other.id });
+    await attempt('other-org').expect(401);
+    await attempt('test-org').expect(429);
+  });
+
   it('limits one email attacked from many IPs behind a trusted proxy', async () => {
     const limited = buildTestApp({
       env: { ...testEnv, LOGIN_RATE_LIMIT_PER_MINUTE: 3, TRUST_PROXY_HOPS: 1 },

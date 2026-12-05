@@ -50,7 +50,10 @@ export async function assertTestDatabase(q: Queryable): Promise<void> {
   }
 }
 
-/** Empties every application table, then re-inserts the TEST_ORG row. */
+/**
+ * Empties every application table, then re-inserts the TEST_ORG row. TRUNCATE needs the owner role;
+ * the insert goes through the platform role, which is how organisations are created everywhere else.
+ */
 export async function truncateAll(): Promise<void> {
   const db = getOwnerTestDb();
   await assertTestDatabase(db);
@@ -62,7 +65,7 @@ export async function truncateAll(): Promise<void> {
     const tables = rows.map((row) => `"${row.tablename}"`).join(', ');
     await db.query(`truncate ${tables} restart identity cascade`);
   }
-  await insertOrganization(db, TEST_ORG);
+  await insertOrganization(getPlatformTestDb(), TEST_ORG);
 }
 
 /** Creates an organisation through the platform pool. */

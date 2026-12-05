@@ -237,9 +237,10 @@ describe('tenancy', () => {
   });
 
   it('deleting an organisation through the platform role removes its rows from every tenant table and leaves B intact', async () => {
-    await getPlatformTestDb().query('delete from organizations where id = $1', [a.orgId]);
+    const platform = getPlatformTestDb();
+    await platform.query('delete from organizations where id = $1', [a.orgId]);
     for (const table of TENANT_TABLES) {
-      const { rows } = await owner.query<{ org_id: string }>(`select org_id from ${table}`);
+      const { rows } = await platform.query<{ org_id: string }>(`select org_id from ${table}`);
       expect({ table, orgIds: rows.map((row) => row.org_id) }).toEqual({
         table,
         orgIds: [b.orgId],

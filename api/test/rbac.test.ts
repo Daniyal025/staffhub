@@ -83,7 +83,7 @@ describe('RBAC sweep', () => {
     for (const route of documentedRoutes()) {
       if (!route.template.startsWith('/api/v1/admin/')) continue;
       const res = await call(route, headers);
-      if (res.status === 403 || res.status === 401) {
+      if (res.status === 403 || res.status === 401 || res.status >= 500) {
         const code = (res.body as { code?: string }).code;
         failures.push(
           `${route.method.toUpperCase()} ${route.template} -> ${String(res.status)} ${String(code)}`,

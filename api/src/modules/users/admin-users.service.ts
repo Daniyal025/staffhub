@@ -146,7 +146,7 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
             ...(input.managerId !== undefined && { managerId: input.managerId }),
             ...(input.hiredOn !== undefined && { hiredOn: input.hiredOn }),
           });
-          await passwordTokens.issue(tx, user, 'invite');
+          await passwordTokens.issue(tx, actor.orgId, user, 'invite');
           await recordAudit(tx, {
             actorId: actor.id,
             action: 'user.created',
@@ -236,7 +236,7 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
               await passwordTokens.revokeOpenTokens(tx, id, clock.now());
               const updated = await findUserById(tx, id);
               if (updated?.passwordHash === INVITED_PASSWORD_HASH) {
-                await passwordTokens.issue(tx, updated, 'invite');
+                await passwordTokens.issue(tx, actor.orgId, updated, 'invite');
               }
             }
             await recordAudit(tx, {
@@ -318,7 +318,7 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
         if (!user.isActive) {
           throw new AppError(422, 'VALIDATION_FAILED', 'Reactivate the user first');
         }
-        await passwordTokens.issue(tx, user, 'reset');
+        await passwordTokens.issue(tx, actor.orgId, user, 'reset');
         await recordAudit(tx, {
           actorId: actor.id,
           action: 'user.password_reset_sent',

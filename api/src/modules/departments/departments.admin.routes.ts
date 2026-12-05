@@ -25,7 +25,11 @@ interface Deps {
   service: DepartmentService;
 }
 
-const actorOf = (req: Request): Actor => ({ id: authOf(req).userId, ip: req.ip ?? null });
+const actorOf = (req: Request): Actor => ({
+  id: authOf(req).userId,
+  orgId: authOf(req).orgId,
+  ip: req.ip ?? null,
+});
 
 /** Admin writes under /api/v1/admin/departments. Every route is behind the admin guard. */
 export function createDepartmentsAdminRouter({ env, db, clock, service }: Deps): Router {

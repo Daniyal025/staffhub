@@ -5,7 +5,8 @@ import type { Clock } from '../../lib/clock';
 import { AppError } from '../../lib/errors';
 import type { Mailer } from '../../lib/mailer';
 import { hashPassword } from '../../lib/password';
-import { generateOpaqueToken, sha256Hex } from '../../lib/tokens';
+import { generateOrgToken, parseOrgToken, sha256Hex } from '../../lib/tokens';
+import { resolveActiveWorkspace } from '../workspaces/resolve-workspace';
 import { revokeAllForUser } from '../auth/refresh-tokens.repository';
 import {
   findUserByEmail,
@@ -39,11 +40,11 @@ export interface PasswordTokenService {
    * Replaces the user's open tokens of this purpose with a new one and emails the link.
    * Runs on the caller's transaction; callers that change the user lock the user row first.
    */
-  issue(q: Queryable, user: UserRow, purpose: PasswordTokenPurpose): Promise<void>;
+  issue(q: Queryable, orgId: string, user: UserRow, purpose: PasswordTokenPurpose): Promise<void>;
   /** Marks every unused token of any purpose as used. Callers hold the user lock. */
   revokeOpenTokens(q: Queryable, userId: string, at: Date): Promise<void>;
-  /** Emails a reset link to an active, non-demo user. Silent for anyone else. */
-  requestReset(email: string): Promise<void>;
+  /** Emails a reset link to an active, non-demo user of an active workspace. Silent for anyone else. */
+  requestReset(workspace: string, email: string): Promise<void>;
   inspect(token: string): Promise<PasswordTokenInfo>;
   complete(token: string, newPassword: string, context?: { ip?: string | null }): Promise<void>;
 }
@@ -63,9 +64,14 @@ export function createPasswordTokenService(deps: {
 }): PasswordTokenService {
   const { db, clock, env, mailer } = deps;
 
-  async function issue(q: Queryable, user: UserRow, purpose: PasswordTokenPurpose): Promise<void> {
+  async function issue(
+    q: Queryable,
+    orgId: string,
+    user: UserRow,
+    purpose: PasswordTokenPurpose,
+  ): Promise<void> {
     const now = clock.now();
-    const token = generateOpaqueToken();
+    const token = generateOrgToken(orgId);
     await invalidateOpenTokens(q, user.id, purpose, now);
     await insertPasswordToken(q, {
       userId: user.id,
@@ -94,30 +100,43 @@ export function createPasswordTokenService(deps: {
 
     revokeOpenTokens: invalidateAllOpenTokens,
 
-    async requestReset(email) {
-      const user = await findUserByEmail(db, email);
+    async requestReset(workspace, email) {
+      // An unknown or closed workspace is silent, so this endpoint never reveals workspaces.
+      const ref = await resolveActiveWorkspace(db, workspace).catch((error: unknown) => {
+        if (error instanceof AppError) return null;
+        throw error;
+      });
+      if (!ref) return;
+      const scoped = db.forOrg(ref.orgId);
+      const user = await findUserByEmail(scoped, email);
       if (!user?.isActive || user.isDemoProtected) return;
-      await db.withTransaction(async (tx) => {
+      await scoped.withTransaction(async (tx) => {
         await lockUser(tx, user.id, 'update');
-        await issue(tx, user, 'reset');
+        await issue(tx, ref.orgId, user, 'reset');
       });
     },
 
     async inspect(token) {
-      const row = await findPasswordToken(db, sha256Hex(token));
+      const parsed = parseOrgToken(token);
+      if (!parsed) throw invalidToken();
+      const scoped = db.forOrg(parsed.orgId);
+      const row = await findPasswordToken(scoped, sha256Hex(token));
       if (!usable(row, clock.now())) throw invalidToken();
-      const user = await findUserById(db, row.userId);
+      const user = await findUserById(scoped, row.userId);
       if (!user?.isActive) throw invalidToken();
       return { purpose: row.purpose, email: user.email, fullName: user.fullName };
     },
 
     async complete(token, newPassword, context = {}) {
+      const parsed = parseOrgToken(token);
+      if (!parsed) throw invalidToken();
+      const scoped = db.forOrg(parsed.orgId);
       const tokenHash = sha256Hex(token);
-      const found = await findPasswordToken(db, tokenHash);
+      const found = await findPasswordToken(scoped, tokenHash);
       if (!usable(found, clock.now())) throw invalidToken();
       const newHash = await hashPassword(newPassword);
 
-      await db.withTransaction(async (tx) => {
+      await scoped.withTransaction(async (tx) => {
         // Lock order: user row, then token rows.
         await lockUser(tx, found.userId, 'update');
         const row = await findPasswordTokenForUpdate(tx, tokenHash);

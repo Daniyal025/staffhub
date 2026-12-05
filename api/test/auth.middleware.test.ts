@@ -5,7 +5,7 @@ import { createRequireAuth, requireRole } from '../src/middleware/auth';
 import { createAuthService } from '../src/modules/auth/auth.service';
 import { setUserActive } from '../src/modules/users/users.repository';
 import { buildTestApp } from './helpers/app';
-import { getTestDb, truncateAll } from './helpers/db';
+import { getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
 import { testEnv } from './helpers/env';
 import { createTestStorage } from './helpers/storage';
 import { createUser } from './helpers/factories';
@@ -29,7 +29,7 @@ const { app } = buildTestApp({ extraRouter, clock });
 
 async function login(role: Role = 'employee'): Promise<{ accessToken: string; userId: string }> {
   const { user, password } = await createUser(db, { role });
-  const result = await auth.login({ email: user.email, password });
+  const result = await auth.login({ workspace: 'test-org', email: user.email, password });
   return { accessToken: result.tokens.accessToken, userId: user.id };
 }
 
@@ -56,7 +56,13 @@ describe('requireAuth', () => {
   it('exposes the caller on req.auth', async () => {
     const { accessToken, userId } = await login();
     const res = await request(app).get('/api/v1/whoami').set(bearer(accessToken)).expect(200);
-    expect(res.body).toEqual({ userId, role: 'employee', departmentId: null });
+    expect(res.body).toEqual({ orgId: TEST_ORG_ID, userId, role: 'employee', departmentId: null });
+  });
+
+  it('requireAuth puts orgId on req.auth', async () => {
+    const { accessToken } = await login();
+    const res = await request(app).get('/api/v1/whoami').set(bearer(accessToken)).expect(200);
+    expect(res.body.orgId).toBe(TEST_ORG_ID);
   });
 
   it('401 TOKEN_INVALID for a tampered token, never 500', async () => {

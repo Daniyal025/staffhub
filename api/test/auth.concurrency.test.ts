@@ -1,12 +1,12 @@
 import { FixedClock } from '../src/lib/clock';
 import { createAuthService, type AuthService } from '../src/modules/auth/auth.service';
-import { getTestDb, truncateAll } from './helpers/db';
+import { getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
 import { testEnv } from './helpers/env';
 import { createTestStorage } from './helpers/storage';
 import { createUser, DEFAULT_PASSWORD } from './helpers/factories';
 
 const db = getTestDb();
-const creds = { email: 'race@staffhub.test', password: DEFAULT_PASSWORD };
+const creds = { workspace: 'test-org', email: 'race@staffhub.test', password: DEFAULT_PASSWORD };
 let auth: AuthService;
 let userId: string;
 
@@ -49,7 +49,7 @@ describe('concurrent refresh', () => {
       expect(won).toHaveLength(1);
       for (const r of lost) expect(r.reason).toMatchObject({ code: 'REFRESH_RACE' });
       expect(await activeTokens()).toBe(1);
-      await auth.logoutAll(userId);
+      await auth.logoutAll(TEST_ORG_ID, userId);
     }
   });
 });
@@ -71,7 +71,7 @@ describe('revocation racing an in-flight refresh', () => {
       const session = await auth.login(creds);
       await Promise.allSettled([
         auth.refresh(session.tokens.refreshToken),
-        after(i, () => auth.logoutAll(userId)),
+        after(i, () => auth.logoutAll(TEST_ORG_ID, userId)),
       ]);
       expect(await activeTokens()).toBe(0);
     }
@@ -80,17 +80,17 @@ describe('revocation racing an in-flight refresh', () => {
   it('changePassword leaves only its own new session active', async () => {
     let password = DEFAULT_PASSWORD;
     for (let i = 0; i < ITERATIONS; i++) {
-      const session = await auth.login({ email: creds.email, password });
+      const session = await auth.login({ workspace: 'test-org', email: creds.email, password });
       const next = `New-Password-${i}-xyz`;
       // Password hashing takes tens of ms, so stagger the refresh across that window instead.
       const [changed] = await Promise.allSettled([
-        auth.changePassword(userId, password, next),
+        auth.changePassword(TEST_ORG_ID, userId, password, next),
         after(i * 12, () => auth.refresh(session.tokens.refreshToken)),
       ]);
       password = next;
       expect(changed.status).toBe('fulfilled');
       expect(await activeTokens()).toBe(1);
-      await auth.logoutAll(userId);
+      await auth.logoutAll(TEST_ORG_ID, userId);
     }
   });
 });

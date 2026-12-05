@@ -24,7 +24,11 @@ interface Deps {
   service: AdminUserService;
 }
 
-const actorOf = (req: Request): Actor => ({ id: authOf(req).userId, ip: req.ip ?? null });
+const actorOf = (req: Request): Actor => ({
+  id: authOf(req).userId,
+  orgId: authOf(req).orgId,
+  ip: req.ip ?? null,
+});
 const idOf = (req: Request): string => (req.params as { id: string }).id;
 
 /** Admin user management under /api/v1/admin/users. Every route is behind the admin guard. */

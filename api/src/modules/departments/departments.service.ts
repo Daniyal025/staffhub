@@ -36,6 +36,7 @@ export interface DepartmentPage extends DepartmentListItem {
 /** Who is making an admin change, for the audit row. */
 export interface Actor {
   id: string;
+  orgId: string;
   ip: string | null;
 }
 

@@ -5,7 +5,7 @@ import { createAdminUserService } from '../src/modules/users/admin-users.service
 import type { UserRow } from '../src/modules/users/users.types';
 import { buildTestApp } from './helpers/app';
 import { bearerFor } from './helpers/auth';
-import { getTestDb, truncateAll } from './helpers/db';
+import { getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
 import { testEnv } from './helpers/env';
 import { createUser } from './helpers/factories';
 import { CapturingMailer } from './helpers/mailer';
@@ -153,7 +153,7 @@ describe('POST /api/v1/admin/users', () => {
     expect(mailer.lastTo('new@staffhub.test')?.text).toMatch(/\/set-password\?token=/);
     await request(app)
       .post('/api/v1/auth/login')
-      .send({ email: 'new@staffhub.test', password: '!invited' })
+      .send({ workspace: 'test-org', email: 'new@staffhub.test', password: '!invited' })
       .expect(401);
 
     const rows = await audits('user.created');
@@ -219,7 +219,7 @@ describe('POST /api/v1/admin/users', () => {
 describe('PATCH /api/v1/admin/users/:id', () => {
   it('retires the old invite link when the email changes and re-invites the new address', async () => {
     await adminPost(BASE, { email: 'typo@staffhub.test', fullName: 'New Person' }).expect(201);
-    const oldToken = /token=([A-Za-z0-9_-]{43})/.exec(
+    const oldToken = /token=([0-9a-f-]{36}\.[A-Za-z0-9_-]{43})/.exec(
       mailer.lastTo('typo@staffhub.test')?.text ?? '',
     )?.[1];
     expect(oldToken).toBeDefined();
@@ -236,7 +236,7 @@ describe('PATCH /api/v1/admin/users/:id', () => {
       .expect(400);
     expect(reset.body.code).toBe('PASSWORD_TOKEN_INVALID');
 
-    const fresh = /token=([A-Za-z0-9_-]{43})/.exec(
+    const fresh = /token=([0-9a-f-]{36}\.[A-Za-z0-9_-]{43})/.exec(
       mailer.lastTo('right@staffhub.test')?.text ?? '',
     )?.[1];
     expect(fresh).toBeDefined();
@@ -297,7 +297,9 @@ describe('PATCH /api/v1/admin/users/:id', () => {
     // The caller is never the target, so reaching this rule needs an actor who is not an
     // active admin; the service does not re-check the actor's role.
     await expect(
-      serviceOnClock().update({ id: employee.id, ip: null }, only.id, { role: 'employee' }),
+      serviceOnClock().update({ id: employee.id, orgId: TEST_ORG_ID, ip: null }, only.id, {
+        role: 'employee',
+      }),
     ).rejects.toMatchObject({ status: 409, code: 'LAST_ADMIN' });
     const { rows } = await db.query<{ role: string }>('select role from users where id = $1', [
       only.id,
@@ -390,8 +392,8 @@ describe('last admin race', () => {
     for (let round = 0; round < 5; round++) {
       await db.query(`update users set role = 'admin' where id = any($1)`, [[a.id, b.id]]);
       const results = await Promise.allSettled([
-        service.update({ id: a.id, ip: null }, b.id, { role: 'employee' }),
-        service.update({ id: b.id, ip: null }, a.id, { role: 'employee' }),
+        service.update({ id: a.id, orgId: TEST_ORG_ID, ip: null }, b.id, { role: 'employee' }),
+        service.update({ id: b.id, orgId: TEST_ORG_ID, ip: null }, a.id, { role: 'employee' }),
       ]);
       const rejected = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
       expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);

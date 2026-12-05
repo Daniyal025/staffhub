@@ -29,7 +29,8 @@ export function createPasswordTokensRouter({ env, db, clock, mailer }: Deps): Ro
     ...createLoginRateLimiters(env),
     validate({ body: forgotPasswordBody }),
     async (req, res) => {
-      await service.requestReset((req.body as ForgotPasswordBody).email);
+      const { workspace, email } = req.body as ForgotPasswordBody;
+      await service.requestReset(workspace, email);
       res.status(202).json({});
     },
   );

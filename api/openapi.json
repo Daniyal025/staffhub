@@ -159,6 +159,13 @@
       "LoginRequest": {
         "type": "object",
         "properties": {
+          "workspace": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 32,
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "description": "The organisation workspace name, for example \"acme\""
+          },
           "email": {
             "type": "string"
           },
@@ -169,6 +176,7 @@
           }
         },
         "required": [
+          "workspace",
           "email",
           "password"
         ]
@@ -217,11 +225,19 @@
       "ForgotPasswordRequest": {
         "type": "object",
         "properties": {
+          "workspace": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 32,
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "description": "The organisation workspace name, for example \"acme\""
+          },
           "email": {
             "type": "string"
           }
         },
         "required": [
+          "workspace",
           "email"
         ]
       },
@@ -1006,7 +1022,8 @@
         "tags": [
           "Auth"
         ],
-        "summary": "Sign in with email and password",
+        "summary": "Sign in to a workspace with email and password",
+        "description": "Answers 404 WORKSPACE_NOT_FOUND for a workspace that does not exist or is not open, and 403 WORKSPACE_SUSPENDED for a suspended one.",
         "parameters": [
           {
             "schema": {
@@ -1064,6 +1081,16 @@
           },
           "403": {
             "description": "Not allowed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
             "content": {
               "application/problem+json": {
                 "schema": {

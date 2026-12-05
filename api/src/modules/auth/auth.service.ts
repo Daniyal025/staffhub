@@ -5,13 +5,14 @@ import type { Clock } from '../../lib/clock';
 import { AppError } from '../../lib/errors';
 import type { FileStorage } from '../../lib/storage';
 import { hashPassword, verifyAgainstDummy, verifyPassword } from '../../lib/password';
-import { generateOpaqueToken, sha256Hex, signAccessToken } from '../../lib/tokens';
+import { generateOrgToken, parseOrgToken, sha256Hex, signAccessToken } from '../../lib/tokens';
 import {
   findUserByEmail,
   findUserById,
   lockUser,
   updatePasswordHash,
 } from '../users/users.repository';
+import { resolveActiveWorkspace } from '../workspaces/resolve-workspace';
 import { createUserPresenter } from '../users/user-presenter';
 import type { PublicUser, UserRow } from '../users/users.types';
 import {
@@ -41,13 +42,19 @@ export interface AuthResult {
 }
 
 export interface AuthService {
-  login(input: { email: string; password: string; userAgent?: string }): Promise<AuthResult>;
+  login(input: {
+    workspace: string;
+    email: string;
+    password: string;
+    userAgent?: string;
+  }): Promise<AuthResult>;
   refresh(refreshToken: string, userAgent?: string): Promise<AuthResult>;
   logout(refreshToken: string | undefined): Promise<void>;
-  logoutAll(userId: string): Promise<void>;
+  logoutAll(orgId: string, userId: string): Promise<void>;
   /** The caller's public profile. Throws 401 ACCOUNT_DISABLED if missing or inactive. */
-  getUser(userId: string): Promise<PublicUser>;
+  getUser(orgId: string, userId: string): Promise<PublicUser>;
   changePassword(
+    orgId: string,
     userId: string,
     currentPassword: string,
     newPassword: string,
@@ -69,16 +76,17 @@ export function createAuthService({ db, clock, env, storage }: Deps): AuthServic
   const toPublicUser = createUserPresenter({ storage, clock });
   async function issueSession(
     q: Queryable,
+    orgId: string,
     user: UserRow,
     familyId: string,
     userAgent?: string,
   ): Promise<{ id: string; result: AuthResult }> {
     const now = clock.now();
     const access = signAccessToken(
-      { sub: user.id, role: user.role, dept: user.departmentId },
+      { sub: user.id, org: orgId, role: user.role, dept: user.departmentId },
       { secret: env.JWT_ACCESS_SECRET, ttlSeconds: env.ACCESS_TOKEN_TTL_SECONDS, now },
     );
-    const refreshToken = generateOpaqueToken();
+    const refreshToken = generateOrgToken(orgId);
     const refreshExpiresAt = new Date(now.getTime() + env.REFRESH_TOKEN_TTL_DAYS * DAY_MS);
     const { id } = await insertRefreshToken(q, {
       userId: user.id,
@@ -113,8 +121,12 @@ export function createAuthService({ db, clock, env, storage }: Deps): AuthServic
    * Validates and rotates inside one transaction. Failures that revoke tokens are returned,
    * not thrown, so the revocation commits before the error reaches the caller.
    */
-  async function rotate(refreshToken: string, userAgent?: string): Promise<AuthResult | AppError> {
-    return db.withTransaction(async (tx) => {
+  async function rotate(
+    orgId: string,
+    refreshToken: string,
+    userAgent?: string,
+  ): Promise<AuthResult | AppError> {
+    return db.forOrg(orgId).withTransaction(async (tx) => {
       const tokenHash = sha256Hex(refreshToken);
       const owner = await findRefreshToken(tx, tokenHash);
       if (!owner) return new AppError(401, 'REFRESH_INVALID', 'Session is not valid');
@@ -146,15 +158,17 @@ export function createAuthService({ db, clock, env, storage }: Deps): AuthServic
         return new AppError(401, 'ACCOUNT_DISABLED', 'This account has been deactivated');
       }
 
-      const issued = await issueSession(tx, user, row.familyId, userAgent);
+      const issued = await issueSession(tx, orgId, user, row.familyId, userAgent);
       await markRotated(tx, row.id, issued.id, now);
       return issued.result;
     });
   }
 
   return {
-    async login({ email, password, userAgent }) {
-      const user = await findUserByEmail(db, email.trim());
+    async login({ workspace, email, password, userAgent }) {
+      const ref = await resolveActiveWorkspace(db, workspace);
+      const scoped = db.forOrg(ref.orgId);
+      const user = await findUserByEmail(scoped, email.trim());
       if (!user) {
         await verifyAgainstDummy(password);
         throw invalidCredentials();
@@ -163,19 +177,22 @@ export function createAuthService({ db, clock, env, storage }: Deps): AuthServic
       if (!user.isActive) {
         throw new AppError(403, 'ACCOUNT_DISABLED', 'This account has been deactivated');
       }
-      const { result } = await issueSession(db, user, randomUUID(), userAgent);
+      const { result } = await issueSession(scoped, ref.orgId, user, randomUUID(), userAgent);
       return result;
     },
 
     async refresh(refreshToken, userAgent) {
-      const outcome = await rotate(refreshToken, userAgent);
+      const parsed = parseOrgToken(refreshToken);
+      if (!parsed) throw new AppError(401, 'REFRESH_INVALID', 'Session is not valid');
+      const outcome = await rotate(parsed.orgId, refreshToken, userAgent);
       if (outcome instanceof AppError) throw outcome;
       return outcome;
     },
 
     async logout(refreshToken) {
-      if (!refreshToken) return;
-      await db.withTransaction(async (tx) => {
+      const parsed = refreshToken ? parseOrgToken(refreshToken) : null;
+      if (!refreshToken || !parsed) return;
+      await db.forOrg(parsed.orgId).withTransaction(async (tx) => {
         const row = await findRefreshToken(tx, sha256Hex(refreshToken));
         if (!row) return;
         await lockUser(tx, row.userId, 'update');
@@ -183,23 +200,24 @@ export function createAuthService({ db, clock, env, storage }: Deps): AuthServic
       });
     },
 
-    async logoutAll(userId) {
-      await db.withTransaction(async (tx) => {
+    async logoutAll(orgId, userId) {
+      await db.forOrg(orgId).withTransaction(async (tx) => {
         await lockUser(tx, userId, 'update');
         await revokeAllForUser(tx, userId, 'logout_all', clock.now());
       });
     },
 
-    async getUser(userId) {
-      const user = await findUserById(db, userId);
+    async getUser(orgId, userId) {
+      const user = await findUserById(db.forOrg(orgId), userId);
       if (!user?.isActive) {
         throw new AppError(401, 'ACCOUNT_DISABLED', 'This account has been deactivated');
       }
       return toPublicUser(user);
     },
 
-    async changePassword(userId, currentPassword, newPassword, userAgent) {
-      const user = await findUserById(db, userId);
+    async changePassword(orgId, userId, currentPassword, newPassword, userAgent) {
+      const scoped = db.forOrg(orgId);
+      const user = await findUserById(scoped, userId);
       if (!user?.isActive) {
         throw new AppError(401, 'ACCOUNT_DISABLED', 'This account has been deactivated');
       }
@@ -210,11 +228,11 @@ export function createAuthService({ db, clock, env, storage }: Deps): AuthServic
         throw new AppError(400, 'PASSWORD_INCORRECT', 'Current password is incorrect');
       }
       const newHash = await hashPassword(newPassword);
-      return db.withTransaction(async (tx) => {
+      return scoped.withTransaction(async (tx) => {
         await lockUser(tx, user.id, 'update');
         await updatePasswordHash(tx, user.id, newHash);
         await revokeAllForUser(tx, user.id, 'password_changed', clock.now());
-        const { result } = await issueSession(tx, user, randomUUID(), userAgent);
+        const { result } = await issueSession(tx, orgId, user, randomUUID(), userAgent);
         return result;
       });
     },

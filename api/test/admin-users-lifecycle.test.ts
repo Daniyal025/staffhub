@@ -5,7 +5,7 @@ import { createAdminUserService } from '../src/modules/users/admin-users.service
 import type { UserRow } from '../src/modules/users/users.types';
 import { buildTestApp } from './helpers/app';
 import { bearerFor } from './helpers/auth';
-import { getTestDb, truncateAll } from './helpers/db';
+import { getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
 import { testEnv } from './helpers/env';
 import { createUser, DEFAULT_PASSWORD } from './helpers/factories';
 import { CapturingMailer } from './helpers/mailer';
@@ -58,7 +58,7 @@ describe('POST /:id/deactivate', () => {
     const login = await request(app)
       .post('/api/v1/auth/login')
       .set('X-Client-Type', 'mobile')
-      .send({ email: employee.email, password: DEFAULT_PASSWORD })
+      .send({ workspace: 'test-org', email: employee.email, password: DEFAULT_PASSWORD })
       .expect(200);
     const access = { Authorization: `Bearer ${login.body.accessToken as string}` };
     await request(app).get('/api/v1/auth/me').set(access).expect(200);
@@ -97,7 +97,7 @@ describe('POST /:id/deactivate', () => {
     // The acting admin lost their access after the request was authenticated.
     const gone = (await createUser(db, { role: 'admin', isActive: false })).user;
     await expect(
-      serviceOnClock().deactivate({ id: gone.id, ip: null }, admin.id),
+      serviceOnClock().deactivate({ id: gone.id, orgId: TEST_ORG_ID, ip: null }, admin.id),
     ).rejects.toMatchObject({ status: 409, code: 'LAST_ADMIN' });
     expect(
       (await db.query('select 1 from users where id = $1 and is_active', [admin.id])).rowCount,
@@ -125,7 +125,9 @@ describe('POST /:id/deactivate', () => {
 describe('password links across deactivation', () => {
   it('a reset link issued before deactivation stays dead after reactivation', async () => {
     await adminPost(`${BASE}/${employee.id}/reset-password`).expect(202);
-    const token = /token=([A-Za-z0-9_-]{43})/.exec(mailer.lastTo(employee.email)?.text ?? '')?.[1];
+    const token = /token=([0-9a-f-]{36}\.[A-Za-z0-9_-]{43})/.exec(
+      mailer.lastTo(employee.email)?.text ?? '',
+    )?.[1];
     expect(token).toBeDefined();
     await adminPost(`${BASE}/${employee.id}/deactivate`).expect(200);
     await adminPost(`${BASE}/${employee.id}/reactivate`).expect(200);
@@ -141,7 +143,7 @@ describe('password links across deactivation', () => {
 describe('POST /:id/reactivate', () => {
   it('lets the user log in again and is idempotent', async () => {
     await adminPost(`${BASE}/${employee.id}/deactivate`).expect(200);
-    const creds = { email: employee.email, password: DEFAULT_PASSWORD };
+    const creds = { workspace: 'test-org', email: employee.email, password: DEFAULT_PASSWORD };
     await request(app).post('/api/v1/auth/login').send(creds).expect(403);
     const res = await adminPost(`${BASE}/${employee.id}/reactivate`).expect(200);
     expect(res.body.isActive).toBe(true);

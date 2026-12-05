@@ -105,7 +105,7 @@ describe('avatarUrl on users', () => {
     ]);
     const res = await request(app)
       .post('/api/v1/auth/login')
-      .send({ email: user.email, password: DEFAULT_PASSWORD });
+      .send({ workspace: 'test-org', email: user.email, password: DEFAULT_PASSWORD });
     expect(res.status).toBe(200);
     expect((res.body as { user: { avatarUrl: string } }).user.avatarUrl).toMatch(
       /\/files\/avatars\//,
@@ -116,7 +116,7 @@ describe('avatarUrl on users', () => {
     const { user } = await createUser(db);
     const res = await request(app)
       .post('/api/v1/auth/login')
-      .send({ email: user.email, password: DEFAULT_PASSWORD });
+      .send({ workspace: 'test-org', email: user.email, password: DEFAULT_PASSWORD });
     expect((res.body as { user: { avatarUrl: null } }).user.avatarUrl).toBeNull();
   });
 });

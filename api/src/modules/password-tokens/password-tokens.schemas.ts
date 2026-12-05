@@ -1,7 +1,8 @@
 import { z } from 'zod';
+import { workspaceSlug } from '../workspaces/workspaces.schemas';
 
 export const forgotPasswordBody = z
-  .object({ email: z.string().trim().pipe(z.email().max(254)) })
+  .object({ workspace: workspaceSlug, email: z.string().trim().pipe(z.email().max(254)) })
   .meta({ id: 'ForgotPasswordRequest' });
 
 export const resetPasswordBody = z

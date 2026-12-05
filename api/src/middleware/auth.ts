@@ -1,13 +1,13 @@
 import type { Request, RequestHandler } from 'express';
 import type { Env } from '../config/env';
-import type { Queryable } from '../db/db';
+import type { Db } from '../db/db';
 import type { Clock } from '../lib/clock';
 import { AppError } from '../lib/errors';
 import { verifyAccessToken, type Role } from '../lib/tokens';
 import { findUserById } from '../modules/users/users.repository';
 
 interface Deps {
-  db: Queryable;
+  db: Db;
   clock: Clock;
   env: Env;
 }
@@ -24,11 +24,16 @@ export function createRequireAuth({ db, clock, env }: Deps): RequestHandler {
     if (!token) throw new AppError(401, 'UNAUTHENTICATED', 'Sign in to continue');
 
     const claims = verifyAccessToken(token, { secret: env.JWT_ACCESS_SECRET, now: clock.now() });
-    const user = await findUserById(db, claims.sub);
+    const user = await findUserById(db.forOrg(claims.org), claims.sub);
     if (!user?.isActive) {
       throw new AppError(401, 'ACCOUNT_DISABLED', 'This account has been deactivated');
     }
-    req.auth = { userId: user.id, role: user.role, departmentId: user.departmentId };
+    req.auth = {
+      orgId: claims.org,
+      userId: user.id,
+      role: user.role,
+      departmentId: user.departmentId,
+    };
     next();
   };
 }

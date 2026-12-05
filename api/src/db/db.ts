@@ -1,5 +1,6 @@
 import pg, { type QueryResult, type QueryResultRow } from 'pg';
 import { z } from 'zod';
+import type { OrgStatus } from '../lib/organization-types';
 
 // Return DATE columns as 'YYYY-MM-DD' strings, not JS Dates shifted by the server's time zone.
 pg.types.setTypeParser(pg.types.builtins.DATE, (value) => value);
@@ -18,10 +19,20 @@ export interface OrgDb extends Queryable {
   withTransaction<T>(fn: (tx: Queryable) => Promise<T>): Promise<T>;
 }
 
+/** A workspace as the sign-in flow sees it, before any organisation is selected. */
+export interface WorkspaceRef {
+  orgId: string;
+  slug: string;
+  name: string;
+  status: OrgStatus;
+}
+
 export interface Db extends Queryable {
   ping(): Promise<void>;
   /** Returns a handle whose every statement runs with `app.org_id` set to orgId. */
   forOrg(orgId: string): OrgDb;
+  /** Looks a workspace up by its slug (case-insensitive) without choosing an organisation. */
+  resolveWorkspace(slug: string): Promise<WorkspaceRef | null>;
   /**
    * Runs fn in one transaction: COMMIT on success, ROLLBACK and rethrow on error.
    * @deprecated Not org-scoped. Use forOrg(orgId).withTransaction instead.
@@ -95,6 +106,17 @@ export function createDb(connectionString: string, options: DbOptions = {}): Db 
 
     async ping() {
       await pool.query('select 1');
+    },
+
+    async resolveWorkspace(slug: string): Promise<WorkspaceRef | null> {
+      const { rows } = await pool.query<{
+        id: string;
+        slug: string;
+        name: string;
+        status: OrgStatus;
+      }>('select id, slug, name, status from app_resolve_workspace($1)', [slug]);
+      const row = rows[0];
+      return row ? { orgId: row.id, slug: row.slug, name: row.name, status: row.status } : null;
     },
 
     forOrg(orgId: string): OrgDb {

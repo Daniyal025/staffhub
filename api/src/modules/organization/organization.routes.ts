@@ -1,10 +1,10 @@
-import { Router, type Request } from 'express';
+import { Router } from 'express';
 import type { Env } from '../../config/env';
 import type { Db } from '../../db/db';
+import { actorOf } from '../../lib/actor';
 import type { Clock } from '../../lib/clock';
 import { authOf, createRequireAuth, requireAdmin, requireRole } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
-import type { Actor } from '../departments/departments.service';
 import { transferOwnershipBody, type TransferOwnershipBody } from './organization.schemas';
 import type { OrganizationService } from './organization.service';
 
@@ -14,12 +14,6 @@ interface Deps {
   clock: Clock;
   service: OrganizationService;
 }
-
-const actorOf = (req: Request): Actor => ({
-  id: authOf(req).userId,
-  orgId: authOf(req).orgId,
-  ip: req.ip ?? null,
-});
 
 /** The caller's organisation under /api/v1/organization: any signed-in user. */
 export function createOrganizationRouter({ env, db, clock, service }: Deps): Router {

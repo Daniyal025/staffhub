@@ -1,4 +1,5 @@
 import type { Db, Queryable } from '../../db/db';
+import type { Actor } from '../../lib/actor';
 import { diffFields, recordAudit } from '../../lib/audit';
 import type { Clock } from '../../lib/clock';
 import { toCsv } from '../../lib/csv';
@@ -6,15 +7,12 @@ import { AppError } from '../../lib/errors';
 import type { Page, PageQuery } from '../../lib/pagination';
 import type { FileStorage } from '../../lib/storage';
 import type { PasswordTokenService } from '../password-tokens/password-tokens.service';
-import type { Actor } from '../departments/departments.service';
 import * as repo from './admin-users.repository';
 import type { CreateAdminUserBody, UpdateAdminUserBody } from './admin-users.schemas';
 import { createUserPresenter } from './user-presenter';
 import { revokeAllForUser } from '../auth/refresh-tokens.repository';
 import { findUserById, insertUser, lockUser, setUserActive } from './users.repository';
 import type { PublicUser } from './users.types';
-
-export type { Actor };
 
 export interface AdminUser extends PublicUser {
   phone: string | null;

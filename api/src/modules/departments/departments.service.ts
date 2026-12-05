@@ -1,4 +1,5 @@
 import type { Db, Queryable } from '../../db/db';
+import type { Actor } from '../../lib/actor';
 import { diffFields, recordAudit } from '../../lib/audit';
 import type { Clock } from '../../lib/clock';
 import { AppError } from '../../lib/errors';
@@ -31,13 +32,6 @@ export interface DepartmentLink {
 export interface DepartmentPage extends DepartmentListItem {
   members: UserSummary[];
   links: DepartmentLink[];
-}
-
-/** Who is making an admin change, for the audit row. */
-export interface Actor {
-  id: string;
-  orgId: string;
-  ip: string | null;
 }
 
 interface Deps {

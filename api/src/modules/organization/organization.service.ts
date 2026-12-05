@@ -1,8 +1,8 @@
 import type { Db } from '../../db/db';
+import type { Actor } from '../../lib/actor';
 import { recordAudit } from '../../lib/audit';
 import type { Clock } from '../../lib/clock';
 import { AppError } from '../../lib/errors';
-import type { Actor } from '../departments/departments.service';
 import { lockUsersInOrder, setUserRole } from '../users/admin-users.repository';
 import { findUserById } from '../users/users.repository';
 import { findOrganization, type Organization } from './organization.repository';

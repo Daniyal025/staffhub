@@ -1,6 +1,7 @@
 import { Router, type Request } from 'express';
 import type { Env } from '../../config/env';
 import type { Db } from '../../db/db';
+import { actorOf } from '../../lib/actor';
 import type { Clock } from '../../lib/clock';
 import { authOf, createRequireAuth, requireAdmin } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
@@ -15,7 +16,7 @@ import {
   type ListAdminUsersQuery,
   type UpdateAdminUserBody,
 } from './admin-users.schemas';
-import type { Actor, AdminUserService } from './admin-users.service';
+import type { AdminUserService } from './admin-users.service';
 
 interface Deps {
   env: Env;
@@ -24,11 +25,6 @@ interface Deps {
   service: AdminUserService;
 }
 
-const actorOf = (req: Request): Actor => ({
-  id: authOf(req).userId,
-  orgId: authOf(req).orgId,
-  ip: req.ip ?? null,
-});
 const idOf = (req: Request): string => (req.params as { id: string }).id;
 
 /** Admin user management under /api/v1/admin/users. Every route is behind the admin guard. */

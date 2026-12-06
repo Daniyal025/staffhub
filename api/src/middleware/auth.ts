@@ -1,20 +1,22 @@
 import type { Request, RequestHandler } from 'express';
 import type { Env } from '../config/env';
-import type { Queryable } from '../db/db';
+import type { Db } from '../db/db';
 import type { Clock } from '../lib/clock';
 import { AppError } from '../lib/errors';
 import { verifyAccessToken, type Role } from '../lib/tokens';
-import { findUserById } from '../modules/users/users.repository';
+import { findActor } from '../modules/users/users.repository';
+import { sessionWorkspaceError } from '../modules/workspaces/resolve-workspace';
 
 interface Deps {
-  db: Queryable;
+  db: Db;
   clock: Clock;
   env: Env;
 }
 
 /**
- * Requires a valid Bearer access token for an active user and sets req.auth.
- * The role comes from the database, so a demotion or deactivation applies immediately.
+ * Requires a valid Bearer access token for an active user of an active workspace and sets req.auth.
+ * The role and both statuses come from the database, so a demotion, deactivation or workspace
+ * suspension applies immediately.
  */
 export function createRequireAuth({ db, clock, env }: Deps): RequestHandler {
   return async (req, _res, next) => {
@@ -24,11 +26,18 @@ export function createRequireAuth({ db, clock, env }: Deps): RequestHandler {
     if (!token) throw new AppError(401, 'UNAUTHENTICATED', 'Sign in to continue');
 
     const claims = verifyAccessToken(token, { secret: env.JWT_ACCESS_SECRET, now: clock.now() });
-    const user = await findUserById(db, claims.sub);
+    const user = await findActor(db.forOrg(claims.org), claims.sub);
     if (!user?.isActive) {
       throw new AppError(401, 'ACCOUNT_DISABLED', 'This account has been deactivated');
     }
-    req.auth = { userId: user.id, role: user.role, departmentId: user.departmentId };
+    const closed = sessionWorkspaceError(user.orgStatus);
+    if (closed) throw closed;
+    req.auth = {
+      orgId: claims.org,
+      userId: user.id,
+      role: user.role,
+      departmentId: user.departmentId,
+    };
     next();
   };
 }
@@ -47,4 +56,9 @@ export function requireRole(...roles: Role[]): RequestHandler {
     }
     next();
   };
+}
+
+/** Allows owners and admins: the guard for every /api/v1/admin route. */
+export function requireAdmin(): RequestHandler {
+  return requireRole('owner', 'admin');
 }

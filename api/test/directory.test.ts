@@ -1,25 +1,29 @@
 import request from 'supertest';
 import { buildTestApp } from './helpers/app';
 import { bearerFor } from './helpers/auth';
-import { getTestDb, truncateAll } from './helpers/db';
+import { getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
 import { createUser } from './helpers/factories';
 
 const db = getTestDb();
 const { app } = buildTestApp();
 
 async function createDepartment(name: string): Promise<string> {
-  const { rows } = await db.query<{ id: string }>(
-    `insert into departments (name, slug) values ($1, $2) returning id`,
-    [name, name.toLowerCase()],
-  );
+  const { rows } = await db
+    .forOrg(TEST_ORG_ID)
+    .query<{ id: string }>(`insert into departments (name, slug) values ($1, $2) returning id`, [
+      name,
+      name.toLowerCase(),
+    ]);
   const row = rows[0];
   if (!row) throw new Error('no department');
   return row.id;
 }
 
+/** Sets columns the factories do not cover, through the app role scoped to the test organisation. */
 async function setFields(id: string, fields: Record<string, unknown>): Promise<void> {
+  const scoped = db.forOrg(TEST_ORG_ID);
   for (const [column, value] of Object.entries(fields)) {
-    await db.query(`update users set ${column} = $2 where id = $1`, [id, value]);
+    await scoped.query(`update users set ${column} = $2 where id = $1`, [id, value]);
   }
 }
 
@@ -27,7 +31,7 @@ let auth: { Authorization: string };
 let me: Awaited<ReturnType<typeof createUser>>['user'];
 
 beforeEach(async () => {
-  await truncateAll(db);
+  await truncateAll();
   me = (await createUser(db, { fullName: 'Viewer Vee' })).user;
   auth = bearerFor(me);
 });

@@ -1,19 +1,20 @@
 import { FixedClock } from '../src/lib/clock';
 import { createAuthService, type AuthService } from '../src/modules/auth/auth.service';
 import { setUserActive } from '../src/modules/users/users.repository';
-import { getTestDb, truncateAll } from './helpers/db';
+import { getOwnerTestDb, getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
 import { testEnv } from './helpers/env';
 import { createTestStorage } from './helpers/storage';
 import { createUser, DEFAULT_PASSWORD } from './helpers/factories';
 
 const db = getTestDb();
+const owner = getOwnerTestDb();
 let clock: FixedClock;
 let auth: AuthService;
 
-const creds = { email: 'admin@staffhub.test', password: DEFAULT_PASSWORD };
+const creds = { workspace: 'test-org', email: 'admin@staffhub.test', password: DEFAULT_PASSWORD };
 
 beforeEach(async () => {
-  await truncateAll(db);
+  await truncateAll();
   clock = new FixedClock('2026-12-02T09:00:00.000Z');
   auth = createAuthService({ db, clock, env: testEnv, storage: createTestStorage() });
 });
@@ -22,6 +23,7 @@ describe('login', () => {
   it('logs in with a trimmed, differently-cased email', async () => {
     await createUser(db, { email: 'admin@staffhub.test' });
     const result = await auth.login({
+      workspace: 'test-org',
       email: '  Admin@StaffHub.test ',
       password: DEFAULT_PASSWORD,
     });
@@ -33,10 +35,10 @@ describe('login', () => {
   it('gives the same error for unknown email and wrong password', async () => {
     await createUser(db, { email: 'a@staffhub.test' });
     await expect(
-      auth.login({ email: 'zz@staffhub.test', password: 'x'.repeat(10) }),
+      auth.login({ workspace: 'test-org', email: 'zz@staffhub.test', password: 'x'.repeat(10) }),
     ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS', status: 401 });
     await expect(
-      auth.login({ email: 'a@staffhub.test', password: 'x'.repeat(10) }),
+      auth.login({ workspace: 'test-org', email: 'a@staffhub.test', password: 'x'.repeat(10) }),
     ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS', status: 401 });
   });
 
@@ -51,7 +53,7 @@ describe('login', () => {
   it('stores only a hash of the refresh token', async () => {
     await createUser(db, { email: creds.email });
     const result = await auth.login(creds);
-    const { rows } = await db.query<{ token_hash: string }>(
+    const { rows } = await owner.query<{ token_hash: string }>(
       `select token_hash from refresh_tokens`,
     );
     expect(rows).toHaveLength(1);
@@ -99,7 +101,7 @@ describe('refresh', () => {
     await expect(auth.refresh(second.tokens.refreshToken)).rejects.toMatchObject({
       code: 'REFRESH_INVALID',
     });
-    const { rows } = await db.query(`select action from audit_log`);
+    const { rows } = await owner.query(`select action from audit_log`);
     expect(rows).toEqual([{ action: 'auth.refresh_reuse' }]);
   });
 
@@ -113,12 +115,12 @@ describe('refresh', () => {
 
   it('refuses to refresh once the user is deactivated, and revokes the family', async () => {
     const session = await auth.login(creds);
-    await setUserActive(db, session.user.id, false);
+    await setUserActive(db.forOrg(TEST_ORG_ID), session.user.id, false);
     await expect(auth.refresh(session.tokens.refreshToken)).rejects.toMatchObject({
       code: 'ACCOUNT_DISABLED',
       status: 401,
     });
-    const { rows } = await db.query(`select revoked_reason from refresh_tokens`);
+    const { rows } = await owner.query(`select revoked_reason from refresh_tokens`);
     expect(rows).toEqual([{ revoked_reason: 'deactivated' }]);
   });
 });
@@ -143,8 +145,12 @@ describe('logout', () => {
     const other = await createUser(db, { email: 'other@staffhub.test' });
     const a = await auth.login(creds);
     const b = await auth.login(creds);
-    const c = await auth.login({ email: 'other@staffhub.test', password: other.password });
-    await auth.logoutAll(a.user.id);
+    const c = await auth.login({
+      workspace: 'test-org',
+      email: 'other@staffhub.test',
+      password: other.password,
+    });
+    await auth.logoutAll(TEST_ORG_ID, a.user.id);
     await expect(auth.refresh(a.tokens.refreshToken)).rejects.toMatchObject({
       code: 'REFRESH_INVALID',
     });
@@ -159,13 +165,18 @@ describe('changePassword', () => {
   it('revokes other sessions and returns a working one', async () => {
     const { user } = await createUser(db, { email: creds.email });
     const a = await auth.login(creds);
-    const b = await auth.changePassword(user.id, DEFAULT_PASSWORD, 'New-Password-456!');
+    const b = await auth.changePassword(
+      TEST_ORG_ID,
+      user.id,
+      DEFAULT_PASSWORD,
+      'New-Password-456!',
+    );
     await expect(auth.refresh(a.tokens.refreshToken)).rejects.toMatchObject({
       code: 'REFRESH_INVALID',
     });
     await expect(auth.refresh(b.tokens.refreshToken)).resolves.toBeDefined();
     await expect(
-      auth.login({ email: creds.email, password: 'New-Password-456!' }),
+      auth.login({ workspace: 'test-org', email: creds.email, password: 'New-Password-456!' }),
     ).resolves.toBeDefined();
     await expect(auth.login(creds)).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
   });
@@ -173,14 +184,14 @@ describe('changePassword', () => {
   it('rejects a wrong current password', async () => {
     const { user } = await createUser(db, { email: creds.email });
     await expect(
-      auth.changePassword(user.id, 'Wrong-Password-1', 'New-Password-456!'),
+      auth.changePassword(TEST_ORG_ID, user.id, 'Wrong-Password-1', 'New-Password-456!'),
     ).rejects.toMatchObject({ code: 'PASSWORD_INCORRECT', status: 400 });
   });
 
   it('refuses to change a demo-protected account', async () => {
     const { user } = await createUser(db, { email: creds.email, isDemoProtected: true });
     await expect(
-      auth.changePassword(user.id, DEFAULT_PASSWORD, 'New-Password-456!'),
+      auth.changePassword(TEST_ORG_ID, user.id, DEFAULT_PASSWORD, 'New-Password-456!'),
     ).rejects.toMatchObject({ code: 'DEMO_PROTECTED', status: 403 });
   });
 });

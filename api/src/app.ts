@@ -19,12 +19,18 @@ import { createDepartmentService } from './modules/departments/departments.servi
 import { createDirectoryRouter } from './modules/directory/directory.routes';
 import { createDirectoryService } from './modules/directory/directory.service';
 import { createFilesRouter } from './modules/files/files.routes';
+import {
+  createOrganizationAdminRouter,
+  createOrganizationRouter,
+} from './modules/organization/organization.routes';
+import { createOrganizationService } from './modules/organization/organization.service';
 import { createPasswordTokensRouter } from './modules/password-tokens/password-tokens.routes';
 import { createPasswordTokenService } from './modules/password-tokens/password-tokens.service';
 import { createAdminUsersRouter } from './modules/users/admin-users.routes';
 import { createAdminUserService } from './modules/users/admin-users.service';
 import { createMeRouter } from './modules/users/me.routes';
 import { createMeService } from './modules/users/me.service';
+import { createWorkspacesRouter } from './modules/workspaces/workspaces.routes';
 import { buildOpenApiDocument } from './openapi/document';
 
 export interface AppDeps {
@@ -71,11 +77,23 @@ export function createApp(deps: AppDeps): Express {
 
   if (deps.files) app.use('/files', createFilesRouter({ clock: deps.clock, files: deps.files }));
 
+  app.use('/api/v1/workspaces', createWorkspacesRouter({ env, db, mailer: deps.mailer, logger }));
+
   app.use('/api/v1/auth', createAuthRouter({ env, db, clock: deps.clock, storage: deps.storage }));
 
   app.use(
     '/api/v1/auth',
     createPasswordTokensRouter({ env, db, clock: deps.clock, mailer: deps.mailer }),
+  );
+
+  const organization = createOrganizationService({ db, clock: deps.clock });
+  app.use(
+    '/api/v1/organization',
+    createOrganizationRouter({ env, db, clock: deps.clock, service: organization }),
+  );
+  app.use(
+    '/api/v1/admin/organization',
+    createOrganizationAdminRouter({ env, db, clock: deps.clock, service: organization }),
   );
 
   const departments = createDepartmentService({ db, clock: deps.clock, storage: deps.storage });

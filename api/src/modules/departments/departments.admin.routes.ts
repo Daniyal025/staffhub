@@ -1,8 +1,9 @@
-import { Router, type Request } from 'express';
+import { Router } from 'express';
 import type { Env } from '../../config/env';
 import type { Db } from '../../db/db';
+import { actorOf } from '../../lib/actor';
 import type { Clock } from '../../lib/clock';
-import { authOf, createRequireAuth, requireRole } from '../../middleware/auth';
+import { createRequireAuth, requireAdmin } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
 import {
   createDepartmentBody,
@@ -16,7 +17,7 @@ import {
   type UpdateDepartmentBody,
   type UpdateLinkBody,
 } from './departments.schemas';
-import type { Actor, DepartmentService } from './departments.service';
+import type { DepartmentService } from './departments.service';
 
 interface Deps {
   env: Env;
@@ -25,12 +26,10 @@ interface Deps {
   service: DepartmentService;
 }
 
-const actorOf = (req: Request): Actor => ({ id: authOf(req).userId, ip: req.ip ?? null });
-
 /** Admin writes under /api/v1/admin/departments. Every route is behind the admin guard. */
 export function createDepartmentsAdminRouter({ env, db, clock, service }: Deps): Router {
   const router = Router();
-  router.use(createRequireAuth({ db, clock, env }), requireRole('admin'));
+  router.use(createRequireAuth({ db, clock, env }), requireAdmin());
 
   router.post('/', validate({ body: createDepartmentBody }), async (req, res) => {
     res.status(201).json(await service.create(actorOf(req), req.body as CreateDepartmentBody));

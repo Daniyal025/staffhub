@@ -5,7 +5,9 @@ import type { Clock } from '../../lib/clock';
 import { AppError } from '../../lib/errors';
 import type { Mailer } from '../../lib/mailer';
 import { hashPassword } from '../../lib/password';
-import { generateOpaqueToken, sha256Hex } from '../../lib/tokens';
+import { generateOrgToken, parseOrgToken, sha256Hex } from '../../lib/tokens';
+import { findOrganization } from '../organization/organization.repository';
+import { resolveActiveWorkspace } from '../workspaces/resolve-workspace';
 import { revokeAllForUser } from '../auth/refresh-tokens.repository';
 import {
   findUserByEmail,
@@ -32,6 +34,8 @@ export interface PasswordTokenInfo {
   purpose: PasswordTokenPurpose;
   email: string;
   fullName: string;
+  /** Where the user signs in once the password is set. */
+  workspace: { slug: string; name: string };
 }
 
 export interface PasswordTokenService {
@@ -39,11 +43,11 @@ export interface PasswordTokenService {
    * Replaces the user's open tokens of this purpose with a new one and emails the link.
    * Runs on the caller's transaction; callers that change the user lock the user row first.
    */
-  issue(q: Queryable, user: UserRow, purpose: PasswordTokenPurpose): Promise<void>;
+  issue(q: Queryable, orgId: string, user: UserRow, purpose: PasswordTokenPurpose): Promise<void>;
   /** Marks every unused token of any purpose as used. Callers hold the user lock. */
   revokeOpenTokens(q: Queryable, userId: string, at: Date): Promise<void>;
-  /** Emails a reset link to an active, non-demo user. Silent for anyone else. */
-  requestReset(email: string): Promise<void>;
+  /** Emails a reset link to an active, non-demo user of an active workspace. Silent for anyone else. */
+  requestReset(workspace: string, email: string): Promise<void>;
   inspect(token: string): Promise<PasswordTokenInfo>;
   complete(token: string, newPassword: string, context?: { ip?: string | null }): Promise<void>;
 }
@@ -63,9 +67,16 @@ export function createPasswordTokenService(deps: {
 }): PasswordTokenService {
   const { db, clock, env, mailer } = deps;
 
-  async function issue(q: Queryable, user: UserRow, purpose: PasswordTokenPurpose): Promise<void> {
+  async function issue(
+    q: Queryable,
+    orgId: string,
+    user: UserRow,
+    purpose: PasswordTokenPurpose,
+  ): Promise<void> {
+    const org = await findOrganization(q, orgId);
+    if (!org) throw new Error(`organisation ${orgId} is not visible to this transaction`);
     const now = clock.now();
-    const token = generateOpaqueToken();
+    const token = generateOrgToken(orgId);
     await invalidateOpenTokens(q, user.id, purpose, now);
     await insertPasswordToken(q, {
       userId: user.id,
@@ -74,17 +85,19 @@ export function createPasswordTokenService(deps: {
       expiresAt: new Date(now.getTime() + TTL_MS[purpose]),
     });
     const base = env.APP_WEB_URL.replace(/\/+$/, '');
+    // Sign-in needs the workspace, so every mail says which one and links to its sign-in page.
+    const workspaceLine = `Workspace: ${org.name} — ${base}/w/${org.slug}`;
     if (purpose === 'invite') {
       await mailer.send({
         to: user.email,
         subject: "You're invited to StaffHub",
-        text: `Hello ${user.fullName},\n\nYou have been invited to StaffHub. Set your password here (the link works once and expires in 72 hours):\n\n${base}/set-password?token=${token}\n`,
+        text: `Hello ${user.fullName},\n\nYou have been invited to StaffHub. Set your password here (the link works once and expires in 72 hours):\n\n${base}/set-password?token=${token}\n\n${workspaceLine}\n`,
       });
     } else {
       await mailer.send({
         to: user.email,
         subject: 'Reset your StaffHub password',
-        text: `Hello ${user.fullName},\n\nReset your StaffHub password here (the link works once and expires in 1 hour):\n\n${base}/reset-password?token=${token}\n\nIf you did not ask for this, you can ignore this email.\n`,
+        text: `Hello ${user.fullName},\n\nReset your StaffHub password here (the link works once and expires in 1 hour):\n\n${base}/reset-password?token=${token}\n\n${workspaceLine}\n\nIf you did not ask for this, you can ignore this email.\n`,
       });
     }
   }
@@ -94,30 +107,50 @@ export function createPasswordTokenService(deps: {
 
     revokeOpenTokens: invalidateAllOpenTokens,
 
-    async requestReset(email) {
-      const user = await findUserByEmail(db, email);
+    async requestReset(workspace, email) {
+      // An unknown or closed workspace is silent, so this endpoint never reveals workspaces.
+      const ref = await resolveActiveWorkspace(db, workspace).catch((error: unknown) => {
+        if (error instanceof AppError) return null;
+        throw error;
+      });
+      if (!ref) return;
+      const scoped = db.forOrg(ref.orgId);
+      const user = await findUserByEmail(scoped, email);
       if (!user?.isActive || user.isDemoProtected) return;
-      await db.withTransaction(async (tx) => {
+      await scoped.withTransaction(async (tx) => {
         await lockUser(tx, user.id, 'update');
-        await issue(tx, user, 'reset');
+        await issue(tx, ref.orgId, user, 'reset');
       });
     },
 
     async inspect(token) {
-      const row = await findPasswordToken(db, sha256Hex(token));
+      const parsed = parseOrgToken(token);
+      if (!parsed) throw invalidToken();
+      const scoped = db.forOrg(parsed.orgId);
+      const row = await findPasswordToken(scoped, sha256Hex(token));
       if (!usable(row, clock.now())) throw invalidToken();
-      const user = await findUserById(db, row.userId);
+      const user = await findUserById(scoped, row.userId);
       if (!user?.isActive) throw invalidToken();
-      return { purpose: row.purpose, email: user.email, fullName: user.fullName };
+      const org = await findOrganization(scoped, parsed.orgId);
+      if (!org) throw invalidToken();
+      return {
+        purpose: row.purpose,
+        email: user.email,
+        fullName: user.fullName,
+        workspace: { slug: org.slug, name: org.name },
+      };
     },
 
     async complete(token, newPassword, context = {}) {
+      const parsed = parseOrgToken(token);
+      if (!parsed) throw invalidToken();
+      const scoped = db.forOrg(parsed.orgId);
       const tokenHash = sha256Hex(token);
-      const found = await findPasswordToken(db, tokenHash);
+      const found = await findPasswordToken(scoped, tokenHash);
       if (!usable(found, clock.now())) throw invalidToken();
       const newHash = await hashPassword(newPassword);
 
-      await db.withTransaction(async (tx) => {
+      await scoped.withTransaction(async (tx) => {
         // Lock order: user row, then token rows.
         await lockUser(tx, found.userId, 'update');
         const row = await findPasswordTokenForUpdate(tx, tokenHash);

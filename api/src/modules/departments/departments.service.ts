@@ -1,4 +1,5 @@
 import type { Db, Queryable } from '../../db/db';
+import type { Actor } from '../../lib/actor';
 import { diffFields, recordAudit } from '../../lib/audit';
 import type { Clock } from '../../lib/clock';
 import { AppError } from '../../lib/errors';
@@ -31,12 +32,6 @@ export interface DepartmentLink {
 export interface DepartmentPage extends DepartmentListItem {
   members: UserSummary[];
   links: DepartmentLink[];
-}
-
-/** Who is making an admin change, for the audit row. */
-export interface Actor {
-  id: string;
-  ip: string | null;
 }
 
 interface Deps {
@@ -118,22 +113,22 @@ export function createDepartmentService({ db, clock, storage }: Deps) {
   }
 
   return {
-    async list(): Promise<DepartmentListItem[]> {
-      return (await repo.listDepartments(db)).map(toListItem);
+    async list(orgId: string): Promise<DepartmentListItem[]> {
+      return (await repo.listDepartments(db.forOrg(orgId))).map(toListItem);
     },
 
-    async getPage(slug: string): Promise<DepartmentPage> {
-      const row = (await repo.listDepartments(db, { slug }))[0];
-      if (!row) throw notFound();
-      const [members, links] = await Promise.all([
-        repo.listActiveMembers(db, row.id),
-        repo.listLinks(db, row.id),
-      ]);
-      return {
-        ...toListItem(row),
-        members: members.map((m) => presentUserSummary(presenterDeps, m)),
-        links: links.map(toLink),
-      };
+    async getPage(orgId: string, slug: string): Promise<DepartmentPage> {
+      return db.forOrg(orgId).withTransaction(async (tx) => {
+        const row = (await repo.listDepartments(tx, { slug }))[0];
+        if (!row) throw notFound();
+        const members = await repo.listActiveMembers(tx, row.id);
+        const links = await repo.listLinks(tx, row.id);
+        return {
+          ...toListItem(row),
+          members: members.map((m) => presentUserSummary(presenterDeps, m)),
+          links: links.map(toLink),
+        };
+      });
     },
 
     async create(actor: Actor, input: CreateDepartmentBody): Promise<DepartmentListItem> {
@@ -144,7 +139,7 @@ export function createDepartmentService({ db, clock, storage }: Deps) {
         ]);
       }
       return guardDuplicate(() =>
-        db.withTransaction(async (tx) => {
+        db.forOrg(actor.orgId).withTransaction(async (tx) => {
           if (input.headUserId) await requireActiveHead(tx, input.headUserId);
           const row = await repo.insertDepartment(tx, {
             name: input.name,
@@ -180,7 +175,7 @@ export function createDepartmentService({ db, clock, storage }: Deps) {
       input: UpdateDepartmentBody,
     ): Promise<DepartmentListItem> {
       return guardDuplicate(() =>
-        db.withTransaction(async (tx) => {
+        db.forOrg(actor.orgId).withTransaction(async (tx) => {
           const before = await lockedOrThrow(tx, id);
           const after = {
             ...before,
@@ -210,7 +205,7 @@ export function createDepartmentService({ db, clock, storage }: Deps) {
     },
 
     async remove(actor: Actor, id: string): Promise<void> {
-      await db.withTransaction(async (tx) => {
+      await db.forOrg(actor.orgId).withTransaction(async (tx) => {
         const row = await lockedOrThrow(tx, id);
         if (await repo.departmentHasMembers(tx, id)) {
           throw new AppError(
@@ -237,7 +232,7 @@ export function createDepartmentService({ db, clock, storage }: Deps) {
       departmentId: string,
       input: CreateLinkBody,
     ): Promise<DepartmentLink> {
-      return db.withTransaction(async (tx) => {
+      return db.forOrg(actor.orgId).withTransaction(async (tx) => {
         await lockedOrThrow(tx, departmentId);
         const link = await repo.insertLink(tx, {
           departmentId,
@@ -266,7 +261,7 @@ export function createDepartmentService({ db, clock, storage }: Deps) {
       linkId: string,
       input: UpdateLinkBody,
     ): Promise<DepartmentLink> {
-      return db.withTransaction(async (tx) => {
+      return db.forOrg(actor.orgId).withTransaction(async (tx) => {
         await lockedOrThrow(tx, departmentId);
         const before = await repo.findLink(tx, departmentId, linkId);
         if (!before) throw new AppError(404, 'NOT_FOUND', 'Link not found');
@@ -293,7 +288,7 @@ export function createDepartmentService({ db, clock, storage }: Deps) {
     },
 
     async removeLink(actor: Actor, departmentId: string, linkId: string): Promise<void> {
-      await db.withTransaction(async (tx) => {
+      await db.forOrg(actor.orgId).withTransaction(async (tx) => {
         await lockedOrThrow(tx, departmentId);
         const link = await repo.findLink(tx, departmentId, linkId);
         if (!link) throw new AppError(404, 'NOT_FOUND', 'Link not found');

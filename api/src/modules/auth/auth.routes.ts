@@ -71,9 +71,13 @@ export function createAuthRouter({ env, db, clock, storage }: Deps): Router {
     ...createLoginRateLimiters(env),
     validate({ body: loginBody }),
     async (req, res) => {
-      const { email, password } = req.body as LoginBody;
+      const { workspace, email, password } = req.body as LoginBody;
       const ua = userAgent(req);
-      sendSession(req, res, await auth.login({ email, password, ...(ua && { userAgent: ua }) }));
+      sendSession(
+        req,
+        res,
+        await auth.login({ workspace, email, password, ...(ua && { userAgent: ua }) }),
+      );
     },
   );
 
@@ -92,13 +96,13 @@ export function createAuthRouter({ env, db, clock, storage }: Deps): Router {
   });
 
   router.post('/logout-all', requireAuth, async (req, res) => {
-    await auth.logoutAll(authOf(req).userId);
+    await auth.logoutAll(authOf(req).orgId, authOf(req).userId);
     res.clearCookie(REFRESH_COOKIE, cookieOptions(env));
     res.status(204).end();
   });
 
   router.get('/me', requireAuth, async (req, res) => {
-    res.json({ user: await auth.getUser(authOf(req).userId) });
+    res.json({ user: await auth.getUser(authOf(req).orgId, authOf(req).userId) });
   });
 
   router.post(
@@ -108,8 +112,10 @@ export function createAuthRouter({ env, db, clock, storage }: Deps): Router {
     validate({ body: changePasswordBody }),
     async (req, res) => {
       const { currentPassword, newPassword } = req.body as ChangePasswordBody;
+      const caller = authOf(req);
       const result = await auth.changePassword(
-        authOf(req).userId,
+        caller.orgId,
+        caller.userId,
         currentPassword,
         newPassword,
         userAgent(req),

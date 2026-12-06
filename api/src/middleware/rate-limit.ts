@@ -5,11 +5,14 @@ import { AppError } from '../lib/errors';
 
 type LimitEnv = Pick<Env, 'LOGIN_RATE_LIMIT_PER_MINUTE' | 'LOGIN_IP_RATE_LIMIT_PER_MINUTE'>;
 
-function emailFrom(body: unknown): string {
+function field(body: unknown, name: 'email' | 'workspace'): string {
   if (typeof body !== 'object' || body === null) return '';
-  const email = (body as { email?: unknown }).email;
-  return typeof email === 'string' ? email.trim().toLowerCase() : '';
+  const value = (body as Record<string, unknown>)[name];
+  return typeof value === 'string' ? value.trim().toLowerCase() : '';
 }
+
+const attemptKey = (body: unknown): string =>
+  `email:${field(body, 'workspace')}:${field(body, 'email')}`;
 
 function limiter(limit: number, key: (req: Request) => string): RequestHandler {
   return rateLimit({
@@ -24,16 +27,21 @@ function limiter(limit: number, key: (req: Request) => string): RequestHandler {
   });
 }
 
+/** The per-IP login limit on its own, for public routes that carry no email to key on. */
+export function createLoginIpRateLimiter(env: LimitEnv): RequestHandler {
+  return limiter(env.LOGIN_IP_RATE_LIMIT_PER_MINUTE, (req) => `ip:${ipKeyGenerator(req.ip ?? '')}`);
+}
+
 /**
  * Two independent login limits:
  * - per client IP across all emails, which stops one machine spraying passwords at many accounts;
- * - per email across all IPs, which stops a distributed attack on one account and still works
+ * - per workspace and email across all IPs, which stops a distributed attack on one account and still works
  *   when many users share one proxy address.
  */
 export function createLoginRateLimiters(env: LimitEnv): RequestHandler[] {
   return [
-    limiter(env.LOGIN_IP_RATE_LIMIT_PER_MINUTE, (req) => `ip:${ipKeyGenerator(req.ip ?? '')}`),
-    limiter(env.LOGIN_RATE_LIMIT_PER_MINUTE, (req) => `email:${emailFrom(req.body)}`),
+    createLoginIpRateLimiter(env),
+    limiter(env.LOGIN_RATE_LIMIT_PER_MINUTE, (req) => attemptKey(req.body)),
   ];
 }
 

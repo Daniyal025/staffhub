@@ -3,6 +3,7 @@ import type { Role } from '../../lib/tokens';
 /** A users row as stored, in camelCase. Never send this to a client. */
 export interface UserRow {
   id: string;
+  orgId: string;
   email: string;
   passwordHash: string;
   fullName: string;

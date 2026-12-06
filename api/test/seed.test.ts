@@ -1,9 +1,15 @@
+import jwt from 'jsonwebtoken';
+import request from 'supertest';
 import {
   DEMO_ADMIN_EMAIL,
+  DEMO_EMPLOYEE_EMAIL,
   generatePeople,
   SEED_DEPARTMENTS,
   type SeedPerson,
 } from '../db/seed/people';
+import { SEED_ORGANIZATIONS, seedOrganization, type SeedResult } from '../db/seed/seed';
+import { buildTestApp } from './helpers/app';
+import { getPlatformTestDb, getTestDb, truncateAll } from './helpers/db';
 
 function inDepartment(people: SeedPerson[], slug: string): SeedPerson[] {
   return people.filter((p) => p.departmentSlug === slug);
@@ -66,5 +72,119 @@ describe('generatePeople', () => {
     const emails = people.map((p) => p.email);
     expect(emails).not.toContain('admin@staffhub.test');
     expect(emails).not.toContain('employee@staffhub.test');
+  });
+});
+
+describe('seedOrganization', () => {
+  const platform = getPlatformTestDb();
+  const db = getTestDb();
+  const demoPassword = 'Seed-Demo-Pass-1!';
+  let first: SeedResult[];
+
+  const seedAll = async (): Promise<SeedResult[]> => {
+    const results: SeedResult[] = [];
+    for (const org of SEED_ORGANIZATIONS) {
+      results.push(await seedOrganization(platform, db, { ...org, demoPassword }));
+    }
+    return results;
+  };
+
+  /** Row counts per organisation and table, read through the platform role. */
+  async function counts(): Promise<Record<string, number>> {
+    const out: Record<string, number> = {};
+    for (const table of ['users', 'departments']) {
+      const { rows } = await platform.query<{ org_id: string; n: number }>(
+        `select org_id, count(*)::int as n from ${table} group by org_id`,
+      );
+      for (const row of rows) out[`${table}:${row.org_id}`] = row.n;
+    }
+    return out;
+  }
+
+  async function namesOf(orgId: string): Promise<string[]> {
+    const { rows } = await platform.query<{ full_name: string }>(
+      `select full_name from users where org_id = $1 and email <> all($2) order by full_name`,
+      [orgId, [DEMO_ADMIN_EMAIL, DEMO_EMPLOYEE_EMAIL]],
+    );
+    return rows.map((row) => row.full_name);
+  }
+
+  beforeAll(async () => {
+    await truncateAll();
+    first = await seedAll();
+  });
+
+  it('seeding twice creates nothing new', async () => {
+    const before = await counts();
+    const again = await seedAll();
+    expect(again).toEqual(
+      first.map((r) => ({
+        orgId: r.orgId,
+        departments: 0,
+        users: 0,
+        managers: 0,
+        heads: 0,
+        owners: 0,
+      })),
+    );
+    expect(await counts()).toEqual(before);
+  });
+
+  it('both organisations get eight departments and the same demo emails', async () => {
+    expect(first.map((r) => r.departments)).toEqual([8, 8]);
+    for (const { orgId } of first) {
+      const { rows: depts } = await platform.query<{ n: number }>(
+        'select count(*)::int as n from departments where org_id = $1',
+        [orgId],
+      );
+      expect(depts[0]?.n).toBe(8);
+      const { rows: demo } = await platform.query<{ email: string }>(
+        'select email from users where org_id = $1 and email = any($2) order by email',
+        [orgId, [DEMO_ADMIN_EMAIL, DEMO_EMPLOYEE_EMAIL]],
+      );
+      expect(demo.map((row) => row.email)).toEqual([DEMO_ADMIN_EMAIL, DEMO_EMPLOYEE_EMAIL]);
+    }
+    const { rows: orgs } = await platform.query<{ slug: string; name: string }>(
+      'select slug, name from organizations where id = any($1) order by slug',
+      [first.map((r) => r.orgId)],
+    );
+    expect(orgs).toEqual([
+      { slug: 'sample-college', name: 'Sample College' },
+      { slug: 'sample-hospital', name: 'Sample Hospital' },
+    ]);
+  });
+
+  it('each organisation has exactly one owner', async () => {
+    for (const { orgId } of first) {
+      const { rows } = await platform.query<{ email: string }>(
+        `select email from users where org_id = $1 and role = 'owner'`,
+        [orgId],
+      );
+      expect(rows).toEqual([{ email: DEMO_ADMIN_EMAIL }]);
+    }
+  });
+
+  it('people differ between the two organisations', async () => {
+    const [hospital, college] = first;
+    const hospitalNames = await namesOf(hospital!.orgId);
+    const collegeNames = await namesOf(college!.orgId);
+    expect(hospitalNames.length).toBeGreaterThanOrEqual(55);
+    expect(collegeNames.length).toBeGreaterThanOrEqual(55);
+    expect(collegeNames).not.toEqual(hospitalNames);
+  });
+
+  it('the demo owner signs in to each workspace separately, with the same email', async () => {
+    const { app } = buildTestApp();
+    const orgs: string[] = [];
+    for (const { slug } of SEED_ORGANIZATIONS) {
+      const res = await request(app)
+        .post('/api/v1/auth/login')
+        .send({ workspace: slug, email: DEMO_ADMIN_EMAIL, password: demoPassword })
+        .expect(200);
+      const claims = jwt.decode(res.body.accessToken as string) as { org: string; role: string };
+      expect(claims.role).toBe('owner');
+      orgs.push(claims.org);
+    }
+    expect(orgs).toEqual(first.map((r) => r.orgId));
   });
 });

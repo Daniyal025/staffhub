@@ -1,4 +1,5 @@
 import type { Db, Queryable } from '../../db/db';
+import type { Actor } from '../../lib/actor';
 import { diffFields, recordAudit } from '../../lib/audit';
 import type { Clock } from '../../lib/clock';
 import { toCsv } from '../../lib/csv';
@@ -6,15 +7,12 @@ import { AppError } from '../../lib/errors';
 import type { Page, PageQuery } from '../../lib/pagination';
 import type { FileStorage } from '../../lib/storage';
 import type { PasswordTokenService } from '../password-tokens/password-tokens.service';
-import type { Actor } from '../departments/departments.service';
 import * as repo from './admin-users.repository';
 import type { CreateAdminUserBody, UpdateAdminUserBody } from './admin-users.schemas';
 import { createUserPresenter } from './user-presenter';
 import { revokeAllForUser } from '../auth/refresh-tokens.repository';
 import { findUserById, insertUser, lockUser, setUserActive } from './users.repository';
 import type { PublicUser } from './users.types';
-
-export type { Actor };
 
 export interface AdminUser extends PublicUser {
   phone: string | null;
@@ -52,6 +50,13 @@ const EDITABLE_FIELDS = [
 ] as const satisfies (keyof repo.EditableUser)[];
 
 const notFound = (): AppError => new AppError(404, 'NOT_FOUND', 'User not found');
+
+const ownerProtected = (): AppError =>
+  new AppError(
+    403,
+    'OWNER_PROTECTED',
+    'The organisation owner cannot be changed this way; transfer ownership first',
+  );
 
 function isUniqueViolation(error: unknown): boolean {
   return (
@@ -122,18 +127,22 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
   ];
 
   return {
-    async list(filters: repo.AdminUserFilters, page: PageQuery): Promise<Page<AdminUser>> {
-      const { rows, total } = await repo.listAdminUsers(db, filters, page);
+    async list(
+      orgId: string,
+      filters: repo.AdminUserFilters,
+      page: PageQuery,
+    ): Promise<Page<AdminUser>> {
+      const { rows, total } = await repo.listAdminUsers(db.forOrg(orgId), filters, page);
       return { items: rows.map(toAdminUser), page: page.page, pageSize: page.pageSize, total };
     },
 
-    get(id: string): Promise<AdminUser> {
-      return adminUserById(db, id);
+    get(orgId: string, id: string): Promise<AdminUser> {
+      return adminUserById(db.forOrg(orgId), id);
     },
 
     async create(actor: Actor, input: CreateAdminUserBody): Promise<AdminUser> {
       return guardDuplicateEmail(() =>
-        db.withTransaction(async (tx) => {
+        db.forOrg(actor.orgId).withTransaction(async (tx) => {
           if (input.departmentId) await requireDepartment(tx, input.departmentId);
           if (input.managerId) await requireManager(tx, input.managerId);
           const user = await insertUser(tx, {
@@ -146,7 +155,7 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
             ...(input.managerId !== undefined && { managerId: input.managerId }),
             ...(input.hiredOn !== undefined && { hiredOn: input.hiredOn }),
           });
-          await passwordTokens.issue(tx, user, 'invite');
+          await passwordTokens.issue(tx, actor.orgId, user, 'invite');
           await recordAudit(tx, {
             actorId: actor.id,
             action: 'user.created',
@@ -173,7 +182,7 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
 
     async update(actor: Actor, id: string, input: UpdateAdminUserBody): Promise<AdminUser> {
       return guardDuplicateEmail(() =>
-        db.withTransaction(async (tx) => {
+        db.forOrg(actor.orgId).withTransaction(async (tx) => {
           // A role change also locks every active admin (in id order) for the last-admin count.
           if (input.role === undefined) await lockUser(tx, id, 'update');
           else await repo.lockUserAndActiveAdmins(tx, id);
@@ -186,6 +195,11 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
 
           if (before.isDemoProtected && (emailChanged || roleChanged)) {
             throw new AppError(403, 'DEMO_PROTECTED', 'This demo account cannot be changed');
+          }
+          // Only the owner may change the owner's email: otherwise an admin could redirect the
+          // owner's password reset to an address they control.
+          if (before.role === 'owner' && (roleChanged || (emailChanged && actor.id !== id))) {
+            throw ownerProtected();
           }
           if (roleChanged && actor.id === id) {
             throw new AppError(409, 'CANNOT_MODIFY_SELF', 'You cannot change your own role');
@@ -236,7 +250,7 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
               await passwordTokens.revokeOpenTokens(tx, id, clock.now());
               const updated = await findUserById(tx, id);
               if (updated?.passwordHash === INVITED_PASSWORD_HASH) {
-                await passwordTokens.issue(tx, updated, 'invite');
+                await passwordTokens.issue(tx, actor.orgId, updated, 'invite');
               }
             }
             await recordAudit(tx, {
@@ -255,7 +269,7 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
     },
 
     async deactivate(actor: Actor, id: string): Promise<AdminUser> {
-      return db.withTransaction(async (tx) => {
+      return db.forOrg(actor.orgId).withTransaction(async (tx) => {
         // Deactivating an admin can leave no active admin, so take the same locks as a role change.
         await repo.lockUserAndActiveAdmins(tx, id);
         const before = await repo.findAdminUser(tx, id);
@@ -263,6 +277,7 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
         if (actor.id === id) {
           throw new AppError(409, 'CANNOT_MODIFY_SELF', 'You cannot deactivate your own account');
         }
+        if (before.role === 'owner') throw ownerProtected();
         if (before.isDemoProtected) {
           throw new AppError(403, 'DEMO_PROTECTED', 'This demo account cannot be changed');
         }
@@ -288,7 +303,7 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
     },
 
     async reactivate(actor: Actor, id: string): Promise<AdminUser> {
-      return db.withTransaction(async (tx) => {
+      return db.forOrg(actor.orgId).withTransaction(async (tx) => {
         await lockUser(tx, id, 'update');
         const before = await repo.findAdminUser(tx, id);
         if (!before) throw notFound();
@@ -308,17 +323,18 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
     },
 
     async sendPasswordReset(actor: Actor, id: string): Promise<void> {
-      await db.withTransaction(async (tx) => {
+      await db.forOrg(actor.orgId).withTransaction(async (tx) => {
         await lockUser(tx, id, 'update');
         const user = await findUserById(tx, id);
         if (!user) throw notFound();
+        if (user.role === 'owner') throw ownerProtected();
         if (user.isDemoProtected) {
           throw new AppError(403, 'DEMO_PROTECTED', 'This demo account cannot be changed');
         }
         if (!user.isActive) {
           throw new AppError(422, 'VALIDATION_FAILED', 'Reactivate the user first');
         }
-        await passwordTokens.issue(tx, user, 'reset');
+        await passwordTokens.issue(tx, actor.orgId, user, 'reset');
         await recordAudit(tx, {
           actorId: actor.id,
           action: 'user.password_reset_sent',
@@ -336,15 +352,18 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
       filters: repo.AdminUserFilters,
     ): Promise<{ csv: string; filename: string }> {
       const now = clock.now();
-      const rows = await repo.listAdminUsersForExport(db, filters);
-      await recordAudit(db, {
-        actorId: actor.id,
-        action: 'user.exported',
-        entityType: 'user',
-        entityId: null,
-        changes: { count: rows.length },
-        ip: actor.ip,
-        at: now,
+      const rows = await db.forOrg(actor.orgId).withTransaction(async (tx) => {
+        const found = await repo.listAdminUsersForExport(tx, filters);
+        await recordAudit(tx, {
+          actorId: actor.id,
+          action: 'user.exported',
+          entityType: 'user',
+          entityId: null,
+          changes: { count: found.length },
+          ip: actor.ip,
+          at: now,
+        });
+        return found;
       });
       const body = rows.map((r) => [
         r.fullName,

@@ -1,11 +1,12 @@
 import request from 'supertest';
 import { FixedClock } from '../src/lib/clock';
 import { buildTestApp } from './helpers/app';
-import { getTestDb, truncateAll } from './helpers/db';
+import { getOwnerTestDb, getTestDb, truncateAll } from './helpers/db';
 import { createUser, DEFAULT_PASSWORD } from './helpers/factories';
 import { TEST_PUBLIC_URL } from './helpers/storage';
 
 const db = getTestDb();
+const owner = getOwnerTestDb();
 const clock = new FixedClock('2026-12-02T09:00:00.000Z');
 const { app, deps } = buildTestApp({ clock });
 const storage = deps.storage;
@@ -16,7 +17,7 @@ const signed = (key: string): string =>
   pathOf(storage.signedUrl(key, { ttlSeconds: 3600, now: clock.now() }));
 
 beforeEach(async () => {
-  await truncateAll(db);
+  await truncateAll();
 });
 
 describe('GET /files/*key', () => {
@@ -99,13 +100,13 @@ describe('GET /files/*key', () => {
 describe('avatarUrl on users', () => {
   it('login response includes avatarUrl when the user has an avatar', async () => {
     const { user } = await createUser(db);
-    await db.query('update users set avatar_key = $2 where id = $1', [
+    await owner.query('update users set avatar_key = $2 where id = $1', [
       user.id,
       `avatars/${user.id}/x.png`,
     ]);
     const res = await request(app)
       .post('/api/v1/auth/login')
-      .send({ email: user.email, password: DEFAULT_PASSWORD });
+      .send({ workspace: 'test-org', email: user.email, password: DEFAULT_PASSWORD });
     expect(res.status).toBe(200);
     expect((res.body as { user: { avatarUrl: string } }).user.avatarUrl).toMatch(
       /\/files\/avatars\//,
@@ -116,7 +117,7 @@ describe('avatarUrl on users', () => {
     const { user } = await createUser(db);
     const res = await request(app)
       .post('/api/v1/auth/login')
-      .send({ email: user.email, password: DEFAULT_PASSWORD });
+      .send({ workspace: 'test-org', email: user.email, password: DEFAULT_PASSWORD });
     expect((res.body as { user: { avatarUrl: null } }).user.avatarUrl).toBeNull();
   });
 });

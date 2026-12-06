@@ -2,7 +2,7 @@ import { Router } from 'express';
 import type { Env } from '../../config/env';
 import type { Db } from '../../db/db';
 import type { Clock } from '../../lib/clock';
-import { createRequireAuth } from '../../middleware/auth';
+import { authOf, createRequireAuth } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
 import { slugParams } from './departments.schemas';
 import type { DepartmentService } from './departments.service';
@@ -19,12 +19,12 @@ export function createDepartmentsRouter({ env, db, clock, service }: Deps): Rout
   const router = Router();
   router.use(createRequireAuth({ db, clock, env }));
 
-  router.get('/', async (_req, res) => {
-    res.json({ items: await service.list() });
+  router.get('/', async (req, res) => {
+    res.json({ items: await service.list(authOf(req).orgId) });
   });
 
   router.get('/:slug', validate({ params: slugParams }), async (req, res) => {
-    res.json(await service.getPage((req.params as { slug: string }).slug));
+    res.json(await service.getPage(authOf(req).orgId, (req.params as { slug: string }).slug));
   });
 
   return router;

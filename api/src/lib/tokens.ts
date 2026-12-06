@@ -2,18 +2,23 @@ import { createHash, randomBytes } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { AppError } from './errors';
+import { isUuid } from './uuid';
 
-export type Role = 'employee' | 'admin';
+/** `owner` is only accepted by the database from Plan 03 Task 5; the type allows it now. */
+export type Role = 'employee' | 'admin' | 'owner';
 
 export interface AccessClaims {
   sub: string;
+  /** The organisation the token was issued for. */
+  org: string;
   role: Role;
   dept: string | null;
 }
 
 const claimsSchema = z.object({
   sub: z.uuid(),
-  role: z.enum(['employee', 'admin']),
+  org: z.uuid(),
+  role: z.enum(['employee', 'admin', 'owner']),
   dept: z.string().nullable(),
 });
 
@@ -58,4 +63,18 @@ export function generateOpaqueToken(): string {
 
 export function sha256Hex(value: string): string {
   return createHash('sha256').update(value).digest('hex');
+}
+
+const ORG_TOKEN =
+  /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.([A-Za-z0-9_-]{43})$/;
+
+/** An opaque token prefixed with its organisation id: `<org uuid>.<43-char secret>`. */
+export function generateOrgToken(orgId: string): string {
+  return `${orgId}.${generateOpaqueToken()}`;
+}
+
+/** The organisation named by a token, or null if the token is not in the org-prefixed shape. */
+export function parseOrgToken(token: string): { orgId: string } | null {
+  const match = ORG_TOKEN.exec(token);
+  return match?.[1] && isUuid(match[1]) ? { orgId: match[1] } : null;
 }

@@ -1,8 +1,10 @@
 import { z } from 'zod';
 import { publicUserSchema } from '../users/users.schemas';
+import { workspaceSlug } from '../workspaces/workspaces.schemas';
 
 export const loginBody = z
   .object({
+    workspace: workspaceSlug,
     email: z.string().trim().pipe(z.email().max(254)),
     password: z.string().min(1).max(128),
   })

@@ -5,12 +5,12 @@ import { testEnv } from './env';
 
 /** An Authorization header for the user, signed directly so tests skip the login round trip. */
 export function bearerFor(
-  user: Pick<UserRow, 'id' | 'role' | 'departmentId'>,
+  user: Pick<UserRow, 'id' | 'orgId' | 'role' | 'departmentId'>,
   now: Date = new Date('2026-12-02T09:00:00.000Z'),
   env: Pick<Env, 'JWT_ACCESS_SECRET'> = testEnv,
 ): { Authorization: string } {
   const { token } = signAccessToken(
-    { sub: user.id, role: user.role, dept: user.departmentId },
+    { sub: user.id, org: user.orgId, role: user.role, dept: user.departmentId },
     { secret: env.JWT_ACCESS_SECRET, ttlSeconds: 900, now },
   );
   return { Authorization: `Bearer ${token}` };

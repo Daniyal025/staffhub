@@ -5,13 +5,14 @@ import { createRequireAuth, requireRole } from '../src/middleware/auth';
 import { createAuthService } from '../src/modules/auth/auth.service';
 import { setUserActive } from '../src/modules/users/users.repository';
 import { buildTestApp } from './helpers/app';
-import { getTestDb, truncateAll } from './helpers/db';
+import { getOwnerTestDb, getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
 import { testEnv } from './helpers/env';
 import { createTestStorage } from './helpers/storage';
 import { createUser } from './helpers/factories';
 import type { Role } from '../src/lib/tokens';
 
 const db = getTestDb();
+const owner = getOwnerTestDb();
 const clock = new FixedClock('2026-12-02T09:00:00.000Z');
 const deps = { db, clock, env: testEnv };
 const auth = createAuthService({ ...deps, storage: createTestStorage() });
@@ -29,14 +30,14 @@ const { app } = buildTestApp({ extraRouter, clock });
 
 async function login(role: Role = 'employee'): Promise<{ accessToken: string; userId: string }> {
   const { user, password } = await createUser(db, { role });
-  const result = await auth.login({ email: user.email, password });
+  const result = await auth.login({ workspace: 'test-org', email: user.email, password });
   return { accessToken: result.tokens.accessToken, userId: user.id };
 }
 
 const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
 
 beforeEach(async () => {
-  await truncateAll(db);
+  await truncateAll();
 });
 
 describe('requireAuth', () => {
@@ -53,10 +54,10 @@ describe('requireAuth', () => {
     expect(res.body.code).toBe('UNAUTHENTICATED');
   });
 
-  it('exposes the caller on req.auth', async () => {
+  it('requireAuth exposes the caller, including orgId, on req.auth', async () => {
     const { accessToken, userId } = await login();
     const res = await request(app).get('/api/v1/whoami').set(bearer(accessToken)).expect(200);
-    expect(res.body).toEqual({ userId, role: 'employee', departmentId: null });
+    expect(res.body).toEqual({ orgId: TEST_ORG_ID, userId, role: 'employee', departmentId: null });
   });
 
   it('401 TOKEN_INVALID for a tampered token, never 500', async () => {
@@ -80,7 +81,7 @@ describe('requireAuth', () => {
 
   it('401 ACCOUNT_DISABLED once the user is deactivated, even with a live token', async () => {
     const { accessToken, userId } = await login();
-    await setUserActive(db, userId, false);
+    await setUserActive(db.forOrg(TEST_ORG_ID), userId, false);
     const res = await request(app).get('/api/v1/whoami').set(bearer(accessToken)).expect(401);
     expect(res.body.code).toBe('ACCOUNT_DISABLED');
   });
@@ -100,7 +101,7 @@ describe('requireRole', () => {
 
   it('uses the current database role, not the role in the token', async () => {
     const { accessToken, userId } = await login('admin');
-    await db.query(`update users set role = 'employee' where id = $1`, [userId]);
+    await owner.query(`update users set role = 'employee' where id = $1`, [userId]);
     await request(app).get('/api/v1/admin-only').set(bearer(accessToken)).expect(403);
   });
 });

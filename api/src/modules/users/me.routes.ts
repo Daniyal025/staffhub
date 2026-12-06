@@ -16,7 +16,11 @@ interface Deps {
   service: MeService;
 }
 
-const selfOf = (req: Request): Self => ({ id: authOf(req).userId, ip: req.ip ?? null });
+const selfOf = (req: Request): Self => ({
+  id: authOf(req).userId,
+  orgId: authOf(req).orgId,
+  ip: req.ip ?? null,
+});
 
 /** Self-service routes for the signed-in user under /api/v1/me. */
 export function createMeRouter({ env, db, clock, service }: Deps): Router {

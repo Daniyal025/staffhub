@@ -2,6 +2,17 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-02-staffhub-design.md`
 
+> **Status (5 Dec 2026):** StaffHub is now a multi-organisation platform. See `docs/superpowers/specs/2026-12-05-multi-organisation-design.md`. Its §11 replaces the numbering below and now governs. In short:
+> - three new plans come after Plan 02:
+>   - 03 Tenancy core: `2026-12-05-plan-03-tenancy-core.md`;
+>   - 04 Sign-up and sandboxes;
+>   - 05 Lifecycle and operator;
+> - the old Plans 03–11 below become 06–14, with the changes listed in that §11.
+>
+> Plans 01 and 02 are merged.
+>
+> 6 Dec 2026: Plan 03 (tenancy core) is built: every organisation's data is isolated by row-level security, and the seed creates two sample workspaces.
+
 The spec covers four subsystems, so it ships as eleven plans. Each plan ends in working, tested software on `main`. Only Plan 01 is written in full now. Each later plan is written in detail when the one before it is merged, so it can use the real interfaces rather than guessed ones. The outlines below fix each plan's scope, its exit criteria and the skills that govern it.
 
 ## Milestones

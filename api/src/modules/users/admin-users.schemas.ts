@@ -8,6 +8,7 @@ const email = z.string().trim().pipe(z.email().max(254));
 const fullName = z.string().trim().min(1).max(100);
 const jobTitle = z.string().trim().max(100);
 const hiredOn = z.iso.date();
+// Roles an admin can assign. 'owner' is only ever given by an ownership transfer.
 const role = z.enum(['employee', 'admin']);
 
 export const adminUserSchema = publicUserSchema

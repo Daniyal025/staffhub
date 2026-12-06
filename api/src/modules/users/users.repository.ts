@@ -1,13 +1,15 @@
 import type { Queryable } from '../../db/db';
+import type { OrgStatus } from '../../lib/organization-types';
 import type { Role } from '../../lib/tokens';
 import type { UserRow } from './users.types';
 
-export const USER_COLUMNS = `id, email, password_hash, full_name, job_title, phone, extension, location,
+export const USER_COLUMNS = `id, org_id, email, password_hash, full_name, job_title, phone, extension, location,
   avatar_key, department_id, manager_id, role, is_active, is_demo_protected, hired_on,
   created_at, updated_at`;
 
 export interface UserRecord {
   id: string;
+  org_id: string;
   email: string;
   password_hash: string;
   full_name: string;
@@ -29,6 +31,7 @@ export interface UserRecord {
 export function mapUserRow(r: UserRecord): UserRow {
   return {
     id: r.id,
+    orgId: r.org_id,
     email: r.email,
     passwordHash: r.password_hash,
     fullName: r.full_name,
@@ -60,6 +63,25 @@ export async function findUserById(q: Queryable, id: string): Promise<UserRow | 
     id,
   ]);
   return rows[0] ? mapUserRow(rows[0]) : null;
+}
+
+/**
+ * The user with their organisation's status, for the per-request auth check. Run it on an
+ * org-scoped handle: the organisation is the one app_current_org() names, which row-level
+ * security also lets the app role read.
+ */
+export async function findActor(
+  q: Queryable,
+  userId: string,
+): Promise<(UserRow & { orgStatus: OrgStatus }) | null> {
+  const { rows } = await q.query<UserRecord & { org_status: OrgStatus }>(
+    `select u.*, o.status as org_status
+       from (select ${USER_COLUMNS} from users where id = $1) u
+       join organizations o on o.id = app_current_org()`,
+    [userId],
+  );
+  const row = rows[0];
+  return row ? { ...mapUserRow(row), orgStatus: row.org_status } : null;
 }
 
 export interface NewUser {

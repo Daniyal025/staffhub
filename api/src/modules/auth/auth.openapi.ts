@@ -22,9 +22,11 @@ registry.registerPath({
   method: 'post',
   path: '/api/v1/auth/login',
   tags,
-  summary: 'Sign in with email and password',
+  summary: 'Sign in to a workspace with email and password',
+  description:
+    'Answers 404 WORKSPACE_NOT_FOUND for a workspace that does not exist or is not open, and 403 WORKSPACE_SUSPENDED for a suspended one.',
   request: { headers: clientType, body: json(loginBody) },
-  responses: { 200: session, ...problemResponses(400, 401, 403, 429) },
+  responses: { 200: session, ...problemResponses(400, 401, 403, 404, 429) },
 });
 
 registry.registerPath({

@@ -9,6 +9,8 @@ const envSchema = z
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().positive().default(4000),
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    /** staffhub_platform: the mail dispatcher and other work across organisations. */
+    PLATFORM_DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
     JWT_ACCESS_SECRET: z.string().min(32, 'must be at least 32 characters'),
     ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(900),
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(7),
@@ -34,6 +36,8 @@ const envSchema = z
     /** Base URL of the web portal, used in emailed links. */
     APP_WEB_URL: z.url().default('http://localhost:5173'),
     MAIL_FROM: z.string().min(1).default('StaffHub <no-reply@staffhub.test>'),
+    /** How often the dispatcher sends queued mail. */
+    MAIL_DISPATCH_INTERVAL_MS: z.coerce.number().int().positive().default(5000),
     /** Public base URL of this API, used in signed file links. */
     PUBLIC_API_URL: z.url().optional(),
     /** Directory for locally stored uploads (avatars). */

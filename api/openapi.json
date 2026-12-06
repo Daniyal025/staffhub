@@ -1189,7 +1189,7 @@
           "Workspaces"
         ],
         "summary": "Email a list of your workspaces",
-        "description": "Emails a link to every active workspace where the address has an active account. Always answers 202 with an empty object, whether or not the address has an account.",
+        "description": "Emails a link to every active workspace where the address has an active account, at most once per address every 5 minutes. Always answers 202 with an empty object, whether or not the address has an account.",
         "requestBody": {
           "content": {
             "application/json": {

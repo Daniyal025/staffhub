@@ -1,26 +1,34 @@
 import request from 'supertest';
 import { FixedClock } from '../src/lib/clock';
+import type { MailMessage } from '../src/lib/mailer';
 import { createPasswordTokenService } from '../src/modules/password-tokens/password-tokens.service';
 import { buildTestApp } from './helpers/app';
 import { createOrg, getOwnerTestDb, getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
 import { testEnv } from './helpers/env';
 import { createUser, DEFAULT_PASSWORD } from './helpers/factories';
+import { deliverQueuedMail, lastTo } from './helpers/mailer';
 
 const db = getTestDb();
 const owner = getOwnerTestDb();
 const clock = new FixedClock('2026-12-02T09:00:00.000Z');
-const { app, mailer } = buildTestApp({ clock });
+const { app } = buildTestApp({ clock });
 const NEW_PASSWORD = 'Brand-New-Pass-1!';
 const TOKEN_RE = /\/(?:reset-password|set-password)\?token=([0-9a-f-]{36}\.[A-Za-z0-9_-]{43})/;
 const WORKSPACE_LINE = 'Workspace: Test Organisation — http://localhost:5173/w/test-org';
 
 beforeEach(async () => {
   await truncateAll();
-  mailer.sent = [];
 });
 
-function tokenFrom(email: string): string {
-  const match = TOKEN_RE.exec(mailer.lastTo(email)?.text ?? '');
+/** Delivers the queued mail and returns the last message to email. */
+async function delivered(email: string): Promise<MailMessage> {
+  const mail = lastTo(await deliverQueuedMail(), email);
+  if (!mail) throw new Error(`no mail delivered to ${email}`);
+  return mail;
+}
+
+async function tokenFrom(email: string): Promise<string> {
+  const match = TOKEN_RE.exec((await delivered(email)).text);
   if (!match?.[1]) throw new Error(`no token mailed to ${email}`);
   return match[1];
 }
@@ -37,10 +45,9 @@ describe('POST /api/v1/auth/forgot-password', () => {
   it('emails a reset link to an active user', async () => {
     await createUser(db, { email: 'jane@staffhub.test' });
     await forgot('Jane@staffhub.test ').expect(202);
-    expect(mailer.lastTo('jane@staffhub.test')).toMatchObject({
-      subject: 'Reset your StaffHub password',
-    });
-    expect(mailer.lastTo('jane@staffhub.test')!.text).toMatch(
+    const mail = await delivered('jane@staffhub.test');
+    expect(mail).toMatchObject({ subject: 'Reset your StaffHub password' });
+    expect(mail.text).toMatch(
       /http:\/\/localhost:5173\/reset-password\?token=[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}/,
     );
   });
@@ -48,7 +55,7 @@ describe('POST /api/v1/auth/forgot-password', () => {
   it('names the workspace and links to its sign-in page', async () => {
     await createUser(db, { email: 'jane@staffhub.test' });
     await forgot('jane@staffhub.test').expect(202);
-    expect(mailer.lastTo('jane@staffhub.test')!.text).toContain(WORKSPACE_LINE);
+    expect((await delivered('jane@staffhub.test')).text).toContain(WORKSPACE_LINE);
   });
 
   it.each(['unknown', 'inactive', 'demo', 'active'])(
@@ -61,7 +68,7 @@ describe('POST /api/v1/auth/forgot-password', () => {
       const res = await forgot('x@staffhub.test');
       expect(res.status).toBe(202);
       expect(res.text).toBe('{}');
-      expect(mailer.sent).toHaveLength(kind === 'active' ? 1 : 0);
+      expect(await deliverQueuedMail()).toHaveLength(kind === 'active' ? 1 : 0);
     },
   );
 
@@ -76,7 +83,7 @@ describe('POST /api/v1/auth/forgot-password', () => {
   it('the emailed link token starts with the org id', async () => {
     await createUser(db, { email: 'jane@staffhub.test' });
     await forgot('jane@staffhub.test').expect(202);
-    expect(tokenFrom('jane@staffhub.test')).toMatch(
+    expect(await tokenFrom('jane@staffhub.test')).toMatch(
       /^00000000-0000-4000-8000-000000000001\.[A-Za-z0-9_-]{43}$/,
     );
   });
@@ -92,14 +99,14 @@ describe('POST /api/v1/auth/forgot-password', () => {
         .send({ workspace, email: 'jane@staffhub.test' });
       expect(res.status).toBe(202);
       expect(res.text).toBe('{}');
-      expect(mailer.sent).toHaveLength(0);
+      expect(await deliverQueuedMail()).toEqual([]);
     },
   );
 
   it('a password token with an edited org prefix is PASSWORD_TOKEN_INVALID', async () => {
     await createUser(db, { email: 'jane@staffhub.test' });
     await forgot('jane@staffhub.test').expect(202);
-    const secretPart = tokenFrom('jane@staffhub.test').split('.')[1];
+    const secretPart = (await tokenFrom('jane@staffhub.test')).split('.')[1];
     const other = await createOrg({ slug: 'other-org' });
     const forged = `${other.id}.${secretPart}`;
     const res = await reset(forged).expect(400);
@@ -131,7 +138,7 @@ describe('POST /api/v1/auth/reset-password', () => {
       .send({ workspace: 'test-org', email: user.email, password: DEFAULT_PASSWORD })
       .expect(200);
     await forgot(user.email).expect(202);
-    const token = tokenFrom(user.email);
+    const token = await tokenFrom(user.email);
 
     await reset(token).expect(204);
 
@@ -162,7 +169,7 @@ describe('POST /api/v1/auth/reset-password', () => {
   it('expires a reset link after 1 hour', async () => {
     const { user } = await createUser(db, { email: 'jane@staffhub.test' });
     await forgot(user.email);
-    const token = tokenFrom(user.email);
+    const token = await tokenFrom(user.email);
     clock.advance(3_600_001);
     const res = await reset(token).expect(400);
     expect(res.body.code).toBe('PASSWORD_TOKEN_INVALID');
@@ -171,9 +178,9 @@ describe('POST /api/v1/auth/reset-password', () => {
   it('a new link invalidates the previous one', async () => {
     const { user } = await createUser(db, { email: 'jane@staffhub.test' });
     await forgot(user.email);
-    const first = tokenFrom(user.email);
+    const first = await tokenFrom(user.email);
     await forgot(user.email);
-    const second = tokenFrom(user.email);
+    const second = await tokenFrom(user.email);
     expect(second).not.toBe(first);
     await reset(first).expect(400);
     await reset(second).expect(204);
@@ -192,7 +199,7 @@ describe('POST /api/v1/auth/reset-password', () => {
   it('refuses a demo-protected account with DEMO_PROTECTED', async () => {
     const { user } = await createUser(db, { email: 'demo@staffhub.test' });
     await forgot(user.email);
-    const token = tokenFrom(user.email);
+    const token = await tokenFrom(user.email);
     await owner.query('update users set is_demo_protected = true where id = $1', [user.id]);
     const res = await reset(token).expect(403);
     expect(res.body.code).toBe('DEMO_PROTECTED');
@@ -201,7 +208,7 @@ describe('POST /api/v1/auth/reset-password', () => {
   it('does not accept a link for an account deactivated after issue', async () => {
     const { user } = await createUser(db, { email: 'gone@staffhub.test' });
     await forgot(user.email);
-    const token = tokenFrom(user.email);
+    const token = await tokenFrom(user.email);
     await owner.query('update users set is_active = false where id = $1', [user.id]);
     const res = await reset(token).expect(400);
     expect(res.body.code).toBe('PASSWORD_TOKEN_INVALID');
@@ -212,24 +219,23 @@ describe('invite tokens', () => {
   async function inviteFor(
     email: string,
     env = testEnv,
-  ): Promise<{ token: string; userId: string }> {
+  ): Promise<{ token: string; userId: string; mail: MailMessage }> {
     const { user } = await createUser(db, { email, fullName: 'Ada Lovelace' });
-    const svc = createPasswordTokenService({ db, clock, env, mailer });
+    const svc = createPasswordTokenService({ db, clock, env });
     await db
       .forOrg(TEST_ORG_ID)
       .withTransaction((tx) => svc.issue(tx, TEST_ORG_ID, user, 'invite'));
-    return { token: tokenFrom(email), userId: user.id };
+    const mail = await delivered(email);
+    const token = TOKEN_RE.exec(mail.text)?.[1];
+    if (!token) throw new Error(`no token mailed to ${email}`);
+    return { token, userId: user.id, mail };
   }
 
   it('is mailed with the invite subject and set-password link, then accepted', async () => {
-    const { token, userId } = await inviteFor('ada@staffhub.test');
-    expect(mailer.lastTo('ada@staffhub.test')).toMatchObject({
-      subject: "You're invited to StaffHub",
-    });
-    expect(mailer.lastTo('ada@staffhub.test')!.text).toContain(
-      `http://localhost:5173/set-password?token=${token}`,
-    );
-    expect(mailer.lastTo('ada@staffhub.test')!.text).toContain(WORKSPACE_LINE);
+    const { token, userId, mail } = await inviteFor('ada@staffhub.test');
+    expect(mail).toMatchObject({ subject: "You're invited to StaffHub" });
+    expect(mail.text).toContain(`http://localhost:5173/set-password?token=${token}`);
+    expect(mail.text).toContain(WORKSPACE_LINE);
     await reset(token).expect(204);
     const audit = await owner.query(
       `select actor_id from audit_log where action = 'auth.invite_accepted'`,
@@ -238,8 +244,11 @@ describe('invite tokens', () => {
   });
 
   it('builds the workspace link without a doubled slash when APP_WEB_URL ends in one', async () => {
-    await inviteFor('ada@staffhub.test', { ...testEnv, APP_WEB_URL: 'https://intranet.example/' });
-    const text = mailer.lastTo('ada@staffhub.test')!.text;
+    const { mail } = await inviteFor('ada@staffhub.test', {
+      ...testEnv,
+      APP_WEB_URL: 'https://intranet.example/',
+    });
+    const text = mail.text;
     expect(text).toContain('Workspace: Test Organisation — https://intranet.example/w/test-org');
     expect(text).toContain('https://intranet.example/set-password?token=');
   });
@@ -255,7 +264,7 @@ describe('GET /api/v1/auth/password-tokens/:token', () => {
   it('returns purpose, email, full name and workspace for a valid token and 400 otherwise', async () => {
     await createUser(db, { email: 'jane@staffhub.test', fullName: 'Jane Doe' });
     await forgot('jane@staffhub.test');
-    const token = tokenFrom('jane@staffhub.test');
+    const token = await tokenFrom('jane@staffhub.test');
     const ok = await request(app).get(`/api/v1/auth/password-tokens/${token}`).expect(200);
     expect(ok.body).toEqual({
       purpose: 'reset',

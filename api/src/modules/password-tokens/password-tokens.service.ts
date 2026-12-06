@@ -3,9 +3,9 @@ import type { Db, Queryable } from '../../db/db';
 import { recordAudit } from '../../lib/audit';
 import type { Clock } from '../../lib/clock';
 import { AppError } from '../../lib/errors';
-import type { Mailer } from '../../lib/mailer';
 import { hashPassword } from '../../lib/password';
 import { generateOrgToken, parseOrgToken, sha256Hex } from '../../lib/tokens';
+import { enqueueEmail } from '../mail/outbox.repository';
 import { findOrganization } from '../organization/organization.repository';
 import { resolveActiveWorkspace } from '../workspaces/resolve-workspace';
 import { revokeAllForUser } from '../auth/refresh-tokens.repository';
@@ -40,13 +40,14 @@ export interface PasswordTokenInfo {
 
 export interface PasswordTokenService {
   /**
-   * Replaces the user's open tokens of this purpose with a new one and emails the link.
-   * Runs on the caller's transaction; callers that change the user lock the user row first.
+   * Replaces the user's open tokens of this purpose with a new one and queues the link's email.
+   * Runs on the caller's transaction, so the mail goes out only if it commits; callers that
+   * change the user lock the user row first.
    */
   issue(q: Queryable, orgId: string, user: UserRow, purpose: PasswordTokenPurpose): Promise<void>;
   /** Marks every unused token of any purpose as used. Callers hold the user lock. */
   revokeOpenTokens(q: Queryable, userId: string, at: Date): Promise<void>;
-  /** Emails a reset link to an active, non-demo user of an active workspace. Silent for anyone else. */
+  /** Queues a reset link for an active, non-demo user of an active workspace. Silent for anyone else. */
   requestReset(workspace: string, email: string): Promise<void>;
   inspect(token: string): Promise<PasswordTokenInfo>;
   complete(token: string, newPassword: string, context?: { ip?: string | null }): Promise<void>;
@@ -63,9 +64,8 @@ export function createPasswordTokenService(deps: {
   db: Db;
   clock: Clock;
   env: Env;
-  mailer: Mailer;
 }): PasswordTokenService {
-  const { db, clock, env, mailer } = deps;
+  const { db, clock, env } = deps;
 
   async function issue(
     q: Queryable,
@@ -88,17 +88,27 @@ export function createPasswordTokenService(deps: {
     // Sign-in needs the workspace, so every mail says which one and links to its sign-in page.
     const workspaceLine = `Workspace: ${org.name} — ${base}/w/${org.slug}`;
     if (purpose === 'invite') {
-      await mailer.send({
-        to: user.email,
-        subject: "You're invited to StaffHub",
-        text: `Hello ${user.fullName},\n\nYou have been invited to StaffHub. Set your password here (the link works once and expires in 72 hours):\n\n${base}/set-password?token=${token}\n\n${workspaceLine}\n`,
-      });
+      await enqueueEmail(
+        q,
+        {
+          kind: 'invite',
+          to: user.email,
+          subject: "You're invited to StaffHub",
+          body: `Hello ${user.fullName},\n\nYou have been invited to StaffHub. Set your password here (the link works once and expires in 72 hours):\n\n${base}/set-password?token=${token}\n\n${workspaceLine}\n`,
+        },
+        now,
+      );
     } else {
-      await mailer.send({
-        to: user.email,
-        subject: 'Reset your StaffHub password',
-        text: `Hello ${user.fullName},\n\nReset your StaffHub password here (the link works once and expires in 1 hour):\n\n${base}/reset-password?token=${token}\n\n${workspaceLine}\n\nIf you did not ask for this, you can ignore this email.\n`,
-      });
+      await enqueueEmail(
+        q,
+        {
+          kind: 'reset',
+          to: user.email,
+          subject: 'Reset your StaffHub password',
+          body: `Hello ${user.fullName},\n\nReset your StaffHub password here (the link works once and expires in 1 hour):\n\n${base}/reset-password?token=${token}\n\n${workspaceLine}\n\nIf you did not ask for this, you can ignore this email.\n`,
+        },
+        now,
+      );
     }
   }
 

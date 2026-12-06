@@ -8,12 +8,12 @@ import { bearerFor } from './helpers/auth';
 import { getOwnerTestDb, getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
 import { testEnv } from './helpers/env';
 import { createUser, DEFAULT_PASSWORD } from './helpers/factories';
-import { CapturingMailer } from './helpers/mailer';
+import { deliverQueuedMail, lastTo } from './helpers/mailer';
 import { createTestStorage } from './helpers/storage';
 
 const db = getTestDb();
 const owner = getOwnerTestDb();
-const { app, mailer } = buildTestApp();
+const { app } = buildTestApp();
 const BASE = '/api/v1/admin/users';
 const MISSING = '11111111-1111-4111-8111-111111111111';
 
@@ -24,7 +24,6 @@ beforeEach(async () => {
   await truncateAll();
   admin = (await createUser(db, { role: 'admin', fullName: 'Ada Admin' })).user;
   employee = (await createUser(db, { fullName: 'Eve Employee' })).user;
-  mailer.sent = [];
 });
 
 const adminGet = (path: string): request.Test => request(app).get(path).set(bearerFor(admin));
@@ -45,12 +44,7 @@ function serviceOnClock(): ReturnType<typeof createAdminUserService> {
     db,
     clock,
     storage: createTestStorage(),
-    passwordTokens: createPasswordTokenService({
-      db,
-      clock,
-      env: testEnv,
-      mailer: new CapturingMailer(),
-    }),
+    passwordTokens: createPasswordTokenService({ db, clock, env: testEnv }),
   });
 }
 
@@ -127,7 +121,7 @@ describe('password links across deactivation', () => {
   it('a reset link issued before deactivation stays dead after reactivation', async () => {
     await adminPost(`${BASE}/${employee.id}/reset-password`).expect(202);
     const token = /token=([0-9a-f-]{36}\.[A-Za-z0-9_-]{43})/.exec(
-      mailer.lastTo(employee.email)?.text ?? '',
+      lastTo(await deliverQueuedMail(), employee.email)?.text ?? '',
     )?.[1];
     expect(token).toBeDefined();
     await adminPost(`${BASE}/${employee.id}/deactivate`).expect(200);
@@ -157,7 +151,9 @@ describe('POST /:id/reactivate', () => {
 describe('POST /:id/reset-password', () => {
   it('emails a reset link and audits it', async () => {
     await adminPost(`${BASE}/${employee.id}/reset-password`).expect(202, {});
-    expect(mailer.lastTo(employee.email)?.text).toMatch(/\/reset-password\?token=/);
+    expect(lastTo(await deliverQueuedMail(), employee.email)?.text).toMatch(
+      /\/reset-password\?token=/,
+    );
     expect(await auditCount('user.password_reset_sent')).toBe(1);
   });
 
@@ -171,7 +167,7 @@ describe('POST /:id/reset-password', () => {
       code: 'VALIDATION_FAILED',
       detail: 'Reactivate the user first',
     });
-    expect(mailer.sent).toHaveLength(0);
+    expect(await deliverQueuedMail()).toEqual([]);
   });
 
   it('404 for an unknown user', async () => {

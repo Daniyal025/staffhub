@@ -1,21 +1,18 @@
-import { Writable } from 'node:stream';
-import { pino } from 'pino';
 import request from 'supertest';
 import { FixedClock } from '../src/lib/clock';
-import type { Mailer } from '../src/lib/mailer';
 import { setUserActive } from '../src/modules/users/users.repository';
 import { buildTestApp } from './helpers/app';
 import { createOrg, getPlatformTestDb, getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
 import { createUser, DEFAULT_PASSWORD } from './helpers/factories';
+import { deliverQueuedMail } from './helpers/mailer';
 
 const db = getTestDb();
-const { app, mailer } = buildTestApp();
+const { app } = buildTestApp();
 
 const MINUTE_MS = 60_000;
 
 beforeEach(async () => {
   await truncateAll();
-  mailer.sent = [];
 });
 
 const setOrgStatus = (orgId: string, status: string) =>
@@ -78,8 +75,9 @@ describe('POST /api/v1/workspaces/find', () => {
       .expect(202);
     expect(res.body).toEqual({});
 
-    expect(mailer.sent).toHaveLength(1);
-    const [mail] = mailer.sent;
+    const sent = await deliverQueuedMail();
+    expect(sent).toHaveLength(1);
+    const [mail] = sent;
     expect(mail?.subject).toBe('Your StaffHub workspaces');
     expect(mail?.text).toContain('Test Organisation: http://localhost:5173/w/test-org');
     expect(mail?.text).toContain('Another Workspace: http://localhost:5173/w/beta-org');
@@ -98,31 +96,7 @@ describe('POST /api/v1/workspaces/find', () => {
       .send({ email: 'nobody@staffhub.test' })
       .expect(202);
     expect(res.body).toEqual({});
-    expect(mailer.sent).toHaveLength(0);
-  });
-
-  it('find still answers 202 when the mail fails, and logs no address', async () => {
-    await createUser(db, { email });
-    const lines: string[] = [];
-    const sink = new Writable({
-      write(chunk: Buffer, _encoding, done) {
-        lines.push(chunk.toString());
-        done();
-      },
-    });
-    const failing: Mailer = {
-      send: () => Promise.reject(new Error(`550 mailbox unavailable: ${email}`)),
-    };
-    const { app: broken } = buildTestApp({
-      mailer: failing,
-      logger: pino({ level: 'warn' }, sink),
-    });
-
-    const res = await request(broken).post('/api/v1/workspaces/find').send({ email }).expect(202);
-    expect(res.body).toEqual({});
-    const log = lines.join('');
-    expect(log).toContain('Find-workspace mail failed');
-    expect(log).not.toContain(email);
+    expect(await deliverQueuedMail()).toEqual([]);
   });
 
   it('find answers 400 VALIDATION_FAILED for a malformed address', async () => {
@@ -131,7 +105,7 @@ describe('POST /api/v1/workspaces/find', () => {
       .send({ email: 'not-an-email' })
       .expect(400);
     expect(res.body.code).toBe('VALIDATION_FAILED');
-    expect(mailer.sent).toHaveLength(0);
+    expect(await deliverQueuedMail()).toEqual([]);
   });
 });
 

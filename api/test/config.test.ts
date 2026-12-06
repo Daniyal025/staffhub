@@ -2,6 +2,7 @@ import { loadEnv } from '../src/config/env';
 
 const valid = {
   DATABASE_URL: 'postgres://u:p@localhost:5432/db',
+  PLATFORM_DATABASE_URL: 'postgres://p:p@localhost:5432/db',
   JWT_ACCESS_SECRET: 'x'.repeat(32),
   FILES_SIGNING_SECRET: 'y'.repeat(32),
 };
@@ -24,6 +25,13 @@ describe('loadEnv', () => {
     expect(env.MAIL_FROM).toBe('StaffHub <no-reply@staffhub.test>');
     expect(env.UPLOADS_DIR).toBe('./uploads');
     expect(env.PUBLIC_API_URL).toBe('http://localhost:4000');
+    expect(env.MAIL_DISPATCH_INTERVAL_MS).toBe(5000);
+  });
+
+  it('requires PLATFORM_DATABASE_URL', () => {
+    expect(() => loadEnv({ ...valid, PLATFORM_DATABASE_URL: undefined })).toThrow(
+      /PLATFORM_DATABASE_URL/,
+    );
   });
 
   it('requires PUBLIC_API_URL in production only', () => {

@@ -8,7 +8,6 @@ import type { Env } from './config/env';
 import type { Db } from './db/db';
 import type { Clock } from './lib/clock';
 import { serializeRequest, type Logger } from './lib/logger';
-import type { Mailer } from './lib/mailer';
 import type { FileStorage } from './lib/storage';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { genRequestId } from './middleware/request-id';
@@ -38,7 +37,6 @@ export interface AppDeps {
   db: Db;
   clock: Clock;
   logger: Logger;
-  mailer: Mailer;
   storage: FileStorage;
   /** Set when files are stored locally; mounts the signed-URL file route. */
   files?: { dir: string; secret: string };
@@ -77,14 +75,11 @@ export function createApp(deps: AppDeps): Express {
 
   if (deps.files) app.use('/files', createFilesRouter({ clock: deps.clock, files: deps.files }));
 
-  app.use('/api/v1/workspaces', createWorkspacesRouter({ env, db, mailer: deps.mailer, logger }));
+  app.use('/api/v1/workspaces', createWorkspacesRouter({ env, db, clock: deps.clock }));
 
   app.use('/api/v1/auth', createAuthRouter({ env, db, clock: deps.clock, storage: deps.storage }));
 
-  app.use(
-    '/api/v1/auth',
-    createPasswordTokensRouter({ env, db, clock: deps.clock, mailer: deps.mailer }),
-  );
+  app.use('/api/v1/auth', createPasswordTokensRouter({ env, db, clock: deps.clock }));
 
   const organization = createOrganizationService({ db, clock: deps.clock });
   app.use(
@@ -110,12 +105,7 @@ export function createApp(deps: AppDeps): Express {
     db,
     clock: deps.clock,
     storage: deps.storage,
-    passwordTokens: createPasswordTokenService({
-      db,
-      clock: deps.clock,
-      env,
-      mailer: deps.mailer,
-    }),
+    passwordTokens: createPasswordTokenService({ db, clock: deps.clock, env }),
   });
   app.use(
     '/api/v1/admin/users',

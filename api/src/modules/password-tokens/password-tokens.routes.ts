@@ -2,7 +2,6 @@ import { Router } from 'express';
 import type { Env } from '../../config/env';
 import type { Db } from '../../db/db';
 import type { Clock } from '../../lib/clock';
-import type { Mailer } from '../../lib/mailer';
 import { createLoginRateLimiters } from '../../middleware/rate-limit';
 import { validate } from '../../middleware/validate';
 import {
@@ -17,11 +16,10 @@ interface Deps {
   env: Env;
   db: Db;
   clock: Clock;
-  mailer: Mailer;
 }
 
-export function createPasswordTokensRouter({ env, db, clock, mailer }: Deps): Router {
-  const service = createPasswordTokenService({ db, clock, env, mailer });
+export function createPasswordTokensRouter({ env, db, clock }: Deps): Router {
+  const service = createPasswordTokenService({ db, clock, env });
   const router = Router();
 
   router.post(

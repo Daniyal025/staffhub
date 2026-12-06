@@ -6,6 +6,7 @@
  * mutating route fails the guard test until it gets a VALID_BODIES or a SKIP entry.
  */
 import request from 'supertest';
+import { enqueueEmail } from '../src/modules/mail/outbox.repository';
 import { buildTestApp } from './helpers/app';
 import { bearerFor } from './helpers/auth';
 import { createOrg, getPlatformTestDb, getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
@@ -81,6 +82,7 @@ const BRAVO_ROW_COUNTS: Record<string, number> = {
   audit_log: 1,
   department_links: 1,
   departments: 1,
+  email_outbox: 1,
   password_tokens: 1,
   refresh_tokens: 1,
   users: 3,
@@ -109,7 +111,10 @@ let bUserIds: string[];
 let ownerAuth: { Authorization: string };
 let before: Record<string, unknown>;
 
-/** Organisation B: a department with a link, an admin, a manager with a report, tokens and an audit row. */
+/**
+ * Organisation B: a department with a link, an admin, a manager with a report, tokens, an audit row
+ * and a queued mail.
+ */
 async function seedBravo(): Promise<Bravo> {
   const org = await createOrg({ slug: B_SLUG, name: 'Bravo Org' });
   const scoped = db.forOrg(org.id);
@@ -166,6 +171,16 @@ async function seedBravo(): Promise<Bravo> {
       `insert into audit_log (actor_id, action, entity_type, entity_id)
        values ($1, 'test.seeded', 'user', $2) returning id`,
       [admin.user.id, report.user.id],
+    );
+    await enqueueEmail(
+      tx,
+      {
+        kind: 'reset',
+        to: `report${B_EMAIL_DOMAIN}`,
+        subject: 'Bravo reset',
+        body: 'Bravo reset body',
+      },
+      new Date('2026-12-02T08:00:00.000Z'),
     );
     return {
       orgId: org.id,

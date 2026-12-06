@@ -38,6 +38,11 @@ export interface Db {
    * Reads across organisations, so it returns nothing but the slug and name.
    */
   workspacesForEmail(email: string): Promise<{ slug: string; name: string }[]>;
+  /**
+   * Queues a find-my-workspace list, which belongs to no organisation. Returns false, queueing
+   * nothing, when a list went to the same address (case-insensitive) in the 5 minutes before now.
+   */
+  enqueueWorkspaceListEmail(to: string, subject: string, body: string, now: Date): Promise<boolean>;
   close(): Promise<void>;
 }
 
@@ -115,6 +120,14 @@ export function createDb(connectionString: string, options: DbOptions = {}): Db 
         [email],
       );
       return rows.map((row) => ({ slug: row.slug, name: row.name }));
+    },
+
+    async enqueueWorkspaceListEmail(to, subject, body, now): Promise<boolean> {
+      const { rows } = await pool.query<{ queued: boolean }>(
+        'select app_enqueue_workspace_list($1, $2, $3, $4) as queued',
+        [to, subject, body, now],
+      );
+      return rows[0]?.queued === true;
     },
 
     forOrg(orgId: string): OrgDb {

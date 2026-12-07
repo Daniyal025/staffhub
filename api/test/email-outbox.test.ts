@@ -6,7 +6,8 @@ import { FixedClock } from '../src/lib/clock';
 import { createLogger } from '../src/lib/logger';
 import type { MailMessage, Mailer } from '../src/lib/mailer';
 import { enqueueEmail, type OutboxKind } from '../src/modules/mail/outbox.repository';
-import { createEmailDispatcher } from '../src/platform/email-dispatcher';
+import { createEmailDispatcher, MAX_SEND_ATTEMPTS } from '../src/platform/email-dispatcher';
+import type { PlatformDb } from '../src/platform/platform-db';
 import { buildTestApp } from './helpers/app';
 import { bearerFor } from './helpers/auth';
 import {
@@ -37,11 +38,13 @@ interface OutboxRow {
   send_after: Date;
   created_at: Date;
   sent_at: Date | null;
+  last_error: string | null;
 }
 
 async function outbox(): Promise<OutboxRow[]> {
   const { rows } = await platform.query<OutboxRow>(
-    `select org_id, kind, to_address, subject, body, status, attempts, send_after, created_at, sent_at
+    `select org_id, kind, to_address, subject, body, status, attempts, send_after, created_at, sent_at,
+            last_error
        from email_outbox order by created_at, to_address`,
   );
   return rows;
@@ -61,6 +64,61 @@ function dispatcherWith(mailer: Mailer, clock = new FixedClock(NOW), env = testE
 }
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Waits until condition holds, or throws after ms, so a broken dispatcher fails instead of hanging. */
+async function waitUntil(condition: () => boolean, ms = 2000): Promise<void> {
+  const deadline = Date.now() + ms;
+  while (!condition()) {
+    if (Date.now() > deadline) throw new Error('timed out waiting for the dispatcher');
+    await pause(5);
+  }
+}
+
+/** promise's value, or 'still running' if it has not settled within ms. */
+function within<T>(promise: Promise<T>, ms = 2000): Promise<T | 'still running'> {
+  return Promise.race([promise, pause(ms).then(() => 'still running' as const)]);
+}
+
+const EMPTY_PASS = { sent: 0, deferred: 0, suppressed: 0, failed: 0 };
+/** The UTC midnight after NOW. */
+const NEXT_MIDNIGHT = '2026-12-03T00:00:00.000Z';
+const ORG_TOKEN = `${TEST_ORG_ID}.${'Ab3_-'.repeat(8)}xyz`;
+
+/** Inserts count rows already sent at sentAt, for orgId (null: workspace lists), as history. */
+async function seedSent(orgId: string | null, count: number, sentAt: string): Promise<void> {
+  await platform.query(
+    `insert into email_outbox (org_id, kind, to_address, subject, body, status, send_after,
+                               created_at, sent_at)
+     select $1, case when $1::uuid is null then 'workspace_list' else 'invite' end,
+            'old-' || g || '@staffhub.test', 'Old', null, 'sent', $2, $2, $2
+       from generate_series(1, $3::int) g`,
+    [orgId, sentAt, count],
+  );
+}
+
+/** Queues one message for orgId through the app role. */
+function queueFor(orgId: string, to: string, now: Date): Promise<void> {
+  return db
+    .forOrg(orgId)
+    .withTransaction((tx) =>
+      enqueueEmail(
+        tx,
+        { kind: 'invite', to, subject: `Subject for ${to}`, body: `Body for ${to}` },
+        now,
+      ),
+    );
+}
+
+/** Queues a find-my-workspace list, which belongs to no organisation. */
+async function queueWorkspaceList(to: string, now: Date): Promise<void> {
+  await db.enqueueWorkspaceListEmail(to, 'Your StaffHub workspaces', `List for ${to}`, now);
+}
+
+async function rowFor(to: string): Promise<OutboxRow> {
+  const row = (await outbox()).find((r) => r.to_address === to);
+  if (!row) throw new Error(`no outbox row for ${to}`);
+  return row;
+}
 
 beforeEach(async () => {
   await truncateAll();
@@ -205,24 +263,38 @@ describe('email outbox', () => {
     ).rejects.toMatchObject({ code: '42501' });
   });
 
-  it('runOnce is safe to run twice at once', async () => {
+  it('runOnce is safe to run twice at once: a second pass skips the rows the first has locked', async () => {
     for (let i = 0; i < 5; i++) await queue(`person-${String(i)}@staffhub.test`, new Date(NOW));
-    // A slow mailer keeps the first pass's transaction open while the second one starts.
+    // A gated mailer keeps the first pass's transaction, and its row locks, open.
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let calls = 0;
     const sent: MailMessage[] = [];
-    const slow: Mailer = {
+    const gated: Mailer = {
       async send(message) {
-        await pause(20);
+        calls += 1;
+        await gate;
         sent.push(message);
       },
     };
-    const dispatcher = dispatcherWith(slow);
+    const dispatcher = dispatcherWith(gated);
 
-    const [first, second] = await Promise.all([dispatcher.runOnce(), dispatcher.runOnce()]);
-
+    const first = dispatcher.runOnce();
+    try {
+      await waitUntil(() => calls > 0);
+      // SKIP LOCKED: the second pass finds nothing to take and returns at once, without waiting.
+      expect(await within(dispatcher.runOnce())).toEqual(EMPTY_PASS);
+      expect(calls).toBe(1);
+    } finally {
+      // Always let the first pass finish, so its transaction and row locks never outlive the test.
+      release();
+    }
+    expect(await first).toEqual({ ...EMPTY_PASS, sent: 5 });
     expect(sent.map((m) => m.to).sort()).toEqual(
       [0, 1, 2, 3, 4].map((i) => `person-${String(i)}@staffhub.test`),
     );
-    expect(first.sent + second.sent).toBe(5);
     expect((await outbox()).map((row) => row.status)).toEqual(Array(5).fill('sent'));
   });
 
@@ -278,8 +350,266 @@ describe('email outbox', () => {
     expect(log).not.toContain('bounce@staffhub.test');
   });
 
-  it('start runs passes on the interval and stop waits for the pass in flight', async () => {
-    await queue('first@staffhub.test', new Date(NOW));
+  it('a workspace over its daily cap keeps further mail pending until the next UTC midnight', async () => {
+    const clock = new FixedClock(NOW);
+    const { app } = buildTestApp({ clock });
+    const { user: admin } = await createUser(db, { role: 'admin' });
+    const other = await createOrg({ slug: 'other-org' });
+    // 200 sent today; yesterday's mail does not count.
+    await seedSent(TEST_ORG_ID, 200, '2026-12-02T00:00:00.000Z');
+    await seedSent(TEST_ORG_ID, 5, '2026-12-01T23:59:59.999Z');
+
+    // The request that queues the mail answers exactly as it would under the cap.
+    const res = await request(app)
+      .post('/api/v1/admin/users')
+      .set(bearerFor(admin))
+      .send({ email: 'over@staffhub.test', fullName: 'Over Cap' })
+      .expect(201);
+    expect(res.body).toMatchObject({ email: 'over@staffhub.test' });
+    await queueFor(other.id, 'elsewhere@staffhub.test', new Date(NOW));
+
+    const mailer = new CapturingMailer();
+    const dispatcher = dispatcherWith(mailer, clock);
+    expect(await dispatcher.runOnce()).toEqual({ ...EMPTY_PASS, sent: 1, deferred: 1 });
+    // The cap is per workspace: the other workspace's mail goes out in the same pass.
+    expect(mailer.sent.map((m) => m.to)).toEqual(['elsewhere@staffhub.test']);
+    expect(await rowFor('over@staffhub.test')).toMatchObject({
+      status: 'pending',
+      attempts: 0,
+      send_after: new Date(NEXT_MIDNIGHT),
+      sent_at: null,
+    });
+    expect((await rowFor('over@staffhub.test')).body).toMatch(/set-password\?token=/);
+
+    // Not due again today.
+    clock.advance(14 * 60 * MINUTE_MS);
+    expect(await dispatcher.runOnce()).toEqual(EMPTY_PASS);
+
+    // Just after midnight it goes out.
+    clock.advance(60 * MINUTE_MS + 1);
+    expect(await dispatcher.runOnce()).toEqual({ ...EMPTY_PASS, sent: 1 });
+    expect(mailer.sent.map((m) => m.to)).toEqual(['elsewhere@staffhub.test', 'over@staffhub.test']);
+    expect(await rowFor('over@staffhub.test')).toMatchObject({
+      status: 'sent',
+      body: null,
+      sent_at: new Date(new Date(NEXT_MIDNIGHT).getTime() + 1),
+    });
+  });
+
+  it('one pass counts its own sends, so it never overshoots the workspace cap', async () => {
+    await seedSent(TEST_ORG_ID, 199, '2026-12-02T08:00:00.000Z');
+    const start = new Date(NOW).getTime();
+    for (let i = 0; i < 3; i++) await queue(`p${String(i)}@staffhub.test`, new Date(start - 3 + i));
+    const mailer = new CapturingMailer();
+
+    expect(await dispatcherWith(mailer, new FixedClock(NOW)).runOnce()).toEqual({
+      ...EMPTY_PASS,
+      sent: 1,
+      deferred: 2,
+    });
+    expect(mailer.sent.map((m) => m.to)).toEqual(['p0@staffhub.test']);
+    const pending = (await outbox()).filter((row) => row.status === 'pending');
+    expect(pending.map((row) => row.send_after)).toEqual([
+      new Date(NEXT_MIDNIGHT),
+      new Date(NEXT_MIDNIGHT),
+    ]);
+  });
+
+  it('the global cap defers mail from every workspace, including workspace lists', async () => {
+    const other = await createOrg({ slug: 'other-org' });
+    const third = await createOrg({ slug: 'third-org' });
+    // 299 sent today: workspace lists count toward the global cap.
+    await seedSent(null, 200, '2026-12-02T01:00:00.000Z');
+    await seedSent(other.id, 99, '2026-12-02T02:00:00.000Z');
+    const start = new Date(NOW).getTime();
+    await queue('first@staffhub.test', new Date(start - 3 * MINUTE_MS));
+    await queueWorkspaceList('list@staffhub.test', new Date(start - 2 * MINUTE_MS));
+    await queueFor(third.id, 'third@staffhub.test', new Date(start - MINUTE_MS));
+    await queueFor(other.id, 'other@staffhub.test', new Date(start));
+    const clock = new FixedClock(NOW);
+    const mailer = new CapturingMailer();
+    const dispatcher = dispatcherWith(mailer, clock);
+
+    // The first send reaches 300; everything after it waits, whatever its workspace.
+    expect(await dispatcher.runOnce()).toEqual({ ...EMPTY_PASS, sent: 1, deferred: 3 });
+    expect(mailer.sent.map((m) => m.to)).toEqual(['first@staffhub.test']);
+    for (const to of ['list@staffhub.test', 'third@staffhub.test', 'other@staffhub.test']) {
+      expect(await rowFor(to)).toMatchObject({
+        status: 'pending',
+        send_after: new Date(NEXT_MIDNIGHT),
+      });
+    }
+
+    clock.advance(15 * 60 * MINUTE_MS);
+    expect(await dispatcher.runOnce()).toEqual({ ...EMPTY_PASS, sent: 3 });
+    expect(mailer.sent.map((m) => m.to).sort()).toEqual([
+      'first@staffhub.test',
+      'list@staffhub.test',
+      'other@staffhub.test',
+      'third@staffhub.test',
+    ]);
+  });
+
+  it('mail for a sandbox or a suspended workspace is suppressed, never sent', async () => {
+    const sandbox = await createOrg({ slug: 'demo-sandbox' });
+    await platform.query('update organizations set is_sandbox = true where id = $1', [sandbox.id]);
+    const suspended = await createOrg({ slug: 'paused-org' });
+    // Queued while active, suspended before the dispatcher runs.
+    await queueFor(suspended.id, 'paused@staffhub.test', new Date(NOW));
+    await platform.query(`update organizations set status = 'suspended' where id = $1`, [
+      suspended.id,
+    ]);
+    await queueFor(sandbox.id, 'sandbox@staffhub.test', new Date(NOW));
+    // A workspace list belongs to no workspace and is never suppressed on these grounds.
+    await queueWorkspaceList('list@staffhub.test', new Date(NOW));
+    const mailer = new CapturingMailer();
+
+    expect(await dispatcherWith(mailer, new FixedClock(NOW)).runOnce()).toEqual({
+      ...EMPTY_PASS,
+      sent: 1,
+      suppressed: 2,
+    });
+    expect(mailer.sent.map((m) => m.to)).toEqual(['list@staffhub.test']);
+    for (const to of ['paused@staffhub.test', 'sandbox@staffhub.test']) {
+      expect(await rowFor(to)).toMatchObject({ status: 'suppressed', body: null, sent_at: null });
+    }
+    expect(await deliverQueuedMail(new FixedClock(NEXT_MIDNIGHT))).toEqual([]);
+  });
+
+  it('a send failure retries with backoff and fails after 5 attempts', async () => {
+    await queue('bounce@staffhub.test', new Date(NOW));
+    let tries = 0;
+    const failing: Mailer = {
+      send: () => {
+        tries += 1;
+        return Promise.reject(
+          new Error(`550 mailbox unavailable: bounce@staffhub.test (link token ${ORG_TOKEN})`),
+        );
+      },
+    };
+    const clock = new FixedClock(NOW);
+    const dispatcher = dispatcherWith(failing, clock);
+
+    expect(await dispatcher.runOnce()).toEqual({ ...EMPTY_PASS, deferred: 1 });
+    const first = await rowFor('bounce@staffhub.test');
+    expect(first).toMatchObject({
+      status: 'pending',
+      attempts: 1,
+      send_after: new Date(new Date(NOW).getTime() + 2 * MINUTE_MS),
+      body: 'Body for bounce@staffhub.test',
+    });
+    expect(first.last_error).toContain('550 mailbox unavailable');
+    expect(first.last_error).not.toContain('@');
+    expect(first.last_error).not.toContain(ORG_TOKEN);
+    expect(first.last_error).toContain('[token]');
+
+    // Not due again until the backoff has passed.
+    clock.advance(2 * MINUTE_MS - 1);
+    expect(await dispatcher.runOnce()).toEqual(EMPTY_PASS);
+    clock.advance(1);
+
+    // 2, 4, 8, 16 minutes between attempts.
+    for (const attempts of [2, 3, 4]) {
+      expect(await dispatcher.runOnce()).toEqual({ ...EMPTY_PASS, deferred: 1 });
+      const row = await rowFor('bounce@staffhub.test');
+      expect(row).toMatchObject({ status: 'pending', attempts });
+      expect(row.send_after.getTime() - clock.now().getTime()).toBe(2 ** attempts * MINUTE_MS);
+      clock.advance(2 ** attempts * MINUTE_MS);
+    }
+
+    expect(await dispatcher.runOnce()).toEqual({ ...EMPTY_PASS, failed: 1 });
+    const failed = await rowFor('bounce@staffhub.test');
+    expect(failed).toMatchObject({ status: 'failed', attempts: MAX_SEND_ATTEMPTS, body: null });
+    expect(failed.last_error).not.toMatch(/@/);
+    expect(tries).toBe(MAX_SEND_ATTEMPTS);
+
+    // Failed rows are never picked up again.
+    clock.advance(24 * 60 * MINUTE_MS);
+    expect(await dispatcher.runOnce()).toEqual(EMPTY_PASS);
+  });
+
+  it('a send that never finishes times out and counts as a failed attempt', async () => {
+    await queue('slow@staffhub.test', new Date(NOW));
+    // Never settles on its own; finish() exists only so a broken dispatcher cannot hang the suite.
+    const pending: (() => void)[] = [];
+    const hanging: Mailer = {
+      send: () =>
+        new Promise<void>((resolve) => {
+          pending.push(resolve);
+        }),
+    };
+    const dispatcher = dispatcherWith(hanging, new FixedClock(NOW), {
+      ...testEnv,
+      MAIL_SEND_TIMEOUT_MS: 50,
+    });
+
+    const pass = dispatcher.runOnce();
+    try {
+      expect(await within(pass)).toEqual({ ...EMPTY_PASS, deferred: 1 });
+    } finally {
+      for (const finish of pending) finish();
+      await pass;
+    }
+    const row = await rowFor('slow@staffhub.test');
+    expect(row).toMatchObject({
+      status: 'pending',
+      attempts: 1,
+      send_after: new Date(new Date(NOW).getTime() + 2 * MINUTE_MS),
+    });
+    expect(row.last_error).toMatch(/timed out after 50 ms/);
+  });
+
+  it('rows that keep failing do not starve other mail', async () => {
+    const start = new Date(NOW).getTime();
+    for (let i = 0; i < 20; i++) {
+      await queue(`fail-${String(i)}@staffhub.test`, new Date(start - (20 - i) * MINUTE_MS));
+    }
+    await queue('good@staffhub.test', new Date(start));
+    const sent: string[] = [];
+    const picky: Mailer = {
+      send(message) {
+        if (message.to.startsWith('fail-')) return Promise.reject(new Error('550 rejected'));
+        sent.push(message.to);
+        return Promise.resolve();
+      },
+    };
+    const dispatcher = dispatcherWith(picky, new FixedClock(NOW));
+
+    // The 20 failing rows fill the first batch...
+    expect(await dispatcher.runOnce()).toEqual({ ...EMPTY_PASS, deferred: 20 });
+    // ...and their backoff moves them out of the way of the next one.
+    expect(await dispatcher.runOnce()).toEqual({ ...EMPTY_PASS, sent: 1 });
+    expect(sent).toEqual(['good@staffhub.test']);
+  });
+
+  it('a pending row always has a body', async () => {
+    await expect(
+      platform.query(
+        `insert into email_outbox (org_id, kind, to_address, subject, body, send_after, created_at)
+         values ($1, 'invite', 'x@staffhub.test', 's', null, $2, $2)`,
+        [TEST_ORG_ID, new Date(NOW)],
+      ),
+    ).rejects.toMatchObject({ code: '23514' });
+  });
+
+  it('start runs passes on the interval, never two at once, and stop waits for the pass in flight', async () => {
+    // Counts the dispatcher's transactions (one per pass) and how many are open at once.
+    let passes = 0;
+    let open = 0;
+    let mostOpen = 0;
+    const counting: PlatformDb = {
+      ...platform,
+      async withTransaction(fn) {
+        passes += 1;
+        open += 1;
+        mostOpen = Math.max(mostOpen, open);
+        try {
+          return await platform.withTransaction(fn);
+        } finally {
+          open -= 1;
+        }
+      },
+    };
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => {
       release = resolve;
@@ -293,28 +623,49 @@ describe('email outbox', () => {
         sent.push(message.to);
       },
     };
-    const dispatcher = dispatcherWith(gated, new FixedClock(NOW), {
-      ...testEnv,
-      MAIL_DISPATCH_INTERVAL_MS: 10,
+    const env = { ...testEnv, MAIL_DISPATCH_INTERVAL_MS: 10 };
+    const dispatcher = createEmailDispatcher({
+      platform: counting,
+      mailer: gated,
+      clock: new FixedClock(NOW),
+      logger: createLogger(env),
+      env,
     });
 
     dispatcher.start();
-    while (calls === 0) await pause(5);
-    const stopped = dispatcher.stop();
-    let done = false;
-    void stopped.then(() => {
-      done = true;
-    });
-    await pause(30);
-    expect(done).toBe(false);
-    release();
-    await stopped;
+    let passesWhileHeld = 0;
+    try {
+      // Empty passes run on the interval.
+      await waitUntil(() => passes >= 3);
+
+      await queue('first@staffhub.test', new Date(NOW));
+      await waitUntil(() => calls > 0);
+      // Many intervals go by while that pass is held, and no other pass starts beside it.
+      passesWhileHeld = passes;
+      await pause(60);
+      expect(passes).toBe(passesWhileHeld);
+
+      const stopped = dispatcher.stop();
+      let done = false;
+      void stopped.then(() => {
+        done = true;
+      });
+      await pause(30);
+      expect(done).toBe(false);
+      release();
+      await stopped;
+    } finally {
+      release();
+      await dispatcher.stop();
+    }
     expect(sent).toEqual(['first@staffhub.test']);
 
     // Stopped: nothing else is picked up.
     await queue('second@staffhub.test', new Date(NOW));
     await pause(50);
+    expect(passes).toBe(passesWhileHeld);
     expect(calls).toBe(1);
+    expect(mostOpen).toBe(1);
     expect((await outbox()).map((row) => row.status)).toEqual(['sent', 'pending']);
   });
 });

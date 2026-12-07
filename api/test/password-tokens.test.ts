@@ -1,8 +1,12 @@
 import request from 'supertest';
 import { FixedClock } from '../src/lib/clock';
 import type { MailMessage } from '../src/lib/mailer';
-import { createPasswordTokenService } from '../src/modules/password-tokens/password-tokens.service';
+import {
+  createPasswordTokenService,
+  RESET_MAIL_COOLDOWN_MS,
+} from '../src/modules/password-tokens/password-tokens.service';
 import { buildTestApp } from './helpers/app';
+import { bearerFor } from './helpers/auth';
 import { createOrg, getOwnerTestDb, getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
 import { testEnv } from './helpers/env';
 import { createUser, DEFAULT_PASSWORD } from './helpers/factories';
@@ -22,7 +26,7 @@ beforeEach(async () => {
 
 /** Delivers the queued mail and returns the last message to email. */
 async function delivered(email: string): Promise<MailMessage> {
-  const mail = lastTo(await deliverQueuedMail(), email);
+  const mail = lastTo(await deliverQueuedMail(clock), email);
   if (!mail) throw new Error(`no mail delivered to ${email}`);
   return mail;
 }
@@ -68,9 +72,51 @@ describe('POST /api/v1/auth/forgot-password', () => {
       const res = await forgot('x@staffhub.test');
       expect(res.status).toBe(202);
       expect(res.text).toBe('{}');
-      expect(await deliverQueuedMail()).toHaveLength(kind === 'active' ? 1 : 0);
+      expect(await deliverQueuedMail(clock)).toHaveLength(kind === 'active' ? 1 : 0);
     },
   );
+
+  it('forgot-password sends at most one reset mail per account per 5 minutes and always answers 202', async () => {
+    const { user } = await createUser(db, { email: 'jane@staffhub.test' });
+    const { user: admin } = await createUser(db, { email: 'boss@staffhub.test', role: 'admin' });
+    const answer = async () => {
+      const res = await forgot(user.email);
+      expect(res.status).toBe(202);
+      expect(res.text).toBe('{}');
+    };
+
+    await answer();
+    const first = await tokenFrom(user.email);
+
+    // Inside the cooldown: same answer, no new token and no mail; the first link still works.
+    clock.advance(RESET_MAIL_COOLDOWN_MS - 1);
+    await answer();
+    expect(await deliverQueuedMail(clock)).toEqual([]);
+    const { rows } = await owner.query<{ count: string }>(
+      `select count(*) from password_tokens where user_id = $1 and purpose = 'reset'`,
+      [user.id],
+    );
+    expect(rows[0]?.count).toBe('1');
+    await request(app).get(`/api/v1/auth/password-tokens/${first}`).expect(200);
+
+    // An admin-initiated reset is not throttled.
+    const adminReset = () =>
+      request(app)
+        .post(`/api/v1/admin/users/${user.id}/reset-password`)
+        .set(bearerFor(admin, clock.now()))
+        .expect(202);
+    await adminReset();
+    await adminReset();
+    expect(await deliverQueuedMail(clock)).toHaveLength(2);
+
+    // Five minutes after the newest reset token, a request goes through again.
+    clock.advance(RESET_MAIL_COOLDOWN_MS - 1);
+    await answer();
+    expect(await deliverQueuedMail(clock)).toEqual([]);
+    clock.advance(1);
+    await answer();
+    expect(await deliverQueuedMail(clock)).toHaveLength(1);
+  });
 
   it('forgot-password needs a workspace', async () => {
     const res = await request(app)
@@ -99,7 +145,7 @@ describe('POST /api/v1/auth/forgot-password', () => {
         .send({ workspace, email: 'jane@staffhub.test' });
       expect(res.status).toBe(202);
       expect(res.text).toBe('{}');
-      expect(await deliverQueuedMail()).toEqual([]);
+      expect(await deliverQueuedMail(clock)).toEqual([]);
     },
   );
 
@@ -179,6 +225,7 @@ describe('POST /api/v1/auth/reset-password', () => {
     const { user } = await createUser(db, { email: 'jane@staffhub.test' });
     await forgot(user.email);
     const first = await tokenFrom(user.email);
+    clock.advance(RESET_MAIL_COOLDOWN_MS);
     await forgot(user.email);
     const second = await tokenFrom(user.email);
     expect(second).not.toBe(first);

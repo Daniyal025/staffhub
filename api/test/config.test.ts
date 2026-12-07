@@ -26,6 +26,18 @@ describe('loadEnv', () => {
     expect(env.UPLOADS_DIR).toBe('./uploads');
     expect(env.PUBLIC_API_URL).toBe('http://localhost:4000');
     expect(env.MAIL_DISPATCH_INTERVAL_MS).toBe(5000);
+    expect(env.MAIL_SEND_TIMEOUT_MS).toBe(10_000);
+    expect(env.MAIL_DAILY_CAP_PER_WORKSPACE).toBe(200);
+    expect(env.MAIL_DAILY_CAP_GLOBAL).toBe(300);
+    expect(env.MAIL_LOG_FULL_TEXT).toBe(false);
+  });
+
+  it('refuses MAIL_LOG_FULL_TEXT in production, which would log live links', () => {
+    expect(loadEnv({ ...valid, MAIL_LOG_FULL_TEXT: 'true' }).MAIL_LOG_FULL_TEXT).toBe(true);
+    expect(() => loadEnv({ ...prod, MAIL_LOG_FULL_TEXT: 'true' })).toThrow(
+      /MAIL_LOG_FULL_TEXT: must not be true in production/,
+    );
+    expect(loadEnv({ ...prod, MAIL_LOG_FULL_TEXT: 'false' }).MAIL_LOG_FULL_TEXT).toBe(false);
   });
 
   it('requires PLATFORM_DATABASE_URL', () => {

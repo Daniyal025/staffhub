@@ -19,14 +19,20 @@ export class CapturingMailer implements Mailer {
   }
 }
 
-/** Late enough that every row a test queues is due. */
-const DELIVERY_CLOCK = new FixedClock('2099-12-31T23:59:59.000Z');
+/** The instant buildTestApp's clock starts at, and the moment most tests queue their mail. */
+export const TEST_NOW = '2026-12-02T09:00:00.000Z';
 
 /**
  * Runs one dispatcher pass against the test database with a capturing mailer and returns what it
  * sent. Mail leaves the outbox only through the dispatcher, so tests read their mail here.
+ *
+ * The pass runs at clock, which defaults to TEST_NOW. Due-ness, backoff and the daily caps are all
+ * judged at that instant, so a row deferred past it stays queued. A test whose clock has moved on
+ * from TEST_NOW must pass its own clock, or mail it queued later is not yet due.
  */
-export async function deliverQueuedMail(clock: Clock = DELIVERY_CLOCK): Promise<MailMessage[]> {
+export async function deliverQueuedMail(
+  clock: Clock = new FixedClock(TEST_NOW),
+): Promise<MailMessage[]> {
   const mailer = new CapturingMailer();
   const dispatcher = createEmailDispatcher({
     platform: getPlatformTestDb(),

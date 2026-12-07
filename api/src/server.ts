@@ -33,7 +33,7 @@ const server = app.listen(env.PORT, () => {
 
 const dispatcher = createEmailDispatcher({
   platform,
-  mailer: createConsoleMailer(logger),
+  mailer: createConsoleMailer(logger, { logFullText: env.MAIL_LOG_FULL_TEXT }),
   clock: systemClock,
   logger,
   env,

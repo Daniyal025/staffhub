@@ -1,21 +1,24 @@
 import type { Env } from '../config/env';
 import type { Clock } from '../lib/clock';
 import type { Logger } from '../lib/logger';
-import type { Mailer } from '../lib/mailer';
+import { redactTokens, type MailMessage, type Mailer } from '../lib/mailer';
 import type { OutboxKind } from '../modules/mail/outbox.repository';
 import type { PlatformDb } from './platform-db';
 
 /** What one pass did with the rows it picked up. */
 export interface DispatchCounts {
   sent: number;
-  /** Still pending, to be tried again on a later pass. */
+  /** Still pending: retried after a backoff, or held until the next UTC day by a daily cap. */
   deferred: number;
   suppressed: number;
   failed: number;
 }
 
 export interface EmailDispatcher {
-  /** Sends the due pending rows, up to BATCH_SIZE, and reports what happened to them. */
+  /**
+   * Takes the due pending rows, up to BATCH_SIZE, and sends, suppresses or defers each one under the
+   * daily caps. Reports what happened to them.
+   */
   runOnce(): Promise<DispatchCounts>;
   /** Runs a pass every MAIL_DISPATCH_INTERVAL_MS. Passes never overlap. */
   start(): void;
@@ -24,20 +27,56 @@ export interface EmailDispatcher {
 }
 
 const BATCH_SIZE = 20;
+/** A row that fails this many sends is marked failed and never tried again. */
+export const MAX_SEND_ATTEMPTS = 5;
+const MINUTE_MS = 60_000;
+const DAY_MS = 86_400_000;
+/** last_error is a diagnostic, not a transcript: keep it short. */
+const LAST_ERROR_MAX_LENGTH = 500;
 
 interface DueRow {
   id: string;
+  org_id: string | null;
   kind: OutboxKind;
   to_address: string;
   subject: string;
   body: string;
+  attempts: number;
+  /** The row's workspace is a sandbox or suspended: it sends no mail. */
+  suppress: boolean;
 }
 
-/** The error's name and message with anything shaped like an email address removed. */
+/**
+ * The error's name and message with anything shaped like an email address or an org-prefixed
+ * token removed, so neither reaches the log or last_error.
+ */
 function redactedError(error: unknown): { name: string; message: string } {
   const name = error instanceof Error ? error.name : 'Error';
   const message = error instanceof Error ? error.message : String(error);
-  return { name, message: message.replace(/[^\s<>()"',;:]+@[^\s<>()"',;:]+/g, '[email]') };
+  return {
+    name,
+    message: redactTokens(message).replace(/[^\s<>()"',;:]+@[^\s<>()"',;:]+/g, '[email]'),
+  };
+}
+
+/** The start of the UTC calendar day that contains at. */
+function utcDayStart(at: Date): Date {
+  return new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()));
+}
+
+/** Sends message, or rejects once ms have passed without the mailer finishing. */
+async function sendWithin(mailer: Mailer, message: MailMessage, ms: number): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`Mail send timed out after ${String(ms)} ms`));
+    }, ms);
+  });
+  try {
+    await Promise.race([mailer.send(message), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export function createEmailDispatcher(deps: {
@@ -60,24 +99,90 @@ export function createEmailDispatcher(deps: {
     await platform.withTransaction(async (tx) => {
       const now = clock.now();
       const { rows } = await tx.query<DueRow>(
-        `select id, kind, to_address, subject, body
-           from email_outbox
-          where status = 'pending' and send_after <= $1
-          order by send_after, id
+        `select o.id, o.org_id, o.kind, o.to_address, o.subject, o.body, o.attempts,
+                coalesce(org.is_sandbox or org.status = 'suspended', false) as suppress
+           from email_outbox o
+           left join organizations org on org.id = o.org_id
+          where o.status = 'pending' and o.send_after <= $1
+          order by o.send_after, o.id
           limit $2
-          for update skip locked`,
+          for update of o skip locked`,
         [now, BATCH_SIZE],
       );
+      if (rows.length === 0) return;
+
+      // Passes that have rows to send take turns from here, so each one counts the sends of the
+      // pass before it and two dispatchers cannot overshoot a cap together.
+      await tx.query(`select pg_advisory_xact_lock(hashtextextended('email_outbox:caps', 0))`);
+      const today = utcDayStart(now);
+      const tomorrow = new Date(today.getTime() + DAY_MS);
+      const { rows: sentToday } = await tx.query<{ org_id: string | null; sent: number }>(
+        `select org_id, count(*)::int as sent
+           from email_outbox
+          where status = 'sent' and sent_at >= $1
+          group by org_id`,
+        [today],
+      );
+      // Workspace lists (org_id null) count toward the global cap only.
+      let globalSent = sentToday.reduce((total, row) => total + row.sent, 0);
+      const orgSent = new Map<string, number>();
+      for (const row of sentToday) if (row.org_id !== null) orgSent.set(row.org_id, row.sent);
+
       for (const row of rows) {
-        try {
-          await mailer.send({ to: row.to_address, subject: row.subject, text: row.body });
-        } catch (error) {
-          logger.error(
-            { outboxId: row.id, kind: row.kind, err: redactedError(error) },
-            'Mail send failed',
+        if (row.suppress) {
+          await tx.query(
+            `update email_outbox set status = 'suppressed', body = null where id = $1`,
+            [row.id],
           );
-          await tx.query('update email_outbox set attempts = attempts + 1 where id = $1', [row.id]);
+          counts.suppressed += 1;
+          continue;
+        }
+
+        // Checked row by row, so the sends earlier in this pass count too.
+        const overCap =
+          globalSent >= env.MAIL_DAILY_CAP_GLOBAL ||
+          (row.org_id !== null &&
+            (orgSent.get(row.org_id) ?? 0) >= env.MAIL_DAILY_CAP_PER_WORKSPACE);
+        if (overCap) {
+          // Never dropped: it waits for the next UTC day.
+          await tx.query('update email_outbox set send_after = $2 where id = $1', [
+            row.id,
+            tomorrow,
+          ]);
           counts.deferred += 1;
+          continue;
+        }
+
+        try {
+          await sendWithin(
+            mailer,
+            { to: row.to_address, subject: row.subject, text: row.body },
+            env.MAIL_SEND_TIMEOUT_MS,
+          );
+        } catch (error) {
+          const attempts = row.attempts + 1;
+          const err = redactedError(error);
+          logger.error({ outboxId: row.id, kind: row.kind, attempts, err }, 'Mail send failed');
+          const lastError = `${err.name}: ${err.message}`.slice(0, LAST_ERROR_MAX_LENGTH);
+          if (attempts >= MAX_SEND_ATTEMPTS) {
+            await tx.query(
+              `update email_outbox
+                  set status = 'failed', attempts = $2, body = null, last_error = $3
+                where id = $1`,
+              [row.id, attempts, lastError],
+            );
+            counts.failed += 1;
+          } else {
+            // Backoff moves the row out of the queue's head, so it cannot starve other mail.
+            const retryAt = new Date(now.getTime() + 2 ** attempts * MINUTE_MS);
+            await tx.query(
+              `update email_outbox
+                  set attempts = $2, send_after = $3, last_error = $4
+                where id = $1`,
+              [row.id, attempts, retryAt, lastError],
+            );
+            counts.deferred += 1;
+          }
           continue;
         }
         await tx.query(
@@ -87,6 +192,8 @@ export function createEmailDispatcher(deps: {
           [row.id, now],
         );
         counts.sent += 1;
+        globalSent += 1;
+        if (row.org_id !== null) orgSent.set(row.org_id, (orgSent.get(row.org_id) ?? 0) + 1);
       }
     });
     return counts;

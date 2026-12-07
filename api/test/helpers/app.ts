@@ -3,6 +3,7 @@ import { createApp, type AppDeps } from '../../src/app';
 import { FixedClock } from '../../src/lib/clock';
 import { createLogger } from '../../src/lib/logger';
 import { getTestDb } from './db';
+import { TEST_NOW } from './mailer';
 import { testEnv } from './env';
 import { createTestStorage, TEST_STORAGE_DIR } from './storage';
 
@@ -12,7 +13,7 @@ export function buildTestApp(overrides: Partial<AppDeps> = {}): { app: Express; 
   const deps: AppDeps = {
     env,
     db: getTestDb(),
-    clock: new FixedClock('2026-12-02T09:00:00.000Z'),
+    clock: new FixedClock(TEST_NOW),
     logger: createLogger(env),
     storage: createTestStorage(),
     files: { dir: TEST_STORAGE_DIR, secret: env.FILES_SIGNING_SECRET },

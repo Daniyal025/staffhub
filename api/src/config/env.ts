@@ -38,6 +38,14 @@ const envSchema = z
     MAIL_FROM: z.string().min(1).default('StaffHub <no-reply@staffhub.test>'),
     /** How often the dispatcher sends queued mail. */
     MAIL_DISPATCH_INTERVAL_MS: z.coerce.number().int().positive().default(5000),
+    /** How long one send may take before it counts as a failed attempt. */
+    MAIL_SEND_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
+    /** Mail sent per workspace per UTC day; the rest waits for the next day. */
+    MAIL_DAILY_CAP_PER_WORKSPACE: z.coerce.number().int().positive().default(200),
+    /** Mail sent in total per UTC day, workspace lists included. */
+    MAIL_DAILY_CAP_GLOBAL: z.coerce.number().int().positive().default(300),
+    /** Log mail text with its links intact (development only; links carry live tokens). */
+    MAIL_LOG_FULL_TEXT: booleanString.default(false),
     /** Public base URL of this API, used in signed file links. */
     PUBLIC_API_URL: z.url().optional(),
     /** Directory for locally stored uploads (avatars). */
@@ -49,6 +57,10 @@ const envSchema = z
   .refine((env) => env.NODE_ENV !== 'production' || env.PUBLIC_API_URL !== undefined, {
     path: ['PUBLIC_API_URL'],
     error: 'is required in production',
+  })
+  .refine((env) => env.NODE_ENV !== 'production' || !env.MAIL_LOG_FULL_TEXT, {
+    path: ['MAIL_LOG_FULL_TEXT'],
+    error: 'must not be true in production: logged mail would expose live sign-in links',
   })
   .transform((env) => ({
     ...env,

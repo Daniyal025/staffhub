@@ -19,6 +19,7 @@ import type { UserRow } from '../users/users.types';
 import {
   findPasswordToken,
   findPasswordTokenForUpdate,
+  hasTokenCreatedSince,
   insertPasswordToken,
   invalidateAllOpenTokens,
   invalidateOpenTokens,
@@ -29,6 +30,8 @@ import {
 
 const HOUR_MS = 3_600_000;
 const TTL_MS: Record<PasswordTokenPurpose, number> = { invite: 72 * HOUR_MS, reset: HOUR_MS };
+/** A self-service reset request issues at most one link per account in this window. */
+export const RESET_MAIL_COOLDOWN_MS = 5 * 60_000;
 
 export interface PasswordTokenInfo {
   purpose: PasswordTokenPurpose;
@@ -47,7 +50,10 @@ export interface PasswordTokenService {
   issue(q: Queryable, orgId: string, user: UserRow, purpose: PasswordTokenPurpose): Promise<void>;
   /** Marks every unused token of any purpose as used. Callers hold the user lock. */
   revokeOpenTokens(q: Queryable, userId: string, at: Date): Promise<void>;
-  /** Queues a reset link for an active, non-demo user of an active workspace. Silent for anyone else. */
+  /**
+   * Queues a reset link for an active, non-demo user of an active workspace, at most once per
+   * RESET_MAIL_COOLDOWN_MS per account. Silent for anyone else, and inside the cooldown.
+   */
   requestReset(workspace: string, email: string): Promise<void>;
   inspect(token: string): Promise<PasswordTokenInfo>;
   complete(token: string, newPassword: string, context?: { ip?: string | null }): Promise<void>;
@@ -83,6 +89,7 @@ export function createPasswordTokenService(deps: {
       purpose,
       tokenHash: sha256Hex(token),
       expiresAt: new Date(now.getTime() + TTL_MS[purpose]),
+      createdAt: now,
     });
     const base = env.APP_WEB_URL.replace(/\/+$/, '');
     // Sign-in needs the workspace, so every mail says which one and links to its sign-in page.
@@ -128,7 +135,11 @@ export function createPasswordTokenService(deps: {
       const user = await findUserByEmail(scoped, email);
       if (!user?.isActive || user.isDemoProtected) return;
       await scoped.withTransaction(async (tx) => {
+        // The user lock serialises two requests for one account, so both cannot pass the check.
         await lockUser(tx, user.id, 'update');
+        const since = new Date(clock.now().getTime() - RESET_MAIL_COOLDOWN_MS);
+        // Any recent reset token counts, an admin-sent one included; admin resets are not throttled.
+        if (await hasTokenCreatedSince(tx, user.id, 'reset', since)) return;
         await issue(tx, ref.orgId, user, 'reset');
       });
     },

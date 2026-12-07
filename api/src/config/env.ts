@@ -54,6 +54,15 @@ const envSchema = z
     FILES_SIGNING_SECRET: z.string().min(32, 'must be at least 32 characters'),
     /** Invitations one workspace may send per UTC day. */
     INVITES_PER_WORKSPACE_PER_DAY: z.coerce.number().int().positive().default(100),
+    /** Cloudflare Turnstile secret for the sign-up and sandbox bot check. */
+    TURNSTILE_SECRET_KEY: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.string().optional(),
+    ),
+  })
+  .refine((env) => env.NODE_ENV !== 'production' || env.TURNSTILE_SECRET_KEY !== undefined, {
+    path: ['TURNSTILE_SECRET_KEY'],
+    error: 'is required in production',
   })
   .refine((env) => env.NODE_ENV !== 'production' || env.PUBLIC_API_URL !== undefined, {
     path: ['PUBLIC_API_URL'],

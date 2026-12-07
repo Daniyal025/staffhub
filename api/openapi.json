@@ -1098,6 +1098,35 @@
         "required": [
           "avatar"
         ]
+      },
+      "WorkspaceAvailability": {
+        "type": "object",
+        "properties": {
+          "workspace": {
+            "type": "string",
+            "description": "The name as judged: trimmed and lower-cased"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "invalid",
+              "reserved",
+              "taken",
+              null
+            ]
+          }
+        },
+        "required": [
+          "workspace",
+          "available",
+          "reason"
+        ]
       }
     },
     "parameters": {}
@@ -3508,6 +3537,47 @@
           },
           "401": {
             "description": "Not authenticated or session invalid",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/signup/workspace-availability": {
+      "get": {
+        "tags": [
+          "Sign-up"
+        ],
+        "summary": "Check whether a workspace name is free",
+        "description": "Always answers 200. A malformed, reserved or taken name comes back as available: false with a reason. A workspace in any status counts as taken.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "workspace",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The verdict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceAvailability"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
             "content": {
               "application/problem+json": {
                 "schema": {

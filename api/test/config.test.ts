@@ -11,6 +11,7 @@ const prod = {
   ...valid,
   NODE_ENV: 'production',
   PUBLIC_API_URL: 'https://api.staffhub.test',
+  TURNSTILE_SECRET_KEY: 'turnstile-secret',
 };
 
 describe('loadEnv', () => {
@@ -47,11 +48,8 @@ describe('loadEnv', () => {
   });
 
   it('requires PUBLIC_API_URL in production only', () => {
-    expect(() => loadEnv({ ...valid, NODE_ENV: 'production' })).toThrow(/PUBLIC_API_URL/);
-    expect(
-      loadEnv({ ...valid, NODE_ENV: 'production', PUBLIC_API_URL: 'https://api.staffhub.test' })
-        .PUBLIC_API_URL,
-    ).toBe('https://api.staffhub.test');
+    expect(() => loadEnv({ ...prod, PUBLIC_API_URL: undefined })).toThrow(/PUBLIC_API_URL/);
+    expect(loadEnv({ ...prod }).PUBLIC_API_URL).toBe('https://api.staffhub.test');
   });
 
   it('requires a long FILES_SIGNING_SECRET', () => {

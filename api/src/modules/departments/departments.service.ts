@@ -3,6 +3,7 @@ import type { Actor } from '../../lib/actor';
 import { diffFields, recordAudit } from '../../lib/audit';
 import type { Clock } from '../../lib/clock';
 import { AppError } from '../../lib/errors';
+import { slugify } from '../../lib/slug';
 import type { FileStorage } from '../../lib/storage';
 import { presentUserSummary, type UserSummary } from '../users/user-presenter';
 import * as repo from './departments.repository';
@@ -40,21 +41,10 @@ interface Deps {
   storage: FileStorage;
 }
 
-const MAX_SLUG_LENGTH = 60;
 const DEPARTMENT_FIELDS = ['name', 'description', 'headUserId'] as const;
 const LINK_FIELDS = ['label', 'url', 'position'] as const;
 
-/** Lowercase ASCII with single dashes: accents stripped, everything else dropped. */
-export function slugify(name: string): string {
-  return name
-    .normalize('NFKD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+/, '')
-    .slice(0, MAX_SLUG_LENGTH)
-    .replace(/-+$/, '');
-}
+export { slugify };
 
 const notFound = (): AppError => new AppError(404, 'NOT_FOUND', 'Department not found');
 

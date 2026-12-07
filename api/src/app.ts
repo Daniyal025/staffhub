@@ -42,6 +42,8 @@ export interface AppDeps {
   files?: { dir: string; secret: string };
   /** Extra routes mounted under /api/v1 (used by tests to exercise middleware). */
   extraRouter?: Router;
+  /** Public cross-organisation routes (sign-up, sandboxes); built outside request code. */
+  platformRouter: Router;
 }
 
 /** Builds the Express application without listening, so tests can drive it directly. */
@@ -121,6 +123,8 @@ export function createApp(deps: AppDeps): Express {
 
   const me = createMeService({ db, clock: deps.clock, storage: deps.storage, logger, directory });
   app.use('/api/v1/me', createMeRouter({ env, db, clock: deps.clock, service: me }));
+
+  app.use('/api/v1', deps.platformRouter);
 
   if (deps.extraRouter) app.use('/api/v1', deps.extraRouter);
 

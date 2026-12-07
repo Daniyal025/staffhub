@@ -10,6 +10,7 @@ export const PUBLIC_PATHS = new Set([
   '/api/v1/auth/password-tokens/{token}',
   '/api/v1/workspaces/{slug}',
   '/api/v1/workspaces/find',
+  '/api/v1/signup/workspace-availability',
 ]);
 
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;

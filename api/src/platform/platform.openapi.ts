@@ -56,11 +56,11 @@ registry.registerPath({
   tags: ['Sign-up'],
   summary: 'Confirm the owner email, open the workspace and sign the owner in',
   description:
-    'Spends the emailed token, activates the workspace and answers with a session like login. The refresh token is always set as the staffhub_rt cookie. A used, expired, edited or unknown token answers 400 VERIFICATION_TOKEN_INVALID.',
+    'Needs the emailed token and the password chosen at sign-up. Spends the token, activates the workspace and answers with a session like login. The refresh token is always set as the staffhub_rt cookie. A used, expired, edited or unknown token, or a wrong password, answers 400 VERIFICATION_TOKEN_INVALID and changes nothing: after a wrong password the same link still works. Limited per IP like login.',
   request: { body: json(verifyEmailBody) },
   responses: {
     200: { description: 'Signed in', ...json(sessionResponse) },
-    ...problemResponses(400),
+    ...problemResponses(400, 429),
   },
 });
 

@@ -4,7 +4,7 @@ import type { Clock } from '../../lib/clock';
 import { AppError } from '../../lib/errors';
 import type { Logger } from '../../lib/logger';
 import type { OrgTemplate } from '../../lib/organization-types';
-import { hashPassword } from '../../lib/password';
+import { hashPassword, verifyAgainstDummy, verifyPassword } from '../../lib/password';
 import { isReservedWorkspaceName } from '../../lib/reserved-workspace-names';
 import { departmentSlug, TEMPLATES } from '../../lib/templates';
 import { parseOrgToken, sha256Hex } from '../../lib/tokens';
@@ -26,6 +26,7 @@ import {
   insertUser,
   lockUser,
 } from '../../modules/users/users.repository';
+import type { UserRow } from '../../modules/users/users.types';
 import {
   activateOrganization,
   deleteOrganization,
@@ -51,8 +52,12 @@ export interface SignupInput {
 export interface SignupService {
   /** Creates a pending workspace with its owner and departments, and mails a verification link. */
   signup(input: SignupInput, context?: { ip?: string | null }): Promise<{ workspace: string }>;
-  /** Spends a verification token: activates the workspace and signs its owner in. */
-  verify(token: string, userAgent?: string): Promise<AuthResult>;
+  /**
+   * Spends a verification token: activates the workspace and signs its owner in. The password
+   * chosen at sign-up is required too, so whoever reads the mail cannot open a workspace that a
+   * stranger signed up with their address.
+   */
+  verify(token: string, password: string, userAgent?: string): Promise<AuthResult>;
   /** Mails a fresh link to a pending workspace's owner. Silent for everyone else. */
   resend(workspace: string, email: string): Promise<void>;
 }
@@ -70,7 +75,7 @@ const invalidToken = (): AppError =>
   new AppError(
     400,
     'VERIFICATION_TOKEN_INVALID',
-    'This verification link is invalid or has expired',
+    'This verification link is invalid or has expired, or the password does not match',
   );
 
 function usable(row: PasswordTokenRow | null, now: Date): row is PasswordTokenRow {
@@ -87,6 +92,15 @@ const isUniqueViolation = (error: unknown): boolean =>
 
 export function createSignupService(deps: SignupDeps): SignupService {
   const { db, platform, clock, logger, auth, passwordTokens } = deps;
+
+  /** The active user a usable verification token belongs to, or null. Reads only. */
+  async function verifiableOwner(orgId: string, tokenHash: string): Promise<UserRow | null> {
+    const scoped = db.forOrg(orgId);
+    const found = await findPasswordToken(scoped, tokenHash);
+    if (!usable(found, clock.now())) return null;
+    const owner = await findUserById(scoped, found.userId);
+    return owner?.isActive ? owner : null;
+  }
 
   async function claimWorkspace(input: SignupInput): Promise<OrganizationRow> {
     try {
@@ -110,10 +124,11 @@ export function createSignupService(deps: SignupDeps): SignupService {
         throw new AppError(422, 'WORKSPACE_RESERVED', 'This workspace name is reserved');
       }
       if (await hasPendingWorkspaceOwnedBy(platform, input.email)) {
+        // Someone else may have used this address, so the copy never points at the mailed link.
         throw new AppError(
           409,
           'SIGNUP_PENDING',
-          'A workspace for this email is waiting for verification; check your inbox',
+          "A sign-up with this email is already waiting to be verified. If that wasn't you, use a different email or try again later.",
         );
       }
       // Hash before claiming the name, so the half-built window stays short.
@@ -162,17 +177,19 @@ export function createSignupService(deps: SignupDeps): SignupService {
       return { workspace: org.slug };
     },
 
-    async verify(token, userAgent) {
+    async verify(token, password, userAgent) {
       const parsed = parseOrgToken(token);
-      if (!parsed) throw invalidToken();
-      const scoped = db.forOrg(parsed.orgId);
       const tokenHash = sha256Hex(token);
 
-      // 1. Check read-only, so a bad link changes nothing.
-      const found = await findPasswordToken(scoped, tokenHash);
-      if (!usable(found, clock.now())) throw invalidToken();
-      const owner = await findUserById(scoped, found.userId);
-      if (!owner?.isActive) throw invalidToken();
+      // 1. Check read-only, so a bad link or a wrong password changes nothing and spends nothing.
+      // Like login, every path costs one password verification, and a dead link and a wrong
+      // password give the same answer, so neither the timing nor the reply tells them apart.
+      const owner = parsed ? await verifiableOwner(parsed.orgId, tokenHash) : null;
+      const passwordMatches = owner
+        ? await verifyPassword(owner.passwordHash, password)
+        : await verifyAgainstDummy(password);
+      if (!parsed || !owner || !passwordMatches) throw invalidToken();
+      const scoped = db.forOrg(parsed.orgId);
 
       // 2. Activate. Already active is fine: a crash after this step must not strand the owner.
       await activateOrganization(platform, parsed.orgId);
@@ -180,7 +197,7 @@ export function createSignupService(deps: SignupDeps): SignupService {
       // 3. Spend the token and sign in, together. A second click finds the token used.
       return scoped.withTransaction(async (tx) => {
         // Lock order: user row, then token rows.
-        await lockUser(tx, found.userId, 'update');
+        await lockUser(tx, owner.id, 'update');
         const row = await findPasswordTokenForUpdate(tx, tokenHash);
         const now = clock.now();
         if (!usable(row, now)) throw invalidToken();

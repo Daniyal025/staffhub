@@ -61,13 +61,28 @@ const signup = (overrides: Record<string, unknown> = {}, on: Express = app): req
     .post('/api/v1/signup')
     .send({ ...BODY, ...overrides });
 
-const verify = (token: string): request.Test =>
-  request(app).post('/api/v1/signup/verify').send({ token });
+/** Verifies with the password chosen at sign-up unless told otherwise. */
+const verify = (token: string, password: string = BODY.password): request.Test =>
+  request(app).post('/api/v1/signup/verify').send({ token, password });
 
 const resend = (overrides: Record<string, unknown> = {}): request.Test =>
   request(app)
     .post('/api/v1/signup/resend')
     .send({ workspace: BODY.workspace, email: BODY.email, ...overrides });
+
+async function orgStatus(slug: string): Promise<string | undefined> {
+  return (await orgBySlug(slug))?.status;
+}
+
+async function verifyTokenCount(email: string): Promise<{ total: number; open: number }> {
+  const { rows } = await platform.query<{ total: number; open: number }>(
+    `select count(*)::int as total, count(*) filter (where t.used_at is null)::int as open
+       from password_tokens t join users u on u.id = t.user_id
+      where u.email = $1 and t.purpose = 'verify_email'`,
+    [email],
+  );
+  return rows[0] ?? { total: 0, open: 0 };
+}
 
 async function orgBySlug(
   slug: string,
@@ -144,6 +159,8 @@ describe('POST /api/v1/signup', () => {
     expect(mail[0]).toMatchObject({ to: BODY.email, subject: 'Confirm your StaffHub workspace' });
     expect(mail[0]?.text).toContain(`http://localhost:5173/verify-email?token=${orgId}.`);
     expect(mail[0]?.text).toContain("St Mary's Hospital");
+    // The link alone does not open the workspace: the reader is told to have the password ready.
+    expect(mail[0]?.text).toContain('the password you chose');
   });
 
   it('the owner cannot sign in before verifying', async () => {
@@ -194,6 +211,10 @@ describe('POST /api/v1/signup', () => {
     const token = await signUpAndGetToken();
     const res = await signup({ workspace: 'other-place', email: 'AMINA@stmarys.test' }).expect(409);
     expect(code(res)).toBe('SIGNUP_PENDING');
+    // Someone else may have started that sign-up, so the copy never sends the reader to its link.
+    const detail = (res.body as { detail?: string }).detail ?? '';
+    expect(detail).not.toMatch(/inbox|link|click/i);
+    expect(detail).toMatch(/different email|try again later/i);
     expect(await countOrgs('other-place')).toBe(0);
 
     // Once the first workspace is verified, the address may start another.
@@ -363,6 +384,38 @@ describe('POST /api/v1/signup/verify', () => {
     const expired = await verify(token).expect(400);
     expect(code(expired)).toBe('VERIFICATION_TOKEN_INVALID');
     expect((await orgBySlug('st-marys'))?.status).toBe('pending_verification');
+  });
+
+  it('the right link with the wrong password answers 400, opens nothing and leaves the link usable', async () => {
+    // A stranger who signed up with someone else's address chose the password; the link alone
+    // must not open that workspace for whoever reads the mail.
+    const token = await signUpAndGetToken();
+
+    for (const wrong of ['Wrong-Horse-1', BODY.password.toLowerCase(), `${BODY.password} `]) {
+      const res = await verify(token, wrong).expect(400);
+      expect(code(res)).toBe('VERIFICATION_TOKEN_INVALID');
+      expect(res.headers['set-cookie']).toBeUndefined();
+    }
+    expect(await orgStatus('st-marys')).toBe('pending_verification');
+    expect(await verifyTokenCount(BODY.email)).toEqual({ total: 1, open: 1 });
+    const { rows: audit } = await platform.query<{ action: string }>(
+      `select action from audit_log where action = 'organization.verified'`,
+    );
+    expect(audit).toEqual([]);
+
+    // The person who chose the password still verifies with the same link.
+    await verify(token).expect(200);
+    expect(await orgStatus('st-marys')).toBe('active');
+  });
+
+  it('verify requires the password in the body', async () => {
+    const token = await signUpAndGetToken();
+    for (const body of [{ token }, { token, password: '' }, { token, password: 'x'.repeat(129) }]) {
+      const res = await request(app).post('/api/v1/signup/verify').send(body).expect(400);
+      expect(code(res)).toBe('VALIDATION_FAILED');
+    }
+    expect(await orgStatus('st-marys')).toBe('pending_verification');
+    await verify(token).expect(200);
   });
 
   it('a verify_email token is refused by GET /auth/password-tokens/{token}', async () => {

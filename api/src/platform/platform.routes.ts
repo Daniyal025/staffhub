@@ -86,10 +86,17 @@ export function createPlatformRouter(deps: PlatformRouterDeps): Router {
   );
 
   // The verification link is opened in a browser, so the refresh token always goes in the cookie.
-  router.post('/signup/verify', validate({ body: verifyEmailBody }), async (req, res) => {
-    const { token } = req.body as VerifyEmailBody;
-    res.status(200).json(webSessionBody(res, env, await signup.verify(token, userAgent(req))));
-  });
+  // Every attempt costs a password verification, so it is limited per IP like login.
+  router.post(
+    '/signup/verify',
+    createLoginIpRateLimiter(env),
+    validate({ body: verifyEmailBody }),
+    async (req, res) => {
+      const { token, password } = req.body as VerifyEmailBody;
+      const session = await signup.verify(token, password, userAgent(req));
+      res.status(200).json(webSessionBody(res, env, session));
+    },
+  );
 
   router.post(
     '/signup/resend',

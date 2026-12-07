@@ -41,6 +41,22 @@ describe('OpenAPI', () => {
     expect(members.items).toEqual({ $ref: '#/components/schemas/UserSummary' });
   });
 
+  it('requires the sign-up password to verify a workspace', () => {
+    const schemas = buildOpenApiDocument().components?.schemas as Record<
+      string,
+      {
+        required?: string[];
+        properties?: Record<string, { minLength?: number; maxLength?: number }>;
+      }
+    >;
+
+    expect([...(schemas.VerifyEmailRequest?.required ?? [])].sort()).toEqual(['password', 'token']);
+    expect(schemas.VerifyEmailRequest?.properties?.password).toMatchObject({
+      minLength: 1,
+      maxLength: 128,
+    });
+  });
+
   it('serves Swagger UI at /docs', async () => {
     const res = await request(app).get('/docs/').expect(200);
     expect(res.text).toMatch(/swagger-ui/);

@@ -127,7 +127,7 @@ export function createPasswordTokenService(deps: {
           kind: 'verify_email',
           to: user.email,
           subject: 'Confirm your StaffHub workspace',
-          body: `Hello ${user.fullName},\n\nConfirm your email address to open your StaffHub workspace, ${org.name}. The link works once and expires in 24 hours:\n\n${base}/verify-email?token=${token}\n\n${workspaceLine}\n\nIf you did not sign up for StaffHub, you can ignore this email.\n`,
+          body: `Hello ${user.fullName},\n\nConfirm your email address to open your StaffHub workspace, ${org.name}. The link works once and expires in 24 hours. When you open it, you will be asked for the password you chose when you signed up:\n\n${base}/verify-email?token=${token}\n\n${workspaceLine}\n\nIf you did not sign up for StaffHub, you can ignore this email.\n`,
         },
         now,
       );

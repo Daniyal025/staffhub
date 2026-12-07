@@ -20,7 +20,6 @@ export interface AdminUser extends PublicUser {
   location: string | null;
   managerId: string | null;
   isActive: boolean;
-  isDemoProtected: boolean;
   hiredOn: string | null;
   createdAt: string;
   departmentName: string | null;
@@ -31,6 +30,8 @@ interface Deps {
   clock: Clock;
   storage: FileStorage;
   passwordTokens: PasswordTokenService;
+  /** Invitations one workspace may send per UTC day. */
+  invitesPerDay: number;
 }
 
 /** The literal hash of an invited user: verifyPassword never matches it, so no login works. */
@@ -67,7 +68,13 @@ function isUniqueViolation(error: unknown): boolean {
 const invalidReference = (path: string, message: string): AppError =>
   new AppError(422, 'VALIDATION_FAILED', 'The request is invalid', [{ path, message }]);
 
-export function createAdminUserService({ db, clock, storage, passwordTokens }: Deps) {
+export function createAdminUserService({
+  db,
+  clock,
+  storage,
+  passwordTokens,
+  invitesPerDay,
+}: Deps) {
   const present = createUserPresenter({ storage, clock });
 
   const toAdminUser = (row: repo.AdminUserRow): AdminUser => ({
@@ -77,7 +84,6 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
     location: row.location,
     managerId: row.managerId,
     isActive: row.isActive,
-    isDemoProtected: row.isDemoProtected,
     hiredOn: row.hiredOn,
     createdAt: row.createdAt.toISOString(),
     departmentName: row.departmentName,
@@ -113,6 +119,31 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
     }
   }
 
+  /** Refuses with USER_LIMIT_REACHED when one more active user would exceed max_users. */
+  async function requireRoomForActiveUser(q: Queryable): Promise<void> {
+    await repo.lockUserLimit(q);
+    const [active, max] = await Promise.all([repo.countActiveUsers(q), repo.findMaxUsers(q)]);
+    if (active >= max) {
+      throw new AppError(
+        422,
+        'USER_LIMIT_REACHED',
+        `This workspace has reached its limit of ${max} active users`,
+      );
+    }
+  }
+
+  async function requireInviteAllowance(q: Queryable): Promise<void> {
+    const now = clock.now();
+    const midnight = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    if ((await repo.countInvitesSince(q, midnight)) >= invitesPerDay) {
+      throw new AppError(
+        429,
+        'INVITE_LIMIT_REACHED',
+        'This workspace has sent its daily limit of invitations; try again tomorrow',
+      );
+    }
+  }
+
   const CSV_HEADER = [
     'Name',
     'Email',
@@ -143,6 +174,8 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
     async create(actor: Actor, input: CreateAdminUserBody): Promise<AdminUser> {
       return guardDuplicateEmail(() =>
         db.forOrg(actor.orgId).withTransaction(async (tx) => {
+          await requireRoomForActiveUser(tx);
+          await requireInviteAllowance(tx);
           if (input.departmentId) await requireDepartment(tx, input.departmentId);
           if (input.managerId) await requireManager(tx, input.managerId);
           const user = await insertUser(tx, {
@@ -193,9 +226,6 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
           const emailChanged = input.email !== undefined && input.email !== before.email;
           const roleChanged = input.role !== undefined && input.role !== before.role;
 
-          if (before.isDemoProtected && (emailChanged || roleChanged)) {
-            throw new AppError(403, 'DEMO_PROTECTED', 'This demo account cannot be changed');
-          }
           // Only the owner may change the owner's email: otherwise an admin could redirect the
           // owner's password reset to an address they control.
           if (before.role === 'owner' && (roleChanged || (emailChanged && actor.id !== id))) {
@@ -278,9 +308,6 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
           throw new AppError(409, 'CANNOT_MODIFY_SELF', 'You cannot deactivate your own account');
         }
         if (before.role === 'owner') throw ownerProtected();
-        if (before.isDemoProtected) {
-          throw new AppError(403, 'DEMO_PROTECTED', 'This demo account cannot be changed');
-        }
         if (!before.isActive) return toAdminUser(before);
         if (before.role === 'admin' && (await repo.countOtherActiveAdmins(tx, id)) === 0) {
           throw new AppError(409, 'LAST_ADMIN', 'At least one active admin must remain');
@@ -308,6 +335,7 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
         const before = await repo.findAdminUser(tx, id);
         if (!before) throw notFound();
         if (before.isActive) return toAdminUser(before);
+        await requireRoomForActiveUser(tx);
         await setUserActive(tx, id, true);
         await recordAudit(tx, {
           actorId: actor.id,
@@ -328,9 +356,6 @@ export function createAdminUserService({ db, clock, storage, passwordTokens }: D
         const user = await findUserById(tx, id);
         if (!user) throw notFound();
         if (user.role === 'owner') throw ownerProtected();
-        if (user.isDemoProtected) {
-          throw new AppError(403, 'DEMO_PROTECTED', 'This demo account cannot be changed');
-        }
         if (!user.isActive) {
           throw new AppError(422, 'VALIDATION_FAILED', 'Reactivate the user first');
         }

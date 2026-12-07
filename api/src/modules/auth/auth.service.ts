@@ -230,9 +230,6 @@ export function createAuthService({ db, clock, env, storage }: Deps): AuthServic
       if (!user?.isActive) {
         throw new AppError(401, 'ACCOUNT_DISABLED', 'This account has been deactivated');
       }
-      if (user.isDemoProtected) {
-        throw new AppError(403, 'DEMO_PROTECTED', 'Demo accounts cannot change their password');
-      }
       if (!(await verifyPassword(user.passwordHash, currentPassword))) {
         throw new AppError(400, 'PASSWORD_INCORRECT', 'Current password is incorrect');
       }

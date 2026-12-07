@@ -52,7 +52,8 @@ const envSchema = z
     UPLOADS_DIR: z.string().min(1).default('./uploads'),
     /** Signs short-lived file URLs. */
     FILES_SIGNING_SECRET: z.string().min(32, 'must be at least 32 characters'),
-    DEMO_MODE: booleanString.default(false),
+    /** Invitations one workspace may send per UTC day. */
+    INVITES_PER_WORKSPACE_PER_DAY: z.coerce.number().int().positive().default(100),
   })
   .refine((env) => env.NODE_ENV !== 'production' || env.PUBLIC_API_URL !== undefined, {
     path: ['PUBLIC_API_URL'],

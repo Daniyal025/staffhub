@@ -189,6 +189,39 @@ export async function lockManagerChanges(q: Queryable): Promise<void> {
   ]);
 }
 
+/** Serialises the active-user count check with the insert or reactivation that follows it. */
+export const USER_LIMIT_LOCK = 7_020_002;
+
+export async function lockUserLimit(q: Queryable): Promise<void> {
+  await q.query('select pg_advisory_xact_lock($1, hashtext(app_current_org()::text))', [
+    USER_LIMIT_LOCK,
+  ]);
+}
+
+/** Users with is_active set; deactivated users do not count against max_users. */
+export async function countActiveUsers(q: Queryable): Promise<number> {
+  const { rows } = await q.query<{ n: string }>('select count(*) as n from users where is_active');
+  return Number(rows[0]?.n ?? 0);
+}
+
+/** The workspace's active-user cap (organizations.max_users). */
+export async function findMaxUsers(q: Queryable): Promise<number> {
+  const { rows } = await q.query<{ max_users: number }>(
+    'select max_users from organizations where id = app_current_org()',
+  );
+  if (!rows[0]) throw new Error('organisation is not visible to this transaction');
+  return rows[0].max_users;
+}
+
+/** Invitation links created at or after `since`, expired or used ones included. */
+export async function countInvitesSince(q: Queryable, since: Date): Promise<number> {
+  const { rows } = await q.query<{ n: string }>(
+    `select count(*) as n from password_tokens where purpose = 'invite' and created_at >= $1`,
+    [since],
+  );
+  return Number(rows[0]?.n ?? 0);
+}
+
 /** True when making `managerId` the manager of `userId` would be self-management or a loop. */
 export async function wouldCreateCycle(
   q: Queryable,

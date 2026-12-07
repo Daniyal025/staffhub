@@ -62,6 +62,7 @@ function serviceOnClock(): ReturnType<typeof createAdminUserService> {
     clock,
     storage: createTestStorage(),
     passwordTokens: createPasswordTokenService({ db, clock, env: testEnv }),
+    invitesPerDay: testEnv.INVITES_PER_WORKSPACE_PER_DAY,
   });
 }
 
@@ -121,7 +122,6 @@ describe('GET /api/v1/admin/users/:id', () => {
       id: employee.id,
       email: employee.email,
       isActive: true,
-      isDemoProtected: false,
       phone: null,
       managerId: null,
       hiredOn: null,
@@ -343,24 +343,6 @@ describe('PATCH /api/v1/admin/users/:id', () => {
     const res = await adminPatch(`${BASE}/${employee.id}`, { managerId: MISSING }).expect(422);
     expect(res.body).toMatchObject({ code: 'VALIDATION_FAILED', errors: [{ path: 'managerId' }] });
     await adminPatch(`${BASE}/${employee.id}`, { departmentId: MISSING }).expect(422);
-  });
-
-  it('403 DEMO_PROTECTED when changing a demo account email or role', async () => {
-    const demo = (await createUser(db, { isDemoProtected: true, fullName: 'Demo' })).user;
-    const email = await adminPatch(`${BASE}/${demo.id}`, { email: 'other@staffhub.test' }).expect(
-      403,
-    );
-    expect(email.body).toMatchObject({ code: 'DEMO_PROTECTED' });
-    await adminPatch(`${BASE}/${demo.id}`, { role: 'admin' }).expect(403);
-    await adminPatch(`${BASE}/${demo.id}`, { fullName: 'Demo Renamed' }).expect(200);
-  });
-
-  it('403 DEMO_PROTECTED for a case-only email change on a demo account', async () => {
-    const demo = (await createUser(db, { isDemoProtected: true })).user;
-    const res = await adminPatch(`${BASE}/${demo.id}`, { email: demo.email.toUpperCase() }).expect(
-      403,
-    );
-    expect(res.body).toMatchObject({ code: 'DEMO_PROTECTED' });
   });
 
   it('409 EMAIL_TAKEN when the new email belongs to someone else', async () => {

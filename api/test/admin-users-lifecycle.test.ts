@@ -45,6 +45,7 @@ function serviceOnClock(): ReturnType<typeof createAdminUserService> {
     clock,
     storage: createTestStorage(),
     passwordTokens: createPasswordTokenService({ db, clock, env: testEnv }),
+    invitesPerDay: testEnv.INVITES_PER_WORKSPACE_PER_DAY,
   });
 }
 
@@ -104,12 +105,6 @@ describe('POST /:id/deactivate', () => {
     await adminPost(`${BASE}/${other.id}/deactivate`).expect(200);
   });
 
-  it('403 DEMO_PROTECTED', async () => {
-    const demo = (await createUser(db, { isDemoProtected: true })).user;
-    const res = await adminPost(`${BASE}/${demo.id}/deactivate`).expect(403);
-    expect(res.body.code).toBe('DEMO_PROTECTED');
-  });
-
   it('404 for an unknown user and 400 for a malformed id', async () => {
     await adminPost(`${BASE}/${MISSING}/deactivate`).expect(404);
     const bad = await adminPost(`${BASE}/not-a-uuid/deactivate`).expect(400);
@@ -157,10 +152,7 @@ describe('POST /:id/reset-password', () => {
     expect(await auditCount('user.password_reset_sent')).toBe(1);
   });
 
-  it('refuses demo accounts with 403 and inactive users with 422', async () => {
-    const demo = (await createUser(db, { isDemoProtected: true })).user;
-    const res = await adminPost(`${BASE}/${demo.id}/reset-password`).expect(403);
-    expect(res.body.code).toBe('DEMO_PROTECTED');
+  it('refuses inactive users with 422', async () => {
     const off = (await createUser(db, { isActive: false })).user;
     const inactive = await adminPost(`${BASE}/${off.id}/reset-password`).expect(422);
     expect(inactive.body).toMatchObject({

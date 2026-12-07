@@ -18,7 +18,6 @@ export const adminUserSchema = publicUserSchema
     location: z.string().nullable(),
     managerId: z.uuid().nullable(),
     isActive: z.boolean(),
-    isDemoProtected: z.boolean(),
     hiredOn: z.string().nullable().meta({ description: 'YYYY-MM-DD' }),
     createdAt: z.iso.datetime(),
     departmentName: z.string().nullable(),

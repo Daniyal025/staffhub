@@ -77,8 +77,8 @@ async function seedDemoUsers(q: Queryable, password: string): Promise<number> {
   let created = 0;
   for (const u of users) {
     const res = await q.query(
-      `insert into users (email, password_hash, full_name, job_title, role, department_id, is_demo_protected)
-       values ($1, $2, $3, $4, $5, (select id from departments where slug = $6), true)
+      `insert into users (email, password_hash, full_name, job_title, role, department_id)
+       values ($1, $2, $3, $4, $5, (select id from departments where slug = $6))
        on conflict (org_id, email) do nothing`,
       [u.email, passwordHash, u.fullName, u.jobTitle, u.role, u.dept],
     );

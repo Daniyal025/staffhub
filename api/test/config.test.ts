@@ -20,7 +20,7 @@ describe('loadEnv', () => {
     expect(env.ACCESS_TOKEN_TTL_SECONDS).toBe(900);
     expect(env.REFRESH_TOKEN_TTL_DAYS).toBe(7);
     expect(env.CORS_ORIGINS).toEqual([]);
-    expect(env.DEMO_MODE).toBe(false);
+    expect(env.INVITES_PER_WORKSPACE_PER_DAY).toBe(100);
     expect(env.APP_WEB_URL).toBe('http://localhost:5173');
     expect(env.MAIL_FROM).toBe('StaffHub <no-reply@staffhub.test>');
     expect(env.UPLOADS_DIR).toBe('./uploads');

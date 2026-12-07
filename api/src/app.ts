@@ -106,6 +106,7 @@ export function createApp(deps: AppDeps): Express {
     clock: deps.clock,
     storage: deps.storage,
     passwordTokens: createPasswordTokenService({ db, clock: deps.clock, env }),
+    invitesPerDay: env.INVITES_PER_WORKSPACE_PER_DAY,
   });
   app.use(
     '/api/v1/admin/users',

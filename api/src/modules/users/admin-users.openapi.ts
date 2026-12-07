@@ -63,7 +63,7 @@ registry.registerPath({
   tags,
   summary: 'Edit a user',
   description:
-    'Demo accounts reject email and role changes (DEMO_PROTECTED). You cannot change your own role (CANNOT_MODIFY_SELF) or demote the last active admin (LAST_ADMIN). A manager that would create a loop is MANAGER_CYCLE.',
+    'You cannot change your own role (CANNOT_MODIFY_SELF) or demote the last active admin (LAST_ADMIN). A manager that would create a loop is MANAGER_CYCLE.',
   security,
   request: { params: adminUserIdParams, body: json(updateAdminUserBody) },
   responses: {
@@ -93,7 +93,7 @@ registry.registerPath({
   tags,
   summary: 'Deactivate a user',
   description:
-    'Ends every session. You cannot deactivate yourself (CANNOT_MODIFY_SELF), the last active admin (LAST_ADMIN) or a demo account (DEMO_PROTECTED). Already inactive users return 200 unchanged.',
+    'Ends every session. You cannot deactivate yourself (CANNOT_MODIFY_SELF), the last active admin (LAST_ADMIN). Already inactive users return 200 unchanged.',
   security,
   request: { params: adminUserIdParams },
   responses: {
@@ -122,7 +122,7 @@ registry.registerPath({
   tags,
   summary: 'Email a password reset link',
   description:
-    'Sends a reset link valid for 1 hour. Demo accounts are refused (DEMO_PROTECTED) and inactive users get 422 (Reactivate the user first).',
+    'Sends a reset link valid for 1 hour. Inactive users get 422 (Reactivate the user first).',
   security,
   request: { params: adminUserIdParams },
   responses: {

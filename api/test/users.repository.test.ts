@@ -35,7 +35,6 @@ describe('users repository', () => {
       fullName: 'Ada Admin',
       role: 'admin',
       isActive: true,
-      isDemoProtected: false,
       jobTitle: '',
       departmentId: null,
     });

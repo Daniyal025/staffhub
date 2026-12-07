@@ -133,7 +133,7 @@ export function createPasswordTokenService(deps: {
       if (!ref) return;
       const scoped = db.forOrg(ref.orgId);
       const user = await findUserByEmail(scoped, email);
-      if (!user?.isActive || user.isDemoProtected) return;
+      if (!user?.isActive) return;
       await scoped.withTransaction(async (tx) => {
         // The user lock serialises two requests for one account, so both cannot pass the check.
         await lockUser(tx, user.id, 'update');
@@ -179,9 +179,6 @@ export function createPasswordTokenService(deps: {
         if (!usable(row, now)) throw invalidToken();
         const user = await findUserById(tx, row.userId);
         if (!user?.isActive) throw invalidToken();
-        if (user.isDemoProtected) {
-          throw new AppError(403, 'DEMO_PROTECTED', 'Demo accounts cannot change their password');
-        }
         await updatePasswordHash(tx, user.id, newHash);
         await markPasswordTokenUsed(tx, row.id, now);
         await revokeAllForUser(tx, user.id, 'password_changed', now);

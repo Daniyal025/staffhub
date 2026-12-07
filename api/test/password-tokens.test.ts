@@ -62,12 +62,10 @@ describe('POST /api/v1/auth/forgot-password', () => {
     expect((await delivered('jane@staffhub.test')).text).toContain(WORKSPACE_LINE);
   });
 
-  it.each(['unknown', 'inactive', 'demo', 'active'])(
+  it.each(['unknown', 'inactive', 'active'])(
     'gives an identical 202 {} response for a %s account',
     async (kind) => {
       if (kind === 'inactive') await createUser(db, { email: 'x@staffhub.test', isActive: false });
-      if (kind === 'demo')
-        await createUser(db, { email: 'x@staffhub.test', isDemoProtected: true });
       if (kind === 'active') await createUser(db, { email: 'x@staffhub.test' });
       const res = await forgot('x@staffhub.test');
       expect(res.status).toBe(202);
@@ -241,15 +239,6 @@ describe('POST /api/v1/auth/reset-password', () => {
   it('answers a garbage token with PASSWORD_TOKEN_INVALID', async () => {
     const res = await reset('not-a-real-token').expect(400);
     expect(res.body.code).toBe('PASSWORD_TOKEN_INVALID');
-  });
-
-  it('refuses a demo-protected account with DEMO_PROTECTED', async () => {
-    const { user } = await createUser(db, { email: 'demo@staffhub.test' });
-    await forgot(user.email);
-    const token = await tokenFrom(user.email);
-    await owner.query('update users set is_demo_protected = true where id = $1', [user.id]);
-    const res = await reset(token).expect(403);
-    expect(res.body.code).toBe('DEMO_PROTECTED');
   });
 
   it('does not accept a link for an account deactivated after issue', async () => {

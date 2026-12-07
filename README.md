@@ -49,7 +49,7 @@ The API listens on `http://localhost:4000`. Interactive API docs are at `http://
 
 No request sends mail itself. Messages are queued in the `email_outbox` table, and a dispatcher started with the API sends them in the background, under the daily caps in `api/.env.example`. Locally the mailer is a console mailer, so a queued message appears in the API log instead of being delivered. Links and tokens in it are redacted unless you set `MAIL_LOG_FULL_TEXT=true` in `api/.env` (refused when `NODE_ENV=production`). Set it to read a verification or password-reset link while testing sign-up.
 
-Without `TURNSTILE_SECRET_KEY`, sign-up and demo sandboxes use an allow-all bot check and the API logs a warning at start-up. The key is required in production.
+Without `TURNSTILE_SECRET_KEY`, sign-up and demo sandboxes use an allow-all bot check and the API logs a warning the first time one of those requests is made. The key is required in production.
 
 ## API endpoints
 

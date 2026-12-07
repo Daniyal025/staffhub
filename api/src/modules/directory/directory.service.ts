@@ -1,4 +1,4 @@
-import type { Db, Queryable } from '../../db/db';
+import type { Db } from '../../db/db';
 import type { Clock } from '../../lib/clock';
 import { AppError } from '../../lib/errors';
 import type { Page, PageQuery } from '../../lib/pagination';
@@ -55,12 +55,9 @@ export function createDirectoryService({ db, clock, storage }: Deps) {
       return { items: rows.map(toEntry), page: page.page, pageSize: page.pageSize, total };
     },
 
-    /** An active person's profile. Pass a transaction to read inside it. */
-    async getProfile(
-      orgId: string,
-      id: string,
-      q: Queryable = db.forOrg(orgId),
-    ): Promise<DirectoryProfile> {
+    /** An active person's profile. */
+    async getProfile(orgId: string, id: string): Promise<DirectoryProfile> {
+      const q = db.forOrg(orgId);
       const row = await repo.findActiveProfile(q, id);
       if (!row) throw new AppError(404, 'NOT_FOUND', 'Person not found');
       const reports = await repo.listActiveReports(q, id);

@@ -6,6 +6,7 @@
  * mutating route fails the guard test until it gets a VALID_BODIES or a SKIP entry.
  */
 import request from 'supertest';
+import { buildOpenApiDocument } from '../src/openapi/document';
 import { enqueueEmail } from '../src/modules/mail/outbox.repository';
 import { buildTestApp } from './helpers/app';
 import { bearerFor } from './helpers/auth';
@@ -77,6 +78,19 @@ function queryVariants(key: string): Record<string, string>[] {
       return [{}];
   }
 }
+
+/**
+ * What A's own response to each list route must contain, so an empty list cannot pass for
+ * "B's data does not show up".
+ */
+const A_OWNER_NAME = 'Alpha Owner';
+const A_DEPARTMENT_NAME = 'Alpha Front Office';
+const LIST_MARKERS: Record<string, string> = {
+  'GET /api/v1/admin/users': A_OWNER_NAME,
+  'GET /api/v1/admin/users/export.csv': A_OWNER_NAME,
+  'GET /api/v1/directory': A_OWNER_NAME,
+  'GET /api/v1/departments': A_DEPARTMENT_NAME,
+};
 
 /** The rows seedBravo creates in each table with org_id, so the side-effect snapshot is not vacuous. */
 const BRAVO_ROW_COUNTS: Record<string, number> = {
@@ -282,7 +296,17 @@ const sweptRoutes = (): DocumentedRoute[] =>
 
 beforeAll(async () => {
   await truncateAll();
-  const { user: owner } = await createUser(db, { role: 'owner', fullName: 'Alpha Owner' });
+  const { rows: aDepts } = await db
+    .forOrg(TEST_ORG_ID)
+    .query<{ id: string }>(
+      `insert into departments (name, slug) values ($1, 'alpha-front-office') returning id`,
+      [A_DEPARTMENT_NAME],
+    );
+  const { user: owner } = await createUser(db, {
+    role: 'owner',
+    fullName: A_OWNER_NAME,
+    departmentId: aDepts[0]!.id,
+  });
   ownerAuth = bearerFor(owner);
   b = await seedBravo();
   bUserIds = [b.adminId, b.managerId, b.reportId];
@@ -442,6 +466,10 @@ describe("cross-organisation sweep: A's owner against B", () => {
         const res = await call(route, route.template, null, query);
         const problems = leaks(res);
         if (res.status < 200 || res.status > 299) problems.push('expected 2xx');
+        const marker = LIST_MARKERS[route.key];
+        if (marker && Object.keys(query).length === 0 && !res.text.includes(marker)) {
+          problems.push(`A's own "${marker}" is missing from the list`);
+        }
         if (problems.length > 0) {
           failures.push(
             `${describeCall(route, route.template, res)} ${JSON.stringify(query)}: ${problems.join(', ')}`,
@@ -453,6 +481,28 @@ describe("cross-organisation sweep: A's owner against B", () => {
     expect(routes).toBeGreaterThanOrEqual(6);
   });
 
+  it('lists A has data for: every list route has a marker, so none can pass while empty', () => {
+    const listRoutes = sweptRoutes()
+      .filter((r) => r.method === 'get' && r.pathParams.length === 0)
+      .map((r) => r.key);
+    for (const key of Object.keys(LIST_MARKERS)) expect(listRoutes).toContain(key);
+  });
+
+  it('every route is either in PUBLIC_PATHS without bearer auth, or requires bearer auth', () => {
+    const wrong: string[] = [];
+    const publicSeen = new Set<string>();
+    for (const route of documentedRoutes()) {
+      const operation = buildOpenApiDocument().paths?.[route.template]?.[route.method];
+      const needsBearer = JSON.stringify(operation?.security ?? []).includes('bearerAuth');
+      const isPublic = PUBLIC_PATHS.has(route.template);
+      if (isPublic) publicSeen.add(route.template);
+      if (isPublic === needsBearer) wrong.push(route.key);
+    }
+    expect(wrong).toEqual([]);
+    // No stale entry: every public path is a documented route.
+    expect([...PUBLIC_PATHS].filter((p) => !publicSeen.has(p))).toEqual([]);
+  });
+
   it('the public workspace lookup shows only the slug and name of B', async () => {
     const res = await request(app).get(`/api/v1/workspaces/${B_SLUG}`).expect(200);
     expect(res.body).toEqual({ slug: B_SLUG, name: 'Bravo Org' });
@@ -461,5 +511,15 @@ describe("cross-organisation sweep: A's owner against B", () => {
 
   it("leaves every one of B's rows exactly as it was", async () => {
     expect(await snapshotBravo()).toEqual(before);
+  });
+
+  it("leaves B's queued mail exactly as it was: same row, still pending, nothing sent", async () => {
+    const { rows } = await platform.query<{ id: string; status: string; sent_at: Date | null }>(
+      'select id, status, sent_at from email_outbox where org_id = $1',
+      [b.orgId],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ status: 'pending', sent_at: null });
+    expect((before.email_outbox as { id: string }[]).map((r) => r.id)).toEqual([rows[0]!.id]);
   });
 });

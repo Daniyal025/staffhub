@@ -12,6 +12,8 @@
 > Plans 01 and 02 are merged.
 >
 > 6 Dec 2026: Plan 03 (tenancy core) is built: every organisation's data is isolated by row-level security, and the seed creates two sample workspaces.
+>
+> 7 Dec 2026: Plan 04 (sign-up and sandboxes) is built: any organisation can create and verify its own workspace, 24-hour demo sandboxes are available, and all mail goes through a capped outbox.
 
 The spec covers four subsystems, so it ships as eleven plans. Each plan ends in working, tested software on `main`. Only Plan 01 is written in full now. Each later plan is written in detail when the one before it is merged, so it can use the real interfaces rather than guessed ones. The outlines below fix each plan's scope, its exit criteria and the skills that govern it.
 

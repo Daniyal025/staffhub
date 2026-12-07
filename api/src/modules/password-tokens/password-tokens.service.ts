@@ -98,12 +98,14 @@ export function createPasswordTokenService(deps: {
     if (!org) throw new Error(`organisation ${orgId} is not visible to this transaction`);
     const now = clock.now();
     const token = generateOrgToken(orgId);
+    // The mail carries the same expiry: held past it by a daily cap, it is never sent.
+    const expiresAt = new Date(now.getTime() + TTL_MS[purpose]);
     await invalidateOpenTokens(q, user.id, purpose, now);
     await insertPasswordToken(q, {
       userId: user.id,
       purpose,
       tokenHash: sha256Hex(token),
-      expiresAt: new Date(now.getTime() + TTL_MS[purpose]),
+      expiresAt,
       createdAt: now,
     });
     const base = env.APP_WEB_URL.replace(/\/+$/, '');
@@ -117,6 +119,7 @@ export function createPasswordTokenService(deps: {
           to: user.email,
           subject: "You're invited to StaffHub",
           body: `Hello ${user.fullName},\n\nYou have been invited to StaffHub. Set your password here (the link works once and expires in 72 hours):\n\n${base}/set-password?token=${token}\n\n${workspaceLine}\n`,
+          expiresAt,
         },
         now,
       );
@@ -128,6 +131,7 @@ export function createPasswordTokenService(deps: {
           to: user.email,
           subject: 'Confirm your StaffHub workspace',
           body: `Hello ${user.fullName},\n\nConfirm your email address to open your StaffHub workspace, ${org.name}. The link works once and expires in 24 hours. When you open it, you will be asked for the password you chose when you signed up:\n\n${base}/verify-email?token=${token}\n\n${workspaceLine}\n\nIf you did not sign up for StaffHub, you can ignore this email.\n`,
+          expiresAt,
         },
         now,
       );
@@ -139,6 +143,7 @@ export function createPasswordTokenService(deps: {
           to: user.email,
           subject: 'Reset your StaffHub password',
           body: `Hello ${user.fullName},\n\nReset your StaffHub password here (the link works once and expires in 1 hour):\n\n${base}/reset-password?token=${token}\n\n${workspaceLine}\n\nIf you did not ask for this, you can ignore this email.\n`,
+          expiresAt,
         },
         now,
       );

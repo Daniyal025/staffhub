@@ -12,12 +12,14 @@ export interface DispatchCounts {
   deferred: number;
   suppressed: number;
   failed: number;
+  /** Its link died while it waited, so it was dropped unsent. Expired rows never count toward a cap. */
+  expired: number;
 }
 
 export interface EmailDispatcher {
   /**
-   * Takes the due pending rows, up to BATCH_SIZE, and sends, suppresses or defers each one under the
-   * daily caps. Reports what happened to them.
+   * Takes the due pending rows, up to BATCH_SIZE, and sends, suppresses, expires or defers each one
+   * under the daily caps. Reports what happened to them.
    */
   runOnce(): Promise<DispatchCounts>;
   /** Runs a pass every MAIL_DISPATCH_INTERVAL_MS. Passes never overlap. */
@@ -44,6 +46,8 @@ interface DueRow {
   attempts: number;
   /** The row's workspace is a sandbox or suspended: it sends no mail. */
   suppress: boolean;
+  /** The link in the mail has died (expires_at has passed): it would arrive useless. */
+  expired: boolean;
 }
 
 /**
@@ -92,19 +96,22 @@ export function createEmailDispatcher(deps: {
   let running = false;
 
   async function runOnce(): Promise<DispatchCounts> {
-    const counts: DispatchCounts = { sent: 0, deferred: 0, suppressed: 0, failed: 0 };
+    const counts: DispatchCounts = { sent: 0, deferred: 0, suppressed: 0, failed: 0, expired: 0 };
     // SKIP LOCKED: a concurrent pass takes other rows (or none) instead of sending these twice.
     // The locks last until commit, and by then a sent row is no longer pending. If the commit
     // fails, the batch is pending again and goes out again: delivery is at least once.
     await platform.withTransaction(async (tx) => {
       const now = clock.now();
+      // created_at breaks ties: rows held to the same moment (the next midnight, after a cap) go
+      // out in the order they were queued.
       const { rows } = await tx.query<DueRow>(
         `select o.id, o.org_id, o.kind, o.to_address, o.subject, o.body, o.attempts,
-                coalesce(org.is_sandbox or org.status = 'suspended', false) as suppress
+                coalesce(org.is_sandbox or org.status = 'suspended', false) as suppress,
+                coalesce(o.expires_at <= $1, false) as expired
            from email_outbox o
            left join organizations org on org.id = o.org_id
           where o.status = 'pending' and o.send_after <= $1
-          order by o.send_after, o.id
+          order by o.send_after, o.created_at, o.id
           limit $2
           for update of o skip locked`,
         [now, BATCH_SIZE],
@@ -138,13 +145,22 @@ export function createEmailDispatcher(deps: {
           continue;
         }
 
+        // Before the cap check, so a dead link never spends or waits for a slot.
+        if (row.expired) {
+          await tx.query(`update email_outbox set status = 'expired', body = null where id = $1`, [
+            row.id,
+          ]);
+          counts.expired += 1;
+          continue;
+        }
+
         // Checked row by row, so the sends earlier in this pass count too.
         const overCap =
           globalSent >= env.MAIL_DAILY_CAP_GLOBAL ||
           (row.org_id !== null &&
             (orgSent.get(row.org_id) ?? 0) >= env.MAIL_DAILY_CAP_PER_WORKSPACE);
         if (overCap) {
-          // Never dropped: it waits for the next UTC day.
+          // Never dropped: it waits for the next UTC day, and is expired then if its link has died.
           await tx.query('update email_outbox set send_after = $2 where id = $1', [
             row.id,
             tomorrow,

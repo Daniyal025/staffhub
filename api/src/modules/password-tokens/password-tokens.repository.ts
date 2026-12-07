@@ -80,6 +80,19 @@ export async function hasTokenCreatedSince(
   return (rowCount ?? 0) > 0;
 }
 
+/** How many tokens of this purpose the user has ever been issued, used or not. */
+export async function countTokens(
+  q: Queryable,
+  userId: string,
+  purpose: PasswordTokenPurpose,
+): Promise<number> {
+  const { rows } = await q.query<{ n: number }>(
+    `select count(*)::int as n from password_tokens where user_id = $1 and purpose = $2`,
+    [userId, purpose],
+  );
+  return rows[0]?.n ?? 0;
+}
+
 /** Marks the user's unused tokens of one purpose as used, so only the newest link works. */
 export async function invalidateOpenTokens(
   q: Queryable,

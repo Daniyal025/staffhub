@@ -41,7 +41,12 @@ describe('OpenAPI', () => {
     expect(members.items).toEqual({ $ref: '#/components/schemas/UserSummary' });
   });
 
-  it('requires the sign-up password to verify a workspace', () => {
+  it('declares the statuses and fields the sign-up routes take', () => {
+    interface Operation {
+      description?: string;
+      responses: Record<string, unknown>;
+    }
+    const paths = buildOpenApiDocument().paths as Record<string, { post: Operation }>;
     const schemas = buildOpenApiDocument().components?.schemas as Record<
       string,
       {
@@ -49,6 +54,14 @@ describe('OpenAPI', () => {
         properties?: Record<string, { minLength?: number; maxLength?: number }>;
       }
     >;
+
+    expect(Object.keys(paths['/api/v1/signup/resend']!.post.responses).sort()).toEqual([
+      '202',
+      '400',
+      '403',
+      '429',
+    ]);
+    expect(schemas.ResendVerificationRequest?.required).toContain('turnstileToken');
 
     expect([...(schemas.VerifyEmailRequest?.required ?? [])].sort()).toEqual(['password', 'token']);
     expect(schemas.VerifyEmailRequest?.properties?.password).toMatchObject({

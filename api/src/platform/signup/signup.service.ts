@@ -1,3 +1,4 @@
+import type { Env } from '../../config/env';
 import type { Db } from '../../db/db';
 import { recordAudit } from '../../lib/audit';
 import type { Clock } from '../../lib/clock';
@@ -12,6 +13,7 @@ import type { AuthResult, AuthService } from '../../modules/auth/auth.service';
 import { insertDepartment } from '../../modules/departments/departments.repository';
 import { touchLastActive } from '../../modules/organization/organization.repository';
 import {
+  countTokens,
   findPasswordToken,
   findPasswordTokenForUpdate,
   hasTokenCreatedSince,
@@ -58,11 +60,15 @@ export interface SignupService {
    * stranger signed up with their address.
    */
   verify(token: string, password: string, userAgent?: string): Promise<AuthResult>;
-  /** Mails a fresh link to a pending workspace's owner. Silent for everyone else. */
+  /**
+   * Mails a fresh link to a pending workspace's owner, at most SIGNUP_VERIFY_MAILS_MAX links in
+   * all. Silent for everyone else.
+   */
   resend(workspace: string, email: string): Promise<void>;
 }
 
 export interface SignupDeps {
+  env: Pick<Env, 'SIGNUP_VERIFY_MAILS_MAX'>;
   db: Db;
   platform: PlatformDb;
   clock: Clock;
@@ -91,7 +97,7 @@ const isUniqueViolation = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && (error as { code?: unknown }).code === '23505';
 
 export function createSignupService(deps: SignupDeps): SignupService {
-  const { db, platform, clock, logger, auth, passwordTokens } = deps;
+  const { env, db, platform, clock, logger, auth, passwordTokens } = deps;
 
   /** The active user a usable verification token belongs to, or null. Reads only. */
   async function verifiableOwner(orgId: string, tokenHash: string): Promise<UserRow | null> {
@@ -229,6 +235,10 @@ export function createSignupService(deps: SignupDeps): SignupService {
         await lockUser(tx, owner.id, 'update');
         const since = new Date(clock.now().getTime() - VERIFICATION_RESEND_COOLDOWN_MS);
         if (await hasTokenCreatedSince(tx, owner.id, 'verify_email', since)) return;
+        // A lifetime cap per workspace, the sign-up mail included, so resends cannot drain the
+        // global mail budget. Past it the answer is still 202.
+        const issued = await countTokens(tx, owner.id, 'verify_email');
+        if (issued >= env.SIGNUP_VERIFY_MAILS_MAX) return;
         // issue() marks the open verify_email tokens used first, so only the newest link works.
         await passwordTokens.issue(tx, org.id, owner, 'verify_email');
       });

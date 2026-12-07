@@ -70,11 +70,11 @@ registry.registerPath({
   tags: ['Sign-up'],
   summary: 'Email a new verification link',
   description:
-    'Always answers 202, so it never reveals workspaces or addresses. Only the owner of a workspace waiting for verification gets a link, at most once per 5 minutes; the new link replaces the old one.',
+    'Checks the Turnstile token first (403 BOT_CHECK_FAILED), then the body. Otherwise always answers 202, so it never reveals workspaces or addresses. Only the owner of a workspace waiting for verification gets a link, at most once per 5 minutes and at most SIGNUP_VERIFY_MAILS_MAX links (default 5) in all, the sign-up mail included; the new link replaces the old one.',
   request: { body: json(resendVerificationBody) },
   responses: {
     202: { description: 'Accepted', ...json(z.object({})) },
-    ...problemResponses(400, 429),
+    ...problemResponses(400, 403, 429),
   },
 });
 

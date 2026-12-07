@@ -7,6 +7,11 @@ export interface OutboxMessage {
   to: string;
   subject: string;
   body: string;
+  /**
+   * When the link in the mail dies. A row still queued then is marked expired and never sent.
+   * Leave out for mail whose content does not expire.
+   */
+  expiresAt?: Date;
 }
 
 /**
@@ -15,8 +20,8 @@ export interface OutboxMessage {
  */
 export async function enqueueEmail(q: Queryable, message: OutboxMessage, now: Date): Promise<void> {
   await q.query(
-    `insert into email_outbox (kind, to_address, subject, body, send_after, created_at)
-     values ($1, $2, $3, $4, $5, $5)`,
-    [message.kind, message.to, message.subject, message.body, now],
+    `insert into email_outbox (kind, to_address, subject, body, send_after, created_at, expires_at)
+     values ($1, $2, $3, $4, $5, $5, $6)`,
+    [message.kind, message.to, message.subject, message.body, now, message.expiresAt ?? null],
   );
 }

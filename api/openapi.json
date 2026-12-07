@@ -1258,11 +1258,18 @@
           },
           "email": {
             "type": "string"
+          },
+          "turnstileToken": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "Cloudflare Turnstile token"
           }
         },
         "required": [
           "workspace",
-          "email"
+          "email",
+          "turnstileToken"
         ]
       },
       "SandboxSession": {
@@ -3984,7 +3991,7 @@
           "Sign-up"
         ],
         "summary": "Email a new verification link",
-        "description": "Always answers 202, so it never reveals workspaces or addresses. Only the owner of a workspace waiting for verification gets a link, at most once per 5 minutes; the new link replaces the old one.",
+        "description": "Checks the Turnstile token first (403 BOT_CHECK_FAILED), then the body. Otherwise always answers 202, so it never reveals workspaces or addresses. Only the owner of a workspace waiting for verification gets a link, at most once per 5 minutes and at most SIGNUP_VERIFY_MAILS_MAX links (default 5) in all, the sign-up mail included; the new link replaces the old one.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4008,6 +4015,16 @@
           },
           "400": {
             "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
             "content": {
               "application/problem+json": {
                 "schema": {

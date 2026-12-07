@@ -68,7 +68,7 @@ const verify = (token: string, password: string = BODY.password): request.Test =
 const resend = (overrides: Record<string, unknown> = {}): request.Test =>
   request(app)
     .post('/api/v1/signup/resend')
-    .send({ workspace: BODY.workspace, email: BODY.email, ...overrides });
+    .send({ workspace: BODY.workspace, email: BODY.email, turnstileToken: 'pass', ...overrides });
 
 async function orgStatus(slug: string): Promise<string | undefined> {
   return (await orgBySlug(slug))?.status;
@@ -270,6 +270,7 @@ describe('POST /api/v1/signup', () => {
       platform,
       clock,
       logger: createLogger(env),
+      env,
       auth: createAuthService({ db, clock, env, storage: createTestStorage() }),
       passwordTokens: {
         ...passwordTokens,
@@ -467,5 +468,58 @@ describe('POST /api/v1/signup/resend', () => {
     clock.advance(10 * 60_000);
     await resend().expect(202);
     expect(await deliverQueuedMail(clock)).toEqual([]);
+  });
+
+  it('a pending workspace gets at most 5 verification mails in total, the first included', async () => {
+    const tokens = [await signUpAndGetToken()];
+    for (let n = 2; n <= 5; n++) {
+      clock.advance(6 * 60_000);
+      await resend().expect(202);
+      tokens.push(tokenIn(lastTo(await deliverQueuedMail(clock), BODY.email)));
+    }
+    expect(new Set(tokens).size).toBe(5);
+    expect(await verifyTokenCount(BODY.email)).toEqual({ total: 5, open: 1 });
+
+    // The sixth answers exactly like the others and queues nothing, now or later.
+    for (const minutes of [6, 60, 24 * 60]) {
+      clock.advance(minutes * 60_000);
+      const res = await resend().expect(202);
+      expect(res.body).toEqual({});
+      expect(await deliverQueuedMail(clock)).toEqual([]);
+    }
+    expect(await verifyTokenCount(BODY.email)).toEqual({ total: 5, open: 1 });
+  });
+
+  it('the newest link still verifies once the resend cap is reached', async () => {
+    await signUpAndGetToken();
+    let newest = '';
+    for (let n = 2; n <= 6; n++) {
+      clock.advance(6 * 60_000);
+      await resend().expect(202);
+      const mail = lastTo(await deliverQueuedMail(clock), BODY.email);
+      if (mail) newest = tokenIn(mail);
+    }
+    await verify(newest).expect(200);
+  });
+
+  it('resend checks the Turnstile token before anything else and answers 403 BOT_CHECK_FAILED', async () => {
+    await signUpAndGetToken();
+    clock.advance(6 * 60_000);
+    for (const overrides of [
+      { turnstileToken: 'nope' },
+      { turnstileToken: undefined },
+      { turnstileToken: '' },
+      // Before validation: an invalid body with a bad token is still 403.
+      { turnstileToken: 'nope', email: 'not-an-email' },
+    ]) {
+      const res = await resend(overrides).expect(403);
+      expect(code(res)).toBe('BOT_CHECK_FAILED');
+    }
+    expect(await deliverQueuedMail(clock)).toEqual([]);
+    expect(await verifyTokenCount(BODY.email)).toEqual({ total: 1, open: 1 });
+
+    // With a passing token the same request queues a link.
+    await resend().expect(202);
+    expect(await deliverQueuedMail(clock)).toHaveLength(1);
   });
 });

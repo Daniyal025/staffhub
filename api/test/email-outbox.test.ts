@@ -26,6 +26,7 @@ const db = getTestDb();
 const platform = getPlatformTestDb();
 const NOW = '2026-12-02T09:00:00.000Z';
 const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
 
 interface OutboxRow {
   org_id: string | null;
@@ -38,13 +39,14 @@ interface OutboxRow {
   send_after: Date;
   created_at: Date;
   sent_at: Date | null;
+  expires_at: Date | null;
   last_error: string | null;
 }
 
 async function outbox(): Promise<OutboxRow[]> {
   const { rows } = await platform.query<OutboxRow>(
     `select org_id, kind, to_address, subject, body, status, attempts, send_after, created_at, sent_at,
-            last_error
+            expires_at, last_error
        from email_outbox order by created_at, to_address`,
   );
   return rows;
@@ -79,7 +81,7 @@ function within<T>(promise: Promise<T>, ms = 2000): Promise<T | 'still running'>
   return Promise.race([promise, pause(ms).then(() => 'still running' as const)]);
 }
 
-const EMPTY_PASS = { sent: 0, deferred: 0, suppressed: 0, failed: 0 };
+const EMPTY_PASS = { sent: 0, deferred: 0, suppressed: 0, failed: 0, expired: 0 };
 /** The UTC midnight after NOW. */
 const NEXT_MIDNIGHT = '2026-12-03T00:00:00.000Z';
 const ORG_TOKEN = `${TEST_ORG_ID}.${'Ab3_-'.repeat(8)}xyz`;
@@ -147,6 +149,8 @@ describe('email outbox', () => {
       send_after: new Date(NOW),
       created_at: new Date(NOW),
       sent_at: null,
+      // The invite link's own lifetime: past it the mail is never sent.
+      expires_at: new Date(new Date(NOW).getTime() + 72 * HOUR_MS),
     });
     expect(queued?.body).toMatch(/\/set-password\?token=/);
 
@@ -202,6 +206,8 @@ describe('email outbox', () => {
         status: 'pending',
         created_at: new Date(NOW),
         send_after: new Date(NOW),
+        // The list carries no link that dies.
+        expires_at: null,
       },
     ]);
 
@@ -307,13 +313,13 @@ describe('email outbox', () => {
     const mailer = new CapturingMailer();
     const dispatcher = dispatcherWith(mailer);
 
-    expect(await dispatcher.runOnce()).toEqual({ sent: 20, deferred: 0, suppressed: 0, failed: 0 });
+    expect(await dispatcher.runOnce()).toEqual({ ...EMPTY_PASS, sent: 20 });
     // The oldest rows go first: p24 was queued earliest.
     expect(mailer.sent[0]?.to).toBe('p24@staffhub.test');
     expect(mailer.sent.map((m) => m.to)).not.toContain('p00@staffhub.test');
 
-    expect(await dispatcher.runOnce()).toEqual({ sent: 5, deferred: 0, suppressed: 0, failed: 0 });
-    expect(await dispatcher.runOnce()).toEqual({ sent: 0, deferred: 0, suppressed: 0, failed: 0 });
+    expect(await dispatcher.runOnce()).toEqual({ ...EMPTY_PASS, sent: 5 });
+    expect(await dispatcher.runOnce()).toEqual(EMPTY_PASS);
     expect(mailer.sent.map((m) => m.to)).not.toContain('later@staffhub.test');
     expect((await outbox()).filter((row) => row.status === 'pending')).toMatchObject([
       { to_address: 'later@staffhub.test' },
@@ -340,7 +346,7 @@ describe('email outbox', () => {
       env: testEnv,
     });
 
-    expect(await dispatcher.runOnce()).toEqual({ sent: 0, deferred: 1, suppressed: 0, failed: 0 });
+    expect(await dispatcher.runOnce()).toEqual({ ...EMPTY_PASS, deferred: 1 });
 
     expect(await outbox()).toMatchObject([
       { status: 'pending', attempts: 1, body: 'Body for bounce@staffhub.test', sent_at: null },
@@ -580,6 +586,137 @@ describe('email outbox', () => {
     // ...and their backoff moves them out of the way of the next one.
     expect(await dispatcher.runOnce()).toEqual({ ...EMPTY_PASS, sent: 1 });
     expect(sent).toEqual(['good@staffhub.test']);
+  });
+
+  it('rows due at the same moment go out in the order they were queued', async () => {
+    // As after a cap: every deferred row shares the next midnight as send_after.
+    const start = new Date(NOW).getTime();
+    for (let i = 0; i < 25; i++) {
+      await queue(
+        `q${String(i).padStart(2, '0')}@staffhub.test`,
+        new Date(start - (25 - i) * MINUTE_MS),
+      );
+    }
+    await platform.query('update email_outbox set send_after = $1', [new Date(NOW)]);
+    const mailer = new CapturingMailer();
+
+    expect(await dispatcherWith(mailer).runOnce()).toEqual({ ...EMPTY_PASS, sent: 20 });
+    expect(mailer.sent.map((m) => m.to)).toEqual(
+      Array.from({ length: 20 }, (_, i) => `q${String(i).padStart(2, '0')}@staffhub.test`),
+    );
+  });
+
+  it('a reset mail held past its 1-hour link ends expired: never sent, body cleared', async () => {
+    const clock = new FixedClock(NOW);
+    const { app } = buildTestApp({ clock });
+    const { user } = await createUser(db, { email: 'late@staffhub.test' });
+    // The workspace has used its day's mail, so the reset waits for the next UTC midnight.
+    await seedSent(TEST_ORG_ID, 200, '2026-12-02T00:00:00.000Z');
+    await request(app)
+      .post('/api/v1/auth/forgot-password')
+      .send({ workspace: 'test-org', email: user.email })
+      .expect(202);
+    expect(await rowFor(user.email)).toMatchObject({
+      kind: 'reset',
+      status: 'pending',
+      expires_at: new Date(new Date(NOW).getTime() + HOUR_MS),
+    });
+
+    const mailer = new CapturingMailer();
+    const dispatcher = dispatcherWith(mailer, clock);
+    expect(await dispatcher.runOnce()).toEqual({ ...EMPTY_PASS, deferred: 1 });
+    expect(await rowFor(user.email)).toMatchObject({
+      status: 'pending',
+      send_after: new Date(NEXT_MIDNIGHT),
+    });
+
+    // At midnight the link is long dead, so the mail is dropped instead of sent.
+    clock.advance(15 * HOUR_MS);
+    expect(await dispatcher.runOnce()).toEqual({ ...EMPTY_PASS, expired: 1 });
+    expect(mailer.sent).toEqual([]);
+    expect(await rowFor(user.email)).toMatchObject({
+      status: 'expired',
+      body: null,
+      sent_at: null,
+      attempts: 0,
+    });
+    expect(await dispatcher.runOnce()).toEqual(EMPTY_PASS);
+  });
+
+  it('a row due exactly when its link dies is expired, not sent', async () => {
+    const at = new Date(NOW);
+    await db
+      .forOrg(TEST_ORG_ID)
+      .withTransaction((tx) =>
+        enqueueEmail(
+          tx,
+          { kind: 'reset', to: 'edge@staffhub.test', subject: 's', body: 'b', expiresAt: at },
+          at,
+        ),
+      );
+    const mailer = new CapturingMailer();
+    expect(await dispatcherWith(mailer).runOnce()).toEqual({ ...EMPTY_PASS, expired: 1 });
+    expect(mailer.sent).toEqual([]);
+  });
+
+  it('expired rows never count against the daily caps', async () => {
+    // One send left for the workspace today.
+    await seedSent(TEST_ORG_ID, 199, '2026-12-02T08:00:00.000Z');
+    const start = new Date(NOW).getTime();
+    const queueDead = (to: string, at: number) =>
+      db
+        .forOrg(TEST_ORG_ID)
+        .withTransaction((tx) =>
+          enqueueEmail(
+            tx,
+            { kind: 'reset', to, subject: 's', body: 'b', expiresAt: new Date(start - 1) },
+            new Date(at),
+          ),
+        );
+    // Two dead rows ahead of a live one in the queue.
+    await queueDead('dead-1@staffhub.test', start - 3 * HOUR_MS);
+    await queueDead('dead-2@staffhub.test', start - 2 * HOUR_MS);
+    await queue('live@staffhub.test', new Date(start - HOUR_MS));
+    const mailer = new CapturingMailer();
+    const dispatcher = dispatcherWith(mailer);
+
+    expect(await dispatcher.runOnce()).toEqual({ ...EMPTY_PASS, sent: 1, expired: 2 });
+    expect(mailer.sent.map((m) => m.to)).toEqual(['live@staffhub.test']);
+
+    // The cap is now reached by sends alone; the expired rows did not take a slot either way.
+    await queue('next@staffhub.test', new Date(start));
+    expect(await dispatcher.runOnce()).toEqual({ ...EMPTY_PASS, deferred: 1 });
+    const { rows } = await platform.query<{ status: string; n: number }>(
+      `select status, count(*)::int as n from email_outbox where org_id = $1 group by status
+        order by status`,
+      [TEST_ORG_ID],
+    );
+    expect(rows).toEqual([
+      { status: 'expired', n: 2 },
+      { status: 'pending', n: 1 },
+      { status: 'sent', n: 200 },
+    ]);
+  });
+
+  it('a verification mail carries its link expiry', async () => {
+    const clock = new FixedClock(NOW);
+    const { app } = buildTestApp({ clock });
+    await request(app)
+      .post('/api/v1/signup')
+      .send({
+        organizationName: 'Expiry Test',
+        workspace: 'expiry-test',
+        template: 'company',
+        fullName: 'Exp Iry',
+        email: 'exp@expiry.test',
+        password: 'Correct-Horse-1',
+        turnstileToken: 'pass',
+      })
+      .expect(202);
+    expect(await rowFor('exp@expiry.test')).toMatchObject({
+      kind: 'verify_email',
+      expires_at: new Date(new Date(NOW).getTime() + 24 * HOUR_MS),
+    });
   });
 
   it('a pending row always has a body', async () => {

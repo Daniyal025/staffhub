@@ -56,6 +56,8 @@ const envSchema = z
     INVITES_PER_WORKSPACE_PER_DAY: z.coerce.number().int().positive().default(100),
     /** Sign-ups accepted per client IP in 24 hours. */
     SIGNUP_IP_LIMIT_PER_DAY: z.coerce.number().int().positive().default(3),
+    /** Verification mails a pending workspace may get, the first included; later resends do nothing. */
+    SIGNUP_VERIFY_MAILS_MAX: z.coerce.number().int().positive().default(5),
     /** Demo sandboxes created per client IP in one hour. */
     SANDBOX_IP_LIMIT_PER_HOUR: z.coerce.number().int().positive().default(3),
     /** Sandboxes that may be live (not yet expired) at once; past it, demo requests answer 503. */

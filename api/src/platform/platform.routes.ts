@@ -50,6 +50,7 @@ export function createPlatformRouter(deps: PlatformRouterDeps): Router {
   const { env, db, platform, clock, logger, botCheck, storage } = deps;
   const auth = createAuthService({ db, clock, env, storage });
   const signup = createSignupService({
+    env,
     db,
     platform,
     clock,
@@ -98,9 +99,11 @@ export function createPlatformRouter(deps: PlatformRouterDeps): Router {
     },
   );
 
+  // Each resend queues mail, so it passes the bot check too, after the limits as sign-up does.
   router.post(
     '/signup/resend',
     ...createLoginRateLimiters(env),
+    requireBotCheck(botCheck),
     validate({ body: resendVerificationBody }),
     async (req, res) => {
       const { workspace, email } = req.body as ResendVerificationBody;

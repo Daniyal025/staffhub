@@ -41,7 +41,7 @@ export const verifyEmailBody = z
   .meta({ id: 'VerifyEmailRequest' });
 
 export const resendVerificationBody = z
-  .object({ workspace: workspaceSlug, email })
+  .object({ workspace: workspaceSlug, email, turnstileToken })
   .meta({ id: 'ResendVerificationRequest' });
 
 export type SignupBody = z.infer<typeof signupBody>;

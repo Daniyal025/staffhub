@@ -54,6 +54,8 @@ const envSchema = z
     FILES_SIGNING_SECRET: z.string().min(32, 'must be at least 32 characters'),
     /** Invitations one workspace may send per UTC day. */
     INVITES_PER_WORKSPACE_PER_DAY: z.coerce.number().int().positive().default(100),
+    /** Sign-ups accepted per client IP in 24 hours. */
+    SIGNUP_IP_LIMIT_PER_DAY: z.coerce.number().int().positive().default(3),
     /** Cloudflare Turnstile secret for the sign-up and sandbox bot check. */
     TURNSTILE_SECRET_KEY: z.preprocess(
       (value) => (value === '' ? undefined : value),

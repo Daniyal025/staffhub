@@ -1127,6 +1127,106 @@
           "available",
           "reason"
         ]
+      },
+      "SignupAccepted": {
+        "type": "object",
+        "properties": {
+          "workspace": {
+            "type": "string",
+            "description": "The workspace created, lower-cased"
+          }
+        },
+        "required": [
+          "workspace"
+        ]
+      },
+      "SignupRequest": {
+        "type": "object",
+        "properties": {
+          "organizationName": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "workspace": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 32,
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "description": "The workspace name to claim. Reserved names and the demo- prefix answer 422 WORKSPACE_RESERVED."
+          },
+          "template": {
+            "type": "string",
+            "enum": [
+              "company",
+              "healthcare",
+              "education",
+              "other"
+            ],
+            "description": "Seeds the starting departments"
+          },
+          "fullName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "email": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 128
+          },
+          "turnstileToken": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "Cloudflare Turnstile token"
+          }
+        },
+        "required": [
+          "organizationName",
+          "workspace",
+          "template",
+          "fullName",
+          "email",
+          "password",
+          "turnstileToken"
+        ]
+      },
+      "VerifyEmailRequest": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Token from the emailed link"
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "ResendVerificationRequest": {
+        "type": "object",
+        "properties": {
+          "workspace": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 32,
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "description": "The organisation workspace name, for example \"acme\""
+          },
+          "email": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspace",
+          "email"
+        ]
       }
     },
     "parameters": {}
@@ -3572,6 +3672,177 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/WorkspaceAvailability"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/signup": {
+      "post": {
+        "tags": [
+          "Sign-up"
+        ],
+        "summary": "Create a workspace and its owner",
+        "description": "Checks the Turnstile token first (403 BOT_CHECK_FAILED), then the body. Creates the workspace in pending_verification with the owner and the template departments, and emails the owner a verification link valid for 24 hours. No session is issued until the link is used. A reserved or demo- name answers 422 WORKSPACE_RESERVED; a taken name 409 WORKSPACE_TAKEN; an email that already owns a workspace waiting for verification 409 SIGNUP_PENDING. Limited to SIGNUP_IP_LIMIT_PER_DAY sign-ups per IP (default 3) in 24 hours.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Workspace created; verification email queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignupAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Business rule violated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/signup/verify": {
+      "post": {
+        "tags": [
+          "Sign-up"
+        ],
+        "summary": "Confirm the owner email, open the workspace and sign the owner in",
+        "description": "Spends the emailed token, activates the workspace and answers with a session like login. The refresh token is always set as the staffhub_rt cookie. A used, expired, edited or unknown token answers 400 VERIFICATION_TOKEN_INVALID.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyEmailRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/signup/resend": {
+      "post": {
+        "tags": [
+          "Sign-up"
+        ],
+        "summary": "Email a new verification link",
+        "description": "Always answers 202, so it never reveals workspaces or addresses. Only the owner of a workspace waiting for verification gets a link, at most once per 5 minutes; the new link replaces the old one.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResendVerificationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }

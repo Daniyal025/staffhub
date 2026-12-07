@@ -14,7 +14,7 @@ import {
   type LoginBody,
   type RefreshBody,
 } from './auth.schemas';
-import { createAuthService, type AuthResult } from './auth.service';
+import { createAuthService, type AuthResult, type TokenPair } from './auth.service';
 
 export const REFRESH_COOKIE = 'staffhub_rt';
 export const REFRESH_COOKIE_PATH = '/api/v1/auth';
@@ -31,6 +31,14 @@ const userAgent = (req: Request): string | undefined => req.get('user-agent')?.s
 
 function cookieOptions(env: Env): CookieOptions {
   return { httpOnly: true, sameSite: 'lax', secure: env.COOKIE_SECURE, path: REFRESH_COOKIE_PATH };
+}
+
+/** Sets the httpOnly refresh cookie that web clients present to /auth/refresh. */
+export function setRefreshCookie(res: Response, env: Env, tokens: TokenPair): void {
+  res.cookie(REFRESH_COOKIE, tokens.refreshToken, {
+    ...cookieOptions(env),
+    expires: new Date(tokens.refreshTokenExpiresAt),
+  });
 }
 
 function cookieToken(req: Request): string | undefined {
@@ -55,10 +63,7 @@ export function createAuthRouter({ env, db, clock, storage }: Deps): Router {
       body.refreshToken = tokens.refreshToken;
       body.refreshTokenExpiresAt = tokens.refreshTokenExpiresAt;
     } else {
-      res.cookie(REFRESH_COOKIE, tokens.refreshToken, {
-        ...cookieOptions(env),
-        expires: new Date(tokens.refreshTokenExpiresAt),
-      });
+      setRefreshCookie(res, env, tokens);
     }
     res.status(200).json(body);
   }

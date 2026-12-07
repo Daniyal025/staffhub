@@ -52,6 +52,12 @@ export interface AuthService {
   }): Promise<AuthResult>;
   refresh(refreshToken: string, userAgent?: string): Promise<AuthResult>;
   logout(refreshToken: string | undefined): Promise<void>;
+  /**
+   * Starts a new session (a new refresh family) for a user already proven to be who they say,
+   * on the caller's transaction. Login calls it after the password check; email verification
+   * after the token check.
+   */
+  startSession(q: Queryable, orgId: string, user: UserRow, userAgent?: string): Promise<AuthResult>;
   logoutAll(orgId: string, userId: string): Promise<void>;
   /** The caller's public profile. Throws 401 ACCOUNT_DISABLED if missing or inactive. */
   getUser(orgId: string, userId: string): Promise<PublicUser>;
@@ -109,6 +115,16 @@ export function createAuthService({ db, clock, env, storage }: Deps): AuthServic
         },
       },
     };
+  }
+
+  async function startSession(
+    q: Queryable,
+    orgId: string,
+    user: UserRow,
+    userAgent?: string,
+  ): Promise<AuthResult> {
+    const { result } = await issueSession(q, orgId, user, randomUUID(), userAgent);
+    return result;
   }
 
   async function recordReuse(q: Queryable, userId: string, familyId: string): Promise<void> {
@@ -184,11 +200,13 @@ export function createAuthService({ db, clock, env, storage }: Deps): AuthServic
         throw new AppError(403, 'ACCOUNT_DISABLED', 'This account has been deactivated');
       }
       return scoped.withTransaction(async (tx) => {
-        const { result } = await issueSession(tx, ref.orgId, user, randomUUID(), userAgent);
+        const result = await startSession(tx, ref.orgId, user, userAgent);
         await touchLastActive(tx, clock.now());
         return result;
       });
     },
+
+    startSession,
 
     async refresh(refreshToken, userAgent) {
       const parsed = parseOrgToken(refreshToken);
@@ -238,8 +256,7 @@ export function createAuthService({ db, clock, env, storage }: Deps): AuthServic
         await lockUser(tx, user.id, 'update');
         await updatePasswordHash(tx, user.id, newHash);
         await revokeAllForUser(tx, user.id, 'password_changed', clock.now());
-        const { result } = await issueSession(tx, orgId, user, randomUUID(), userAgent);
-        return result;
+        return startSession(tx, orgId, user, userAgent);
       });
     },
   };

@@ -25,12 +25,13 @@ const botCheck = env.TURNSTILE_SECRET_KEY
   : createAllowAllBotCheck(logger);
 
 const files = { dir: env.UPLOADS_DIR, secret: env.FILES_SIGNING_SECRET };
+const storage = createLocalStorage({ ...files, publicBaseUrl: env.PUBLIC_API_URL });
 const app = createApp({
   env,
   db,
   clock: systemClock,
   logger,
-  storage: createLocalStorage({ ...files, publicBaseUrl: env.PUBLIC_API_URL }),
+  storage,
   files,
   platformRouter: createPlatformRouter({
     env,
@@ -39,6 +40,7 @@ const app = createApp({
     clock: systemClock,
     logger,
     botCheck,
+    storage,
   }),
 });
 const server = app.listen(env.PORT, () => {

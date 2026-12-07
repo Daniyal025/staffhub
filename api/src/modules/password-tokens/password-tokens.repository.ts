@@ -1,6 +1,7 @@
 import type { Queryable } from '../../db/db';
 
-export type PasswordTokenPurpose = 'invite' | 'reset';
+/** invite and reset set a password; verify_email confirms a new workspace's owner at sign-up. */
+export type PasswordTokenPurpose = 'invite' | 'reset' | 'verify_email';
 
 export interface PasswordTokenRow {
   id: string;

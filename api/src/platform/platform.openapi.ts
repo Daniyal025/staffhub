@@ -1,5 +1,12 @@
 import { z } from 'zod';
+import { sessionResponse } from '../modules/auth/auth.schemas';
 import { problemResponses, registry } from '../openapi/registry';
+import {
+  resendVerificationBody,
+  signupAccepted,
+  signupBody,
+  verifyEmailBody,
+} from './signup/signup.schemas';
 
 const availabilitySchema = z
   .object({
@@ -23,5 +30,49 @@ registry.registerPath({
       content: { 'application/json': { schema: availabilitySchema } },
     },
     ...problemResponses(429),
+  },
+});
+
+const json = <T extends z.ZodType>(schema: T) => ({ content: { 'application/json': { schema } } });
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/v1/signup',
+  tags: ['Sign-up'],
+  summary: 'Create a workspace and its owner',
+  description:
+    'Checks the Turnstile token first (403 BOT_CHECK_FAILED), then the body. Creates the workspace in pending_verification with the owner and the template departments, and emails the owner a verification link valid for 24 hours. No session is issued until the link is used. A reserved or demo- name answers 422 WORKSPACE_RESERVED; a taken name 409 WORKSPACE_TAKEN; an email that already owns a workspace waiting for verification 409 SIGNUP_PENDING. Limited to SIGNUP_IP_LIMIT_PER_DAY sign-ups per IP (default 3) in 24 hours.',
+  request: { body: json(signupBody) },
+  responses: {
+    202: { description: 'Workspace created; verification email queued', ...json(signupAccepted) },
+    ...problemResponses(400, 403, 409, 422, 429),
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/v1/signup/verify',
+  tags: ['Sign-up'],
+  summary: 'Confirm the owner email, open the workspace and sign the owner in',
+  description:
+    'Spends the emailed token, activates the workspace and answers with a session like login. The refresh token is always set as the staffhub_rt cookie. A used, expired, edited or unknown token answers 400 VERIFICATION_TOKEN_INVALID.',
+  request: { body: json(verifyEmailBody) },
+  responses: {
+    200: { description: 'Signed in', ...json(sessionResponse) },
+    ...problemResponses(400),
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/v1/signup/resend',
+  tags: ['Sign-up'],
+  summary: 'Email a new verification link',
+  description:
+    'Always answers 202, so it never reveals workspaces or addresses. Only the owner of a workspace waiting for verification gets a link, at most once per 5 minutes; the new link replaces the old one.',
+  request: { body: json(resendVerificationBody) },
+  responses: {
+    202: { description: 'Accepted', ...json(z.object({})) },
+    ...problemResponses(400, 429),
   },
 });

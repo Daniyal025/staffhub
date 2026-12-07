@@ -15,6 +15,7 @@ export function buildTestApp(overrides: Partial<AppDeps> = {}): { app: Express; 
   const db = overrides.db ?? getTestDb();
   const clock = overrides.clock ?? new FixedClock(TEST_NOW);
   const logger = overrides.logger ?? createLogger(env);
+  const storage = overrides.storage ?? createTestStorage();
   const deps: AppDeps = {
     env,
     db,
@@ -27,8 +28,9 @@ export function buildTestApp(overrides: Partial<AppDeps> = {}): { app: Express; 
       clock,
       logger,
       botCheck: fakeBotCheck,
+      storage,
     }),
-    storage: createTestStorage(),
+    storage,
     files: { dir: TEST_STORAGE_DIR, secret: env.FILES_SIGNING_SECRET },
     ...overrides,
   };

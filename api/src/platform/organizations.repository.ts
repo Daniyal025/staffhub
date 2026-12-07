@@ -91,3 +91,46 @@ export async function deleteOrganization(q: Queryable, id: string): Promise<bool
   const { rowCount } = await q.query('delete from organizations where id = $1', [id]);
   return (rowCount ?? 0) > 0;
 }
+
+/** A new self-service workspace: pending_verification until its owner confirms their email. */
+export function insertPendingOrganization(
+  q: Queryable,
+  input: { slug: string; name: string; template: OrgTemplate },
+): Promise<OrganizationRow> {
+  return insertOrganization(q, { ...input, status: 'pending_verification' });
+}
+
+/** Opens a pending workspace. False when it is missing or not pending (already active included). */
+export async function activateOrganization(q: Queryable, id: string): Promise<boolean> {
+  const { rowCount } = await q.query(
+    `update organizations set status = 'active'
+      where id = $1 and status = 'pending_verification'`,
+    [id],
+  );
+  return (rowCount ?? 0) > 0;
+}
+
+/** The workspace with this slug (case-insensitive), in any status. */
+export async function findOrganizationBySlug(
+  q: Queryable,
+  slug: string,
+): Promise<OrganizationRow | null> {
+  const { rows } = await q.query<DbOrganization>(
+    `select ${COLUMNS} from organizations where slug = $1`,
+    [slug],
+  );
+  return rows[0] ? toOrganization(rows[0]) : null;
+}
+
+/** Whether the address (case-insensitive) owns a workspace still waiting for verification. */
+export async function hasPendingWorkspaceOwnedBy(q: Queryable, email: string): Promise<boolean> {
+  const { rowCount } = await q.query(
+    `select 1
+       from users u
+       join organizations o on o.id = u.org_id
+      where u.email = $1 and u.role = 'owner' and o.status = 'pending_verification'
+      limit 1`,
+    [email],
+  );
+  return (rowCount ?? 0) > 0;
+}

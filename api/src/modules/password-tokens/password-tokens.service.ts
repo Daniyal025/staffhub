@@ -29,12 +29,19 @@ import {
 } from './password-tokens.repository';
 
 const HOUR_MS = 3_600_000;
-const TTL_MS: Record<PasswordTokenPurpose, number> = { invite: 72 * HOUR_MS, reset: HOUR_MS };
+const TTL_MS: Record<PasswordTokenPurpose, number> = {
+  invite: 72 * HOUR_MS,
+  reset: HOUR_MS,
+  verify_email: 24 * HOUR_MS,
+};
 /** A self-service reset request issues at most one link per account in this window. */
 export const RESET_MAIL_COOLDOWN_MS = 5 * 60_000;
 
+/** The purposes whose links set a password; inspect and complete accept only these. */
+export type PasswordSettingPurpose = Exclude<PasswordTokenPurpose, 'verify_email'>;
+
 export interface PasswordTokenInfo {
-  purpose: PasswordTokenPurpose;
+  purpose: PasswordSettingPurpose;
   email: string;
   fullName: string;
   /** Where the user signs in once the password is set. */
@@ -62,8 +69,16 @@ export interface PasswordTokenService {
 const invalidToken = (): AppError =>
   new AppError(400, 'PASSWORD_TOKEN_INVALID', 'This link is invalid or has expired');
 
-function usable(row: PasswordTokenRow | null, now: Date): row is PasswordTokenRow {
-  return row !== null && row.usedAt === null && row.expiresAt.getTime() > now.getTime();
+type PasswordSettingToken = PasswordTokenRow & { purpose: PasswordSettingPurpose };
+
+/** Unused, unexpired and one that sets a password: a verify_email token never does. */
+function usable(row: PasswordTokenRow | null, now: Date): row is PasswordSettingToken {
+  return (
+    row !== null &&
+    row.purpose !== 'verify_email' &&
+    row.usedAt === null &&
+    row.expiresAt.getTime() > now.getTime()
+  );
 }
 
 export function createPasswordTokenService(deps: {
@@ -102,6 +117,17 @@ export function createPasswordTokenService(deps: {
           to: user.email,
           subject: "You're invited to StaffHub",
           body: `Hello ${user.fullName},\n\nYou have been invited to StaffHub. Set your password here (the link works once and expires in 72 hours):\n\n${base}/set-password?token=${token}\n\n${workspaceLine}\n`,
+        },
+        now,
+      );
+    } else if (purpose === 'verify_email') {
+      await enqueueEmail(
+        q,
+        {
+          kind: 'verify_email',
+          to: user.email,
+          subject: 'Confirm your StaffHub workspace',
+          body: `Hello ${user.fullName},\n\nConfirm your email address to open your StaffHub workspace, ${org.name}. The link works once and expires in 24 hours:\n\n${base}/verify-email?token=${token}\n\n${workspaceLine}\n\nIf you did not sign up for StaffHub, you can ignore this email.\n`,
         },
         now,
       );

@@ -435,6 +435,36 @@ describe('sandbox limits', () => {
     expect(rows.map((row) => row.status)).toEqual(['suppressed']);
   });
 
+  it('find-my-workspace never lists a sandbox and queues no list for a sandbox-only address', async () => {
+    const live = sessionOf(await createSandbox().expect(201));
+    const expired = sessionOf(await createSandbox().expect(201));
+    await platform.query('update organizations set expires_at = $2 where id = $1', [
+      expired.orgId,
+      clock.now(),
+    ]);
+    const find = (email: string): request.Test =>
+      request(app).post('/api/v1/workspaces/find').send({ email });
+
+    for (const email of [DEMO_ADMIN_EMAIL, DEMO_EMPLOYEE_EMAIL]) {
+      const res = await find(email).expect(202);
+      expect(res.body).toEqual({});
+    }
+    const { rows } = await platform.query<{ n: number }>(
+      `select count(*)::int as n from email_outbox where kind = 'workspace_list'`,
+    );
+    expect(rows[0]?.n).toBe(0);
+    expect(await deliverQueuedMail(clock)).toEqual([]);
+
+    // The same address in a real workspace still gets a list, naming only the real workspace.
+    await createUser(db, { email: DEMO_ADMIN_EMAIL });
+    await find(DEMO_ADMIN_EMAIL).expect(202);
+    const sent = await deliverQueuedMail(clock);
+    expect(sent.map((mail) => mail.to)).toEqual([DEMO_ADMIN_EMAIL]);
+    expect(sent[0]?.text).toContain('/w/test-org');
+    expect(sent[0]?.text).not.toContain(live.slug);
+    expect(sent[0]?.text).not.toContain(expired.slug);
+  });
+
   it('a 1.5 MB avatar is refused in a sandbox with 413 FILE_TOO_LARGE and accepted in a real workspace', async () => {
     const big = Buffer.concat([pngBuffer, Buffer.alloc(1_572_864 - pngBuffer.length)]);
     const owner = sessionOf(await createSandbox().expect(201));

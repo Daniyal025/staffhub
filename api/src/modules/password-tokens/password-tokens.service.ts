@@ -58,7 +58,7 @@ export interface PasswordTokenService {
   /** Marks every unused token of any purpose as used. Callers hold the user lock. */
   revokeOpenTokens(q: Queryable, userId: string, at: Date): Promise<void>;
   /**
-   * Queues a reset link for an active, non-demo user of an active workspace, at most once per
+   * Queues a reset link for an active user of an active workspace, at most once per
    * RESET_MAIL_COOLDOWN_MS per account. Silent for anyone else, and inside the cooldown.
    */
   requestReset(workspace: string, email: string): Promise<void>;

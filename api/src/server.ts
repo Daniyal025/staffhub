@@ -47,6 +47,13 @@ const server = app.listen(env.PORT, () => {
   logger.info({ port: env.PORT }, 'StaffHub API listening');
 });
 
+// The console mailer is the only transport so far, in every environment; a real one arrives with
+// deployment. Until then a production start says so loudly rather than refusing to run.
+if (env.NODE_ENV === 'production') {
+  logger.warn(
+    'No real mail transport is configured yet: queued mail is written to the log, not delivered',
+  );
+}
 const dispatcher = createEmailDispatcher({
   platform,
   mailer: createConsoleMailer(logger, { logFullText: env.MAIL_LOG_FULL_TEXT }),
@@ -64,6 +71,9 @@ function shutdown(signal: string): void {
       .then(() => Promise.all([db.close(), platform.close()]))
       .then(() => process.exit(0));
   });
+  // A dispatcher pass can outlast this (up to 20 sends of MAIL_SEND_TIMEOUT_MS each). Cut off
+  // mid-send, its transaction rolls back and those rows stay pending, so a message already handed
+  // to the mailer may go out again: delivery is at least once.
   setTimeout(() => process.exit(1), 10_000).unref();
 }
 

@@ -35,10 +35,10 @@ registry.registerPath({
   tags,
   summary: 'Rotate the refresh token and get a new access token',
   description:
-    'Each refresh token works once. Reusing one more than 30 s after rotation revokes the whole session (REFRESH_REUSED); within 30 s it returns REFRESH_RACE so the client can retry with the newer token.',
+    'Each refresh token works once. Reusing one more than 30 s after rotation revokes the whole session (REFRESH_REUSED); within 30 s it returns REFRESH_RACE so the client can retry with the newer token. A session whose workspace has closed answers 403: WORKSPACE_SUSPENDED for a suspended workspace, WORKSPACE_EXPIRED for a sandbox past its lifetime. The tokens are kept, so the session works again if a suspended workspace is restored.',
   security: [{ [refreshCookie.name]: [] }, {}],
   request: { headers: clientType, body: { ...json(refreshRequest), required: false } },
-  responses: { 200: session, ...problemResponses(400, 401) },
+  responses: { 200: session, ...problemResponses(400, 401, 403) },
 });
 
 registry.registerPath({

@@ -41,7 +41,7 @@ describe('OpenAPI', () => {
     expect(members.items).toEqual({ $ref: '#/components/schemas/UserSummary' });
   });
 
-  it('declares the statuses and fields the sign-up routes take', () => {
+  it('declares the statuses the sign-up and refresh routes can answer', () => {
     interface Operation {
       description?: string;
       responses: Record<string, unknown>;
@@ -54,6 +54,11 @@ describe('OpenAPI', () => {
         properties?: Record<string, { minLength?: number; maxLength?: number }>;
       }
     >;
+
+    const refresh = paths['/api/v1/auth/refresh']!.post;
+    expect(Object.keys(refresh.responses).sort()).toEqual(['200', '400', '401', '403']);
+    expect(refresh.description).toContain('WORKSPACE_EXPIRED');
+    expect(refresh.description).toContain('WORKSPACE_SUSPENDED');
 
     expect(Object.keys(paths['/api/v1/signup/resend']!.post.responses).sort()).toEqual([
       '202',

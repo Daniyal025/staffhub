@@ -48,12 +48,12 @@ registry.registerPath({
   tags,
   summary: 'Invite a user',
   description:
-    'Creates the user with no usable password and emails a set-password link valid for 72 hours.',
+    'Creates the user with no usable password and emails a set-password link valid for 72 hours. A workspace at its active-user limit is refused with USER_LIMIT_REACHED (422), and one that has sent its daily invitation limit with INVITE_LIMIT_REACHED (429).',
   security,
   request: { body: json(createAdminUserBody) },
   responses: {
     201: { description: 'Created', ...json(adminUserSchema) },
-    ...problemResponses(400, 401, 403, 409, 422),
+    ...problemResponses(400, 401, 403, 409, 422, 429),
   },
 });
 
@@ -107,12 +107,13 @@ registry.registerPath({
   path: '/api/v1/admin/users/{id}/reactivate',
   tags,
   summary: 'Reactivate a user',
-  description: 'Idempotent: an active user is returned unchanged.',
+  description:
+    'Idempotent: an active user is returned unchanged. A workspace at its active-user limit is refused with USER_LIMIT_REACHED (422).',
   security,
   request: { params: adminUserIdParams },
   responses: {
     200: { description: 'The reactivated user', ...json(adminUserSchema) },
-    ...problemResponses(400, 401, 403, 404),
+    ...problemResponses(400, 401, 403, 404, 422),
   },
 });
 

@@ -2574,7 +2574,7 @@
           "Admin: Users"
         ],
         "summary": "Invite a user",
-        "description": "Creates the user with no usable password and emails a set-password link valid for 72 hours.",
+        "description": "Creates the user with no usable password and emails a set-password link valid for 72 hours. A workspace at its active-user limit is refused with USER_LIMIT_REACHED (422), and one that has sent its daily invitation limit with INVITE_LIMIT_REACHED (429).",
         "security": [
           {
             "bearerAuth": []
@@ -2642,6 +2642,16 @@
           },
           "422": {
             "description": "Business rule violated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3028,7 +3038,7 @@
           "Admin: Users"
         ],
         "summary": "Reactivate a user",
-        "description": "Idempotent: an active user is returned unchanged.",
+        "description": "Idempotent: an active user is returned unchanged. A workspace at its active-user limit is refused with USER_LIMIT_REACHED (422).",
         "security": [
           {
             "bearerAuth": []
@@ -3088,6 +3098,16 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Business rule violated",
             "content": {
               "application/problem+json": {
                 "schema": {

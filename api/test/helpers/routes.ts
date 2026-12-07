@@ -14,6 +14,7 @@ export const PUBLIC_PATHS = new Set([
   '/api/v1/signup',
   '/api/v1/signup/verify',
   '/api/v1/signup/resend',
+  '/api/v1/sandboxes',
 ]);
 
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;

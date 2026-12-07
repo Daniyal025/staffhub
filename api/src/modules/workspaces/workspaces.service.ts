@@ -23,7 +23,7 @@ export function createWorkspaceService(deps: { db: Db; env: Env; clock: Clock })
 
   return {
     async lookup(slug) {
-      const ref = await resolveActiveWorkspace(db, slug);
+      const ref = await resolveActiveWorkspace(db, slug, clock.now());
       return { slug: ref.slug, name: ref.name };
     },
 

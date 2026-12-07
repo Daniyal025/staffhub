@@ -176,7 +176,7 @@ export function createAuthService({ db, clock, env, storage }: Deps): AuthServic
         return new AppError(401, 'ACCOUNT_DISABLED', 'This account has been deactivated');
       }
       // The tokens are kept: a suspended workspace may be restored.
-      const closed = sessionWorkspaceError(user.orgStatus);
+      const closed = sessionWorkspaceError(user, now);
       if (closed) return closed;
 
       const issued = await issueSession(tx, orgId, user, row.familyId, userAgent);
@@ -188,7 +188,7 @@ export function createAuthService({ db, clock, env, storage }: Deps): AuthServic
 
   return {
     async login({ workspace, email, password, userAgent }) {
-      const ref = await resolveActiveWorkspace(db, workspace);
+      const ref = await resolveActiveWorkspace(db, workspace, clock.now());
       const scoped = db.forOrg(ref.orgId);
       const user = await findUserByEmail(scoped, email.trim());
       if (!user) {

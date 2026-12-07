@@ -40,6 +40,7 @@ const STATUS_TEXT: Record<number, string> = {
   415: 'Unsupported file type',
   422: 'Business rule violated',
   429: 'Too many requests',
+  503: 'Temporarily unavailable',
 };
 
 /** Problem+json responses for the given status codes. */

@@ -12,6 +12,7 @@ import '../modules/departments/departments.openapi';
 import '../modules/users/admin-users.openapi';
 import '../modules/directory/directory.openapi';
 import '../modules/users/me.openapi';
+import '../modules/sandbox/sandbox.openapi';
 import '../platform/platform.openapi';
 
 type OpenApiDocument = ReturnType<OpenApiGeneratorV31['generateDocument']>;

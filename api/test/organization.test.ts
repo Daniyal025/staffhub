@@ -56,6 +56,8 @@ describe('GET /api/v1/organization', () => {
       slug: 'test-org',
       name: 'Test Organisation',
       template: 'company',
+      isSandbox: false,
+      expiresAt: null,
     });
 
     const theirs = await request(app)
@@ -67,6 +69,8 @@ describe('GET /api/v1/organization', () => {
       slug: 'other-org',
       name: 'Other Org',
       template: 'company',
+      isSandbox: false,
+      expiresAt: null,
     });
   });
 });

@@ -61,6 +61,7 @@ const SKIP = new Map<string, string>([
   ['PATCH /api/v1/me/profile', "edits only the caller's own contact details; takes no ids"],
   ['PUT /api/v1/me/avatar', "replaces only the caller's own avatar; takes no ids"],
   ['DELETE /api/v1/me/avatar', "removes only the caller's own avatar; takes no ids"],
+  ['POST /api/v1/sandbox/persona', 'self-scoped, takes no ids'],
 ]);
 
 /** Extra query strings for GET routes without path parameters: searches and filters aimed at B. */

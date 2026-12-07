@@ -134,3 +134,35 @@ export async function hasPendingWorkspaceOwnedBy(q: Queryable, email: string): P
   );
   return (rowCount ?? 0) > 0;
 }
+
+/** Serialises sandbox creation, so the live count and the insert that follows it cannot interleave. */
+export const SANDBOX_CAPACITY_LOCK = 7_020_100;
+
+export async function lockSandboxCapacity(q: Queryable): Promise<void> {
+  await q.query('select pg_advisory_xact_lock($1)', [SANDBOX_CAPACITY_LOCK]);
+}
+
+/** Sandboxes that have not expired at now. */
+export async function countLiveSandboxes(q: Queryable, now: Date): Promise<number> {
+  const { rows } = await q.query<{ n: number }>(
+    'select count(*)::int as n from organizations where is_sandbox and expires_at > $1',
+    [now],
+  );
+  return rows[0]?.n ?? 0;
+}
+
+/** A demo workspace: active at once, closed at expiresAt. */
+export async function insertSandboxOrganization(
+  q: Queryable,
+  input: { slug: string; name: string; expiresAt: Date; maxUsers: number },
+): Promise<OrganizationRow> {
+  const { rows } = await q.query<DbOrganization>(
+    `insert into organizations (slug, name, template, status, is_sandbox, expires_at, max_users)
+     values ($1, $2, 'company', 'active', true, $3, $4)
+     returning ${COLUMNS}`,
+    [input.slug, input.name, input.expiresAt, input.maxUsers],
+  );
+  const row = rows[0];
+  if (!row) throw new Error('insert into organizations returned no row');
+  return toOrganization(row);
+}

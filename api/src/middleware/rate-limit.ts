@@ -15,7 +15,8 @@ const attemptKey = (body: unknown): string =>
   `email:${field(body, 'workspace')}:${field(body, 'email')}`;
 
 const MINUTE_MS = 60_000;
-const DAY_MS = 24 * 60 * MINUTE_MS;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
 
 function limiter(
   limit: number,
@@ -69,5 +70,17 @@ export function createSignupIpRateLimiter(
     ipKey,
     DAY_MS,
     'Too many sign-ups from this address; try again tomorrow',
+  );
+}
+
+/** Demo sandboxes per client IP in a one-hour window, counted whatever the outcome. */
+export function createSandboxIpRateLimiter(
+  env: Pick<Env, 'SANDBOX_IP_LIMIT_PER_HOUR'>,
+): RequestHandler {
+  return limiter(
+    env.SANDBOX_IP_LIMIT_PER_HOUR,
+    ipKey,
+    HOUR_MS,
+    'Too many demo workspaces from this address; try again in an hour',
   );
 }

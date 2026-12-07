@@ -63,23 +63,37 @@ export async function findUserById(q: Queryable, id: string): Promise<UserRow | 
   return rows[0] ? mapUserRow(rows[0]) : null;
 }
 
+/** A user with the state of their organisation that decides whether a session may continue. */
+export type ActorRow = UserRow & {
+  orgStatus: OrgStatus;
+  orgIsSandbox: boolean;
+  /** When a sandbox closes; null for a real workspace. */
+  orgExpiresAt: Date | null;
+};
+
 /**
- * The user with their organisation's status, for the per-request auth check. Run it on an
- * org-scoped handle: the organisation is the one app_current_org() names, which row-level
- * security also lets the app role read.
+ * The user with their organisation's status and sandbox flags, for the per-request auth check.
+ * Run it on an org-scoped handle: the organisation is the one app_current_org() names, which
+ * row-level security also lets the app role read.
  */
-export async function findActor(
-  q: Queryable,
-  userId: string,
-): Promise<(UserRow & { orgStatus: OrgStatus }) | null> {
-  const { rows } = await q.query<UserRecord & { org_status: OrgStatus }>(
-    `select u.*, o.status as org_status
+export async function findActor(q: Queryable, userId: string): Promise<ActorRow | null> {
+  const { rows } = await q.query<
+    UserRecord & { org_status: OrgStatus; org_is_sandbox: boolean; org_expires_at: Date | null }
+  >(
+    `select u.*, o.status as org_status, o.is_sandbox as org_is_sandbox,
+            o.expires_at as org_expires_at
        from (select ${USER_COLUMNS} from users where id = $1) u
        join organizations o on o.id = app_current_org()`,
     [userId],
   );
   const row = rows[0];
-  return row ? { ...mapUserRow(row), orgStatus: row.org_status } : null;
+  if (!row) return null;
+  return {
+    ...mapUserRow(row),
+    orgStatus: row.org_status,
+    orgIsSandbox: row.org_is_sandbox,
+    orgExpiresAt: row.org_is_sandbox ? row.org_expires_at : null,
+  };
 }
 
 export interface NewUser {

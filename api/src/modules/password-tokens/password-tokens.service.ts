@@ -152,10 +152,12 @@ export function createPasswordTokenService(deps: {
 
     async requestReset(workspace, email) {
       // An unknown or closed workspace is silent, so this endpoint never reveals workspaces.
-      const ref = await resolveActiveWorkspace(db, workspace).catch((error: unknown) => {
-        if (error instanceof AppError) return null;
-        throw error;
-      });
+      const ref = await resolveActiveWorkspace(db, workspace, clock.now()).catch(
+        (error: unknown) => {
+          if (error instanceof AppError) return null;
+          throw error;
+        },
+      );
       if (!ref) return;
       const scoped = db.forOrg(ref.orgId);
       const user = await findUserByEmail(scoped, email);

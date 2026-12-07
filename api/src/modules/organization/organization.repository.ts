@@ -2,17 +2,25 @@ import type { Queryable } from '../../db/db';
 import type { OrgTemplate } from '../../lib/organization-types';
 
 /** The organisation as its members see it. */
-export interface Organization {
+export interface OrganizationRecord {
   id: string;
   slug: string;
   name: string;
   template: OrgTemplate;
+  isSandbox: boolean;
+  /** When a sandbox closes; always null for a real workspace. */
+  expiresAt: Date | null;
 }
 
 /** The organisation, if it is the one the transaction is scoped to (row-level security hides others). */
-export async function findOrganization(q: Queryable, id: string): Promise<Organization | null> {
-  const { rows } = await q.query<Organization>(
-    `select id, slug::text as slug, name, template from organizations where id = $1`,
+export async function findOrganization(
+  q: Queryable,
+  id: string,
+): Promise<OrganizationRecord | null> {
+  const { rows } = await q.query<OrganizationRecord>(
+    `select id, slug::text as slug, name, template, is_sandbox as "isSandbox",
+            case when is_sandbox then expires_at end as "expiresAt"
+       from organizations where id = $1`,
     [id],
   );
   return rows[0] ?? null;

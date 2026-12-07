@@ -3,11 +3,20 @@ import type { Actor } from '../../lib/actor';
 import { recordAudit } from '../../lib/audit';
 import type { Clock } from '../../lib/clock';
 import { AppError } from '../../lib/errors';
+import type { OrgTemplate } from '../../lib/organization-types';
 import { lockUsersInOrder, setUserRole } from '../users/admin-users.repository';
 import { findUserById } from '../users/users.repository';
-import { findOrganization, type Organization } from './organization.repository';
+import { findOrganization } from './organization.repository';
 
-export type { Organization };
+/** The organisation as GET /organization answers it. */
+export interface Organization {
+  id: string;
+  slug: string;
+  name: string;
+  template: OrgTemplate;
+  isSandbox: boolean;
+  expiresAt: string | null;
+}
 
 interface Deps {
   db: Db;
@@ -22,7 +31,7 @@ export function createOrganizationService({ db, clock }: Deps) {
     async get(orgId: string): Promise<Organization> {
       const organization = await findOrganization(db.forOrg(orgId), orgId);
       if (!organization) throw new AppError(404, 'NOT_FOUND', 'Organisation not found');
-      return organization;
+      return { ...organization, expiresAt: organization.expiresAt?.toISOString() ?? null };
     },
 
     /** Makes an active admin the owner and the caller an admin, if the caller is still the owner. */

@@ -8,14 +8,17 @@ import type { FileStorage } from '../lib/storage';
 import {
   createLoginIpRateLimiter,
   createLoginRateLimiters,
+  createSandboxIpRateLimiter,
   createSignupIpRateLimiter,
 } from '../middleware/rate-limit';
 import { requireBotCheck } from '../middleware/require-bot-check';
 import { validate } from '../middleware/validate';
-import { setRefreshCookie } from '../modules/auth/auth.routes';
+import { webSessionBody } from '../modules/auth/auth.routes';
 import { createAuthService } from '../modules/auth/auth.service';
 import { createPasswordTokenService } from '../modules/password-tokens/password-tokens.service';
+import { seedWorkspace } from './demo-data/seed-workspace';
 import type { PlatformDb } from './platform-db';
+import { createSandboxService, randomSandboxSlug } from './sandboxes/sandboxes.service';
 import { checkWorkspaceAvailability } from './signup/availability';
 import {
   resendVerificationBody,
@@ -45,13 +48,24 @@ const userAgent = (req: Request): string | undefined => req.get('user-agent')?.s
  */
 export function createPlatformRouter(deps: PlatformRouterDeps): Router {
   const { env, db, platform, clock, logger, botCheck, storage } = deps;
+  const auth = createAuthService({ db, clock, env, storage });
   const signup = createSignupService({
     db,
     platform,
     clock,
     logger,
-    auth: createAuthService({ db, clock, env, storage }),
+    auth,
     passwordTokens: createPasswordTokenService({ db, clock, env }),
+  });
+  const sandboxes = createSandboxService({
+    env,
+    db,
+    platform,
+    clock,
+    logger,
+    auth,
+    seed: seedWorkspace,
+    randomSlug: randomSandboxSlug,
   });
   const router = Router();
 
@@ -74,13 +88,7 @@ export function createPlatformRouter(deps: PlatformRouterDeps): Router {
   // The verification link is opened in a browser, so the refresh token always goes in the cookie.
   router.post('/signup/verify', validate({ body: verifyEmailBody }), async (req, res) => {
     const { token } = req.body as VerifyEmailBody;
-    const { user, tokens } = await signup.verify(token, userAgent(req));
-    setRefreshCookie(res, env, tokens);
-    res.status(200).json({
-      user,
-      accessToken: tokens.accessToken,
-      accessTokenExpiresAt: tokens.accessTokenExpiresAt,
-    });
+    res.status(200).json(webSessionBody(res, env, await signup.verify(token, userAgent(req))));
   });
 
   router.post(
@@ -91,6 +99,21 @@ export function createPlatformRouter(deps: PlatformRouterDeps): Router {
       const { workspace, email } = req.body as ResendVerificationBody;
       await signup.resend(workspace, email);
       res.status(202).json({});
+    },
+  );
+
+  // The body carries nothing but the bot-check token, which requireBotCheck has already judged.
+  router.post(
+    '/sandboxes',
+    createSandboxIpRateLimiter(env),
+    requireBotCheck(botCheck),
+    async (req, res) => {
+      const ua = userAgent(req);
+      const { workspace, ...session } = await sandboxes.create({
+        ip: req.ip ?? null,
+        ...(ua && { userAgent: ua }),
+      });
+      res.status(201).json({ ...webSessionBody(res, env, session), workspace });
     },
   );
 

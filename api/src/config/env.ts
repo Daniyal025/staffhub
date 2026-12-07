@@ -56,6 +56,12 @@ const envSchema = z
     INVITES_PER_WORKSPACE_PER_DAY: z.coerce.number().int().positive().default(100),
     /** Sign-ups accepted per client IP in 24 hours. */
     SIGNUP_IP_LIMIT_PER_DAY: z.coerce.number().int().positive().default(3),
+    /** Demo sandboxes created per client IP in one hour. */
+    SANDBOX_IP_LIMIT_PER_HOUR: z.coerce.number().int().positive().default(3),
+    /** Sandboxes that may be live (not yet expired) at once; past it, demo requests answer 503. */
+    SANDBOX_MAX_LIVE: z.coerce.number().int().positive().default(200),
+    /** How long a sandbox lives, in hours. */
+    SANDBOX_TTL_HOURS: z.coerce.number().int().positive().default(24),
     /** Cloudflare Turnstile secret for the sign-up and sandbox bot check. */
     TURNSTILE_SECRET_KEY: z.preprocess(
       (value) => (value === '' ? undefined : value),

@@ -25,6 +25,7 @@ import {
 import { createOrganizationService } from './modules/organization/organization.service';
 import { createPasswordTokensRouter } from './modules/password-tokens/password-tokens.routes';
 import { createPasswordTokenService } from './modules/password-tokens/password-tokens.service';
+import { createSandboxRouter } from './modules/sandbox/sandbox.routes';
 import { createAdminUsersRouter } from './modules/users/admin-users.routes';
 import { createAdminUserService } from './modules/users/admin-users.service';
 import { createMeRouter } from './modules/users/me.routes';
@@ -123,6 +124,11 @@ export function createApp(deps: AppDeps): Express {
 
   const me = createMeService({ db, clock: deps.clock, storage: deps.storage, logger, directory });
   app.use('/api/v1/me', createMeRouter({ env, db, clock: deps.clock, service: me }));
+
+  app.use(
+    '/api/v1/sandbox',
+    createSandboxRouter({ env, db, clock: deps.clock, storage: deps.storage }),
+  );
 
   app.use('/api/v1', deps.platformRouter);
 

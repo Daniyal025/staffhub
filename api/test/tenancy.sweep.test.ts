@@ -60,6 +60,7 @@ const VALID_BODIES: Record<string, Record<string, unknown> | null> = {
   'POST /api/v1/admin/users/{id}/deactivate': null,
   'POST /api/v1/admin/users/{id}/reactivate': null,
   'POST /api/v1/admin/users/{id}/reset-password': null,
+  'POST /api/v1/notifications/{id}/read': null,
 };
 
 /** Mutating routes the sweep does not call, with the reason. */
@@ -71,6 +72,10 @@ const SKIP = new Map<string, string>([
   ['DELETE /api/v1/me/avatar', "removes only the caller's own avatar; takes no ids"],
   ['DELETE /api/v1/me', "deletes only the caller's own account; takes no ids"],
   ['POST /api/v1/sandbox/persona', 'self-scoped, takes no ids'],
+  [
+    'POST /api/v1/notifications/read-all',
+    "marks only the caller's own notifications; takes no ids",
+  ],
   [
     'POST /api/v1/admin/organization/deletion',
     "schedules deletion of only the caller's own workspace; takes no ids",

@@ -234,6 +234,23 @@ describe('DELETE /api/v1/me', () => {
     }
   });
 
+  it("account deletion removes the person's notifications", async () => {
+    const scoped = db.forOrg(TEST_ORG_ID);
+    for (const user of [employee, admin]) {
+      await scoped.query(
+        `insert into notifications (user_id, type, title, created_at)
+         values ($1, 'announcement.published', 'Notice', now())`,
+        [user.id],
+      );
+    }
+    await deleteAccount(employee).expect(204);
+    const { rows } = await ownerDb.query<{ user_id: string }>(
+      'select user_id from notifications where org_id = $1',
+      [TEST_ORG_ID],
+    );
+    expect(rows).toEqual([{ user_id: admin.id }]);
+  });
+
   it('an unused reset token of the deleted user is refused', async () => {
     await request(app)
       .post('/api/v1/auth/forgot-password')

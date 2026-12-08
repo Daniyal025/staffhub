@@ -1,3 +1,4 @@
+import { deleteForUser as deleteNotificationsForUser } from '../notifications/notifications.repository';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Db } from '../../db/db';
 import { diffFields, recordAudit } from '../../lib/audit';
@@ -169,6 +170,7 @@ export function createMeService({ db, clock, storage, logger, directory }: Deps)
         const now = clock.now();
         const result = await anonymiseUser(tx, self.id, unusableHash, now);
         await scrubUserAuditChanges(tx, self.id);
+        await deleteNotificationsForUser(tx, self.id);
         await revokeAllForUser(tx, self.id, 'account_deleted', now);
         await invalidateAllOpenTokens(tx, self.id, now);
         // No changes recorded: the audit row must not keep the personal data just removed.

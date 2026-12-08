@@ -1,6 +1,7 @@
 import type { Queryable } from '../../db/db';
 
-export type OutboxKind = 'verify_email' | 'invite' | 'reset' | 'workspace_list';
+export type OutboxKind =
+  'verify_email' | 'invite' | 'reset' | 'workspace_list' | 'inactivity_warning';
 
 export interface OutboxMessage {
   kind: OutboxKind;

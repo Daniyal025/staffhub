@@ -1,10 +1,15 @@
-import { addDays, DELETION_GRACE_DAYS, UNVERIFIED_TTL_DAYS } from '../../lib/lifecycle-policy';
+import {
+  addDays,
+  DELETION_GRACE_DAYS,
+  INACTIVITY_DELETE_AFTER_WARN_DAYS,
+  UNVERIFIED_TTL_DAYS,
+} from '../../lib/lifecycle-policy';
 import type { Logger } from '../../lib/logger';
 import { orgPrefix, type FileStorage } from '../../lib/storage';
 import type { PlatformDb } from '../platform-db';
 import { recordPlatformAudit } from '../platform-audit';
 
-export type PurgeReason = 'sandbox_expired' | 'unverified' | 'deletion_requested';
+export type PurgeReason = 'sandbox_expired' | 'unverified' | 'deletion_requested' | 'inactive';
 
 interface DueRule {
   /** A condition on organizations; $1 is the cutoff. */
@@ -22,6 +27,12 @@ const DUE: Record<PurgeReason, DueRule> = {
   deletion_requested: {
     where: `status = 'pending_deletion' and deletion_requested_at <= $1`,
     cutoff: (now) => addDays(now, -DELETION_GRACE_DAYS),
+  },
+  // Warned 30 days ago, and nobody signed in since the warning.
+  inactive: {
+    where: `status = 'active' and not is_sandbox and inactivity_warned_at <= $1
+            and coalesce(last_active_at, created_at) <= inactivity_warned_at`,
+    cutoff: (now) => addDays(now, -INACTIVITY_DELETE_AFTER_WARN_DAYS),
   },
 };
 

@@ -35,6 +35,7 @@ function runner(opts: { pool?: PlatformDb; files?: FileStorage; jobs?: Lifecycle
         platform: opts.pool ?? platform,
         storage: opts.files ?? storage,
         logger,
+        env: testEnv,
       }),
   });
 }
@@ -85,6 +86,8 @@ describe('clean-up jobs', () => {
       'purge-unverified-workspaces': 0,
       'purge-pending-deletions': 0,
       'prune-outbox': 0,
+      'warn-inactive-workspaces': 0,
+      'purge-inactive-workspaces': 0,
     });
     expect(await orgExists(id)).toBe(false);
     const users = await owner.query('select 1 from users where org_id = $1', [id]);

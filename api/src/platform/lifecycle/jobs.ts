@@ -1,8 +1,10 @@
+import type { Env } from '../../config/env';
 import { addDays, JOB_BATCH_SIZE, OUTBOX_RETENTION_DAYS } from '../../lib/lifecycle-policy';
 import type { Logger } from '../../lib/logger';
 import type { FileStorage } from '../../lib/storage';
 import type { PlatformDb } from '../platform-db';
 import type { LifecycleJob } from './job-runner';
+import { warnInactiveWorkspaces } from './inactivity';
 import { purgeDueWorkspaces } from './purge';
 
 const PRUNE_BATCH = 1000;
@@ -29,6 +31,7 @@ export function createLifecycleJobs(deps: {
   platform: PlatformDb;
   storage: FileStorage;
   logger: Logger;
+  env: Pick<Env, 'APP_WEB_URL'>;
 }): LifecycleJob[] {
   return [
     {
@@ -44,5 +47,13 @@ export function createLifecycleJobs(deps: {
       run: (now) => purgeDueWorkspaces(deps, 'deletion_requested', now, JOB_BATCH_SIZE),
     },
     { name: 'prune-outbox', run: (now) => pruneOutbox(deps.platform, now) },
+    {
+      name: 'warn-inactive-workspaces',
+      run: (now) => warnInactiveWorkspaces(deps, now, JOB_BATCH_SIZE),
+    },
+    {
+      name: 'purge-inactive-workspaces',
+      run: (now) => purgeDueWorkspaces(deps, 'inactive', now, JOB_BATCH_SIZE),
+    },
   ];
 }

@@ -82,7 +82,12 @@ function runner(files: FileStorage = storage) {
     clock,
     logger,
     intervalMs: HOUR,
-    jobs: createLifecycleJobs({ platform: getPlatformTestDb(), storage: files, logger }),
+    jobs: createLifecycleJobs({
+      platform: getPlatformTestDb(),
+      storage: files,
+      logger,
+      env: testEnv,
+    }),
   });
 }
 

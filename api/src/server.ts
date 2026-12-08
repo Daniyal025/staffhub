@@ -70,7 +70,7 @@ const lifecycle = env.LIFECYCLE_JOBS_ENABLED
       clock: systemClock,
       logger,
       intervalMs: env.LIFECYCLE_JOB_INTERVAL_MS,
-      jobs: createLifecycleJobs({ platform, storage, logger }),
+      jobs: createLifecycleJobs({ platform, storage, logger, env }),
     })
   : null;
 lifecycle?.start();

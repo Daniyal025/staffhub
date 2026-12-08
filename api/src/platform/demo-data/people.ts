@@ -224,7 +224,7 @@ const LAST_NAMES = [
 ];
 
 /** mulberry32: small, fast, deterministic 32-bit PRNG. */
-function mulberry32(seed: number): () => number {
+export function mulberry32(seed: number): () => number {
   let state = seed >>> 0;
   return () => {
     state = (state + 0x6d2b79f5) >>> 0;

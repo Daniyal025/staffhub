@@ -23,6 +23,8 @@ export interface SeedOrganizationInput {
   name: string;
   seed: number;
   demoPassword: string;
+  /** Posts are dated relative to this time; the script uses the current time. */
+  now?: Date;
 }
 
 export type SeedOrganizationResult = SeedResult & { orgId: string };
@@ -58,7 +60,9 @@ export async function seedOrganization(
   const orgId = await upsertOrganization(platform, input.slug, input.name);
   const result = await db
     .forOrg(orgId)
-    .withTransaction((tx) => seedWorkspace(tx, { seed: input.seed, demoPasswordHash }));
+    .withTransaction((tx) =>
+      seedWorkspace(tx, { seed: input.seed, demoPasswordHash, now: input.now ?? new Date() }),
+    );
   return { orgId, ...result };
 }
 
@@ -78,7 +82,8 @@ async function main(): Promise<void> {
       const result = await seedOrganization(platform, db, { ...org, demoPassword: password });
       console.log(
         `Seeded ${org.slug}: ${result.departments} new departments, ${result.users} new users, ` +
-          `${result.managers} reporting lines and ${result.heads} department heads set; ` +
+          `${result.managers} reporting lines and ${result.heads} department heads set, ` +
+          `${result.posts} posts; ` +
           (result.owners > 0 ? 'the demo admin is now the owner' : 'owner unchanged'),
       );
     }

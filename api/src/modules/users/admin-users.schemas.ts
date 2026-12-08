@@ -19,6 +19,9 @@ export const adminUserSchema = publicUserSchema
     location: z.string().nullable(),
     managerId: z.uuid().nullable(),
     isActive: z.boolean(),
+    isDeleted: z
+      .boolean()
+      .meta({ description: 'The person deleted their own account; it can no longer be changed' }),
     hiredOn: z.string().nullable().meta({ description: 'YYYY-MM-DD' }),
     createdAt: z.iso.datetime(),
     departmentName: z.string().nullable(),

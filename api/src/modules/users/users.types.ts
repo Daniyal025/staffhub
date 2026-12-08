@@ -19,6 +19,8 @@ export interface UserRow {
   hiredOn: string | null;
   createdAt: Date;
   updatedAt: Date;
+  /** When the person deleted their own account; the row stays, anonymised. */
+  deletedAt: Date | null;
 }
 
 /** The user shape every API response uses. */

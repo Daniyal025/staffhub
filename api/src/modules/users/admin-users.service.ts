@@ -20,6 +20,7 @@ export interface AdminUser extends PublicUser {
   location: string | null;
   managerId: string | null;
   isActive: boolean;
+  isDeleted: boolean;
   hiredOn: string | null;
   createdAt: string;
   departmentName: string | null;
@@ -51,6 +52,9 @@ const EDITABLE_FIELDS = [
 ] as const satisfies (keyof repo.EditableUser)[];
 
 const notFound = (): AppError => new AppError(404, 'NOT_FOUND', 'User not found');
+
+const userDeleted = (): AppError =>
+  new AppError(409, 'USER_DELETED', 'This person deleted their account; it cannot be changed');
 
 const ownerProtected = (): AppError =>
   new AppError(
@@ -84,6 +88,7 @@ export function createAdminUserService({
     location: row.location,
     managerId: row.managerId,
     isActive: row.isActive,
+    isDeleted: row.deletedAt !== null,
     hiredOn: row.hiredOn,
     createdAt: row.createdAt.toISOString(),
     departmentName: row.departmentName,
@@ -222,6 +227,7 @@ export function createAdminUserService({
 
           const before = await repo.findAdminUser(tx, id);
           if (!before) throw notFound();
+          if (before.deletedAt) throw userDeleted();
 
           const emailChanged = input.email !== undefined && input.email !== before.email;
           const roleChanged = input.role !== undefined && input.role !== before.role;
@@ -334,6 +340,7 @@ export function createAdminUserService({
         await lockUser(tx, id, 'update');
         const before = await repo.findAdminUser(tx, id);
         if (!before) throw notFound();
+        if (before.deletedAt) throw userDeleted();
         if (before.isActive) return toAdminUser(before);
         await requireRoomForActiveUser(tx);
         await setUserActive(tx, id, true);
@@ -355,6 +362,7 @@ export function createAdminUserService({
         await lockUser(tx, id, 'update');
         const user = await findUserById(tx, id);
         if (!user) throw notFound();
+        if (user.deletedAt) throw userDeleted();
         if (user.role === 'owner') throw ownerProtected();
         if (!user.isActive) {
           throw new AppError(422, 'VALIDATION_FAILED', 'Reactivate the user first');

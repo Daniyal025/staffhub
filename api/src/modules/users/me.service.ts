@@ -1,16 +1,20 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { Db } from '../../db/db';
 import { diffFields, recordAudit } from '../../lib/audit';
 import type { Clock } from '../../lib/clock';
 import { AppError } from '../../lib/errors';
 import { detectImageType, type ImageType } from '../../lib/image-type';
 import type { Logger } from '../../lib/logger';
+import { hashPassword, verifyPassword } from '../../lib/password';
 import { SANDBOX_MAX_UPLOAD_BYTES } from '../../lib/sandbox';
 import type { FileStorage } from '../../lib/storage';
 import type { DirectoryProfile, DirectoryService } from '../directory/directory.service';
+import { revokeAllForUser } from '../auth/refresh-tokens.repository';
 import { findOrganization } from '../organization/organization.repository';
+import { invalidateAllOpenTokens } from '../password-tokens/password-tokens.repository';
 import type { UpdateProfileBody } from './me.schemas';
 import {
+  anonymiseUser,
   findAvatarKey,
   findUserById,
   lockUser,
@@ -133,6 +137,50 @@ export function createMeService({ db, clock, storage, logger, directory }: Deps)
           now: clock.now(),
         }),
       };
+    },
+
+    /**
+     * Deletes the caller's own account (spec §6.5): the row is anonymised to "Deleted user" and
+     * deactivated, every session and open link is revoked, and the organisation's records keep
+     * pointing at it. The owner must transfer ownership first. The avatar file goes after commit.
+     */
+    async deleteAccount(self: Self, password: string): Promise<void> {
+      const scoped = db.forOrg(self.orgId);
+      const ownerMustTransfer = (): AppError =>
+        new AppError(
+          409,
+          'OWNER_MUST_TRANSFER',
+          'Transfer ownership to another admin before deleting your account',
+        );
+      const user = await findUserById(scoped, self.id);
+      if (!user) throw new AppError(404, 'NOT_FOUND', 'Person not found');
+      if (user.role === 'owner') throw ownerMustTransfer();
+      if (!(await verifyPassword(user.passwordHash, password))) {
+        throw new AppError(400, 'PASSWORD_INCORRECT', 'Current password is incorrect');
+      }
+      const unusableHash = await hashPassword(randomBytes(32).toString('base64url'));
+      const { avatarKey } = await scoped.withTransaction(async (tx) => {
+        await lockUser(tx, self.id, 'update');
+        // An ownership transfer may have landed since the check above.
+        const current = await findUserById(tx, self.id);
+        if (!current) throw new AppError(404, 'NOT_FOUND', 'Person not found');
+        if (current.role === 'owner') throw ownerMustTransfer();
+        const now = clock.now();
+        const result = await anonymiseUser(tx, self.id, unusableHash, now);
+        await revokeAllForUser(tx, self.id, 'account_deleted', now);
+        await invalidateAllOpenTokens(tx, self.id, now);
+        // No changes recorded: the audit row must not keep the personal data just removed.
+        await recordAudit(tx, {
+          actorId: self.id,
+          action: 'user.deleted',
+          entityType: 'user',
+          entityId: self.id,
+          ip: self.ip,
+          at: now,
+        });
+        return result;
+      });
+      if (avatarKey) await deleteQuietly(avatarKey);
     },
 
     /** Clears the avatar. Having none already is fine. */

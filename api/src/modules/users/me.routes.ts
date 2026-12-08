@@ -6,7 +6,12 @@ import { AppError } from '../../lib/errors';
 import { authOf, createRequireAuth } from '../../middleware/auth';
 import { createAvatarUpload } from '../../middleware/upload';
 import { validate } from '../../middleware/validate';
-import { updateProfileBody, type UpdateProfileBody } from './me.schemas';
+import {
+  deleteAccountBody,
+  updateProfileBody,
+  type DeleteAccountBody,
+  type UpdateProfileBody,
+} from './me.schemas';
 import type { MeService, Self } from './me.service';
 
 interface Deps {
@@ -27,6 +32,11 @@ export function createMeRouter({ env, db, clock, service }: Deps): Router {
   const router = Router();
   // Auth runs before the upload middleware so unauthenticated bodies are never buffered.
   router.use(createRequireAuth({ db, clock, env }));
+
+  router.delete('/', validate({ body: deleteAccountBody }), async (req, res) => {
+    await service.deleteAccount(selfOf(req), (req.body as DeleteAccountBody).password);
+    res.status(204).end();
+  });
 
   router.patch('/profile', validate({ body: updateProfileBody }), async (req, res) => {
     res.json(await service.updateProfile(selfOf(req), req.body as UpdateProfileBody));

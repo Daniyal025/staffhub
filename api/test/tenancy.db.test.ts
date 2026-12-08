@@ -22,7 +22,10 @@ const PLATFORM_TABLES = ['email_outbox'];
  * Tables outside every organisation, with no org_id: only the platform role may touch them, through
  * forced RLS and a single platform_access policy. The app role holds no privilege on them.
  */
-const PLATFORM_ONLY_TABLES = ['platform_audit_log', 'platform_operators'];
+const PLATFORM_ONLY_TABLES = ['abuse_reports', 'platform_audit_log', 'platform_operators'];
+
+/** Platform-only tables that point at an organisation (nullable, set null when it is purged). */
+const PLATFORM_ONLY_WITH_ORG_ID = ['abuse_reports'];
 
 // The policy expression exactly as Postgres stores it (pg_policies.qual and with_check).
 const TENANT_EXPRESSION = '(org_id = ( SELECT app_current_org() AS app_current_org))';
@@ -126,7 +129,12 @@ describe('tenancy', () => {
     // Every table with org_id is a tenant table, except the platform mail tables.
     expect(
       rows
-        .filter((row) => row.hasOrgId && !PLATFORM_TABLES.includes(row.table))
+        .filter(
+          (row) =>
+            row.hasOrgId &&
+            !PLATFORM_TABLES.includes(row.table) &&
+            !PLATFORM_ONLY_WITH_ORG_ID.includes(row.table),
+        )
         .map((row) => row.table)
         .sort(),
     ).toEqual([...TENANT_TABLES].sort());
@@ -151,7 +159,7 @@ describe('tenancy', () => {
         table,
         rls: true,
         forced: true,
-        hasOrgId: false,
+        hasOrgId: PLATFORM_ONLY_WITH_ORG_ID.includes(table),
         policies: ['platform_access:staffhub_platform'],
       });
     }
@@ -306,6 +314,21 @@ describe('tenancy', () => {
     expect(rows).toEqual([
       { role: 'staffhub_app', privileges: [] },
       { role: 'staffhub_platform', privileges: ['INSERT', 'SELECT'] },
+    ]);
+  });
+
+  it('abuse_reports is platform-only', async () => {
+    const { rows } = await owner.query<{ role: string; privileges: string[] }>(
+      `select r.role,
+              array(select p.priv from unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) as p(priv)
+                     where has_table_privilege(r.role, 'public.abuse_reports', p.priv)
+                     order by p.priv) as privileges
+         from (values ('staffhub_app'), ('staffhub_platform')) as r(role)
+        order by r.role`,
+    );
+    expect(rows).toEqual([
+      { role: 'staffhub_app', privileges: [] },
+      { role: 'staffhub_platform', privileges: ['INSERT', 'SELECT', 'UPDATE'] },
     ]);
   });
 

@@ -16,6 +16,7 @@ import { validate } from '../middleware/validate';
 import { webSessionBody } from '../modules/auth/auth.routes';
 import { createAuthService } from '../modules/auth/auth.service';
 import { createPasswordTokenService } from '../modules/password-tokens/password-tokens.service';
+import { createAbuseReportRouter, createOperatorAbuseRouter } from './abuse/abuse.routes';
 import { seedWorkspace } from './demo-data/seed-workspace';
 import { createRequireOperator } from './operator/operator-auth';
 import { createOperatorAuthRouter } from './operator/operator-auth.routes';
@@ -130,12 +131,18 @@ export function createPlatformRouter(deps: PlatformRouterDeps): Router {
     },
   );
 
+  router.use('/abuse-reports', createAbuseReportRouter({ platform, clock, botCheck }));
+
   // Operator routes exist only when the deployment has an operator secret.
   if (env.OPERATOR_JWT_SECRET) {
     const requireOperator = createRequireOperator({ env, platform, clock });
     router.use(
       '/operator/auth',
       createOperatorAuthRouter({ env, platform, clock, requireOperator }),
+    );
+    router.use(
+      '/operator/abuse-reports',
+      createOperatorAbuseRouter({ platform, clock, requireOperator }),
     );
     router.use(
       '/operator',

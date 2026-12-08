@@ -109,6 +109,7 @@ const LIST_MARKERS: Record<string, string> = {
 
 /** The rows seedBravo creates in each table with org_id, so the side-effect snapshot is not vacuous. */
 const BRAVO_ROW_COUNTS: Record<string, number> = {
+  abuse_reports: 1,
   audit_log: 1,
   department_links: 1,
   departments: 1,
@@ -327,6 +328,12 @@ beforeAll(async () => {
   });
   ownerAuth = bearerFor(owner);
   b = await seedBravo();
+  // An abuse report about B lives outside every organisation; no workspace route may touch it.
+  await platform.query(
+    `insert into abuse_reports (org_id, workspace_slug, category, details)
+     values ($1, 'bravo', 'spam', 'Seeded report')`,
+    [b.orgId],
+  );
   bUserIds = [b.adminId, b.managerId, b.reportId];
   bIds = [b.orgId, b.departmentId, b.linkId, ...bUserIds, b.passwordTokenId, b.refreshTokenId];
   before = await snapshotBravo();

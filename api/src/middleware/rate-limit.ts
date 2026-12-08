@@ -104,3 +104,8 @@ export function createOperatorLoginRateLimiters(): RequestHandler[] {
     ),
   ];
 }
+
+/** Abuse reports per client IP: 5 in one hour, counted whatever the outcome. */
+export function createAbuseReportIpRateLimiter(): RequestHandler {
+  return limiter(5, ipKey, HOUR_MS, 'Too many reports from this address; try again in an hour');
+}

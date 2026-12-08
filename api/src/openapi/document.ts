@@ -15,6 +15,7 @@ import '../modules/users/me.openapi';
 import '../modules/sandbox/sandbox.openapi';
 import '../platform/platform.openapi';
 import '../platform/operator/operator.openapi';
+import '../platform/abuse/abuse.openapi';
 
 type OpenApiDocument = ReturnType<OpenApiGeneratorV31['generateDocument']>;
 

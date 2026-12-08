@@ -4,6 +4,7 @@ import { AppError } from '../../lib/errors';
 import type { OrgStatus } from '../../lib/organization-types';
 import { offsetOf, type Page, type PageQuery } from '../../lib/pagination';
 import { orgPrefix, type FileStorage } from '../../lib/storage';
+import { countOpenAbuseReports } from '../abuse/abuse.repository';
 import { countLiveSandboxes } from '../organizations.repository';
 import { recordPlatformAudit } from '../platform-audit';
 import type { PlatformDb } from '../platform-db';
@@ -75,10 +76,11 @@ export function createConsoleService(deps: {
   return {
     async overview() {
       const now = clock.now();
-      const [byStatus, live, mail] = await Promise.all([
+      const [byStatus, live, mail, openReports] = await Promise.all([
         countWorkspacesByStatus(platform),
         countLiveSandboxes(platform, now),
         countMail(platform, startOfUtcDay(now)),
+        countOpenAbuseReports(platform),
       ]);
       return {
         workspaces: {
@@ -89,8 +91,7 @@ export function createConsoleService(deps: {
         },
         sandboxes: { live, cap: env.SANDBOX_MAX_LIVE },
         mail: { ...mail, globalCap: env.MAIL_DAILY_CAP_GLOBAL },
-        // Task 8 counts open abuse reports here.
-        abuseReports: { open: 0 },
+        abuseReports: { open: openReports },
       };
     },
 

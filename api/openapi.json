@@ -1428,7 +1428,8 @@
             ]
           },
           "acknowledgedCount": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Active people who can see the post today and have acknowledged it"
           },
           "createdAt": {
             "type": "string",
@@ -1545,7 +1546,8 @@
             ]
           },
           "acknowledgedCount": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Active people who can see the post today and have acknowledged it"
           },
           "createdAt": {
             "type": "string",
@@ -1598,7 +1600,8 @@
             "description": "Active people who can see the post today"
           },
           "acknowledgedCount": {
-            "type": "integer"
+            "type": "integer",
+            "description": "How many of the audience have acknowledged: audienceCount minus pending"
           },
           "acknowledged": {
             "type": "array",

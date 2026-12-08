@@ -165,16 +165,16 @@ export function createAdminPostService({ db, clock, storage, logger }: Deps) {
         const audience = await repo.listAudience(tx, row.departmentId);
         const acknowledgements = await repo.listAcknowledgements(tx, id);
         const acknowledgedIds = new Set(acknowledgements.map((a) => a.id));
+        const pending = audience.filter((u) => !acknowledgedIds.has(u.id));
         return {
           audienceCount: audience.length,
-          acknowledgedCount: acknowledgements.length,
+          // Out of today's audience, so the figure never reads "all done" while people are pending.
+          acknowledgedCount: audience.length - pending.length,
           acknowledged: acknowledgements.map((a) => ({
             user: presentUserSummary(presenter, a),
             acknowledgedAt: a.acknowledgedAt.toISOString(),
           })),
-          pending: audience
-            .filter((u) => !acknowledgedIds.has(u.id))
-            .map((u) => presentUserSummary(presenter, u)),
+          pending: pending.map((u) => presentUserSummary(presenter, u)),
         };
       });
     },

@@ -85,7 +85,9 @@ export const adminPostListItemSchema = z
     status: z.enum(POST_STATUSES),
     publishedAt: z.iso.datetime().nullable(),
     author: z.union([userSummarySchema, z.null()]),
-    acknowledgedCount: z.number().int(),
+    acknowledgedCount: z.number().int().meta({
+      description: 'Active people who can see the post today and have acknowledged it',
+    }),
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime(),
   })
@@ -144,7 +146,9 @@ export const readStatisticsSchema = z
       .number()
       .int()
       .meta({ description: 'Active people who can see the post today' }),
-    acknowledgedCount: z.number().int(),
+    acknowledgedCount: z.number().int().meta({
+      description: 'How many of the audience have acknowledged: audienceCount minus pending',
+    }),
     acknowledged: z
       .array(z.object({ user: userSummarySchema, acknowledgedAt: z.iso.datetime() }))
       .meta({ description: 'Oldest first, including people since deactivated' }),

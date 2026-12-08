@@ -33,7 +33,11 @@ export const POST_COLUMNS = `
   p.published_at as "publishedAt", p.author_id as "authorId",
   u.full_name as "authorFullName", u.job_title as "authorJobTitle",
   u.avatar_key as "authorAvatarKey",
-  (select count(*) from post_acknowledgements a where a.post_id = p.id)::int as "acknowledgedCount",
+  (select count(*) from post_acknowledgements a
+     join users au on au.id = a.user_id
+    where a.post_id = p.id and au.is_active
+      and (p.department_id is null or au.department_id = p.department_id))::int
+    as "acknowledgedCount",
   p.created_at as "createdAt", p.updated_at as "updatedAt"`;
 
 export const POST_JOINS = `

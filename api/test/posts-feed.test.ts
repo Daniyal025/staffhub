@@ -244,7 +244,7 @@ describe('POST /api/v1/posts/:id/acknowledge', () => {
 });
 
 describe('GET /api/v1/admin/posts/:id/acknowledgements', () => {
-  it('read statistics count the active audience, list acknowledgements oldest first and the active members still pending', async () => {
+  it('read statistics count acknowledgements out of the active audience, list every acknowledgement oldest first and the active members still pending', async () => {
     const leaver = (
       await createUser(db, { email: 'lee@staffhub.test', fullName: 'Lee', departmentId: deptD })
     ).user;
@@ -273,13 +273,22 @@ describe('GET /api/v1/admin/posts/:id/acknowledgements', () => {
     });
     expect(res.body).toEqual({
       audienceCount: 2,
-      acknowledgedCount: 2,
+      acknowledgedCount: 1,
       acknowledged: [
         { user: summary(leaver, 'Lee'), acknowledgedAt: NOW },
         { user: summary(d1, 'Dee'), acknowledgedAt: '2026-12-10T09:01:00.000Z' },
       ],
       pending: [summary(d2, 'Dan')],
     });
+    // The headline count is out of today's audience, so it never reads "all done" with people pending.
+    const stats = res.body as {
+      audienceCount: number;
+      acknowledgedCount: number;
+      pending: unknown[];
+    };
+    expect(stats.acknowledgedCount + stats.pending.length).toBe(stats.audienceCount);
+    const detail = await request(app).get(`${ADMIN}/${id}`).set(as(admin)).expect(200);
+    expect(detail.body.acknowledgedCount).toBe(1);
     await request(app)
       .get(`${ADMIN}/00000000-0000-4000-8000-000000000000/acknowledgements`)
       .set(as(admin))

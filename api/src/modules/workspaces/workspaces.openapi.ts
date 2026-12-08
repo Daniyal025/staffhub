@@ -25,7 +25,7 @@ registry.registerPath({
   tags,
   summary: 'Email a list of your workspaces',
   description:
-    'Emails a link to every active workspace where the address has an active account. Always answers 202 with an empty object, whether or not the address has an account.',
+    'Emails a link to every active workspace where the address has an active account, at most once per address every 5 minutes. Always answers 202 with an empty object, whether or not the address has an account.',
   request: { body: json(findWorkspacesBody) },
   responses: {
     202: { description: 'Accepted', ...json(z.object({})) },

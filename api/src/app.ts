@@ -8,7 +8,6 @@ import type { Env } from './config/env';
 import type { Db } from './db/db';
 import type { Clock } from './lib/clock';
 import { serializeRequest, type Logger } from './lib/logger';
-import type { Mailer } from './lib/mailer';
 import type { FileStorage } from './lib/storage';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { genRequestId } from './middleware/request-id';
@@ -26,6 +25,7 @@ import {
 import { createOrganizationService } from './modules/organization/organization.service';
 import { createPasswordTokensRouter } from './modules/password-tokens/password-tokens.routes';
 import { createPasswordTokenService } from './modules/password-tokens/password-tokens.service';
+import { createSandboxRouter } from './modules/sandbox/sandbox.routes';
 import { createAdminUsersRouter } from './modules/users/admin-users.routes';
 import { createAdminUserService } from './modules/users/admin-users.service';
 import { createMeRouter } from './modules/users/me.routes';
@@ -38,12 +38,13 @@ export interface AppDeps {
   db: Db;
   clock: Clock;
   logger: Logger;
-  mailer: Mailer;
   storage: FileStorage;
   /** Set when files are stored locally; mounts the signed-URL file route. */
   files?: { dir: string; secret: string };
   /** Extra routes mounted under /api/v1 (used by tests to exercise middleware). */
   extraRouter?: Router;
+  /** Public cross-organisation routes (sign-up, sandboxes); built outside request code. */
+  platformRouter: Router;
 }
 
 /** Builds the Express application without listening, so tests can drive it directly. */
@@ -77,14 +78,11 @@ export function createApp(deps: AppDeps): Express {
 
   if (deps.files) app.use('/files', createFilesRouter({ clock: deps.clock, files: deps.files }));
 
-  app.use('/api/v1/workspaces', createWorkspacesRouter({ env, db, mailer: deps.mailer, logger }));
+  app.use('/api/v1/workspaces', createWorkspacesRouter({ env, db, clock: deps.clock }));
 
   app.use('/api/v1/auth', createAuthRouter({ env, db, clock: deps.clock, storage: deps.storage }));
 
-  app.use(
-    '/api/v1/auth',
-    createPasswordTokensRouter({ env, db, clock: deps.clock, mailer: deps.mailer }),
-  );
+  app.use('/api/v1/auth', createPasswordTokensRouter({ env, db, clock: deps.clock }));
 
   const organization = createOrganizationService({ db, clock: deps.clock });
   app.use(
@@ -110,12 +108,8 @@ export function createApp(deps: AppDeps): Express {
     db,
     clock: deps.clock,
     storage: deps.storage,
-    passwordTokens: createPasswordTokenService({
-      db,
-      clock: deps.clock,
-      env,
-      mailer: deps.mailer,
-    }),
+    passwordTokens: createPasswordTokenService({ db, clock: deps.clock, env }),
+    invitesPerDay: env.INVITES_PER_WORKSPACE_PER_DAY,
   });
   app.use(
     '/api/v1/admin/users',
@@ -130,6 +124,13 @@ export function createApp(deps: AppDeps): Express {
 
   const me = createMeService({ db, clock: deps.clock, storage: deps.storage, logger, directory });
   app.use('/api/v1/me', createMeRouter({ env, db, clock: deps.clock, service: me }));
+
+  app.use(
+    '/api/v1/sandbox',
+    createSandboxRouter({ env, db, clock: deps.clock, storage: deps.storage }),
+  );
+
+  app.use('/api/v1', deps.platformRouter);
 
   if (deps.extraRouter) app.use('/api/v1', deps.extraRouter);
 

@@ -12,6 +12,12 @@ const TENANT_TABLES = [
   'audit_log',
 ];
 
+/**
+ * Tables with org_id that are not tenant tables. The outbox holds mail queued by every organisation
+ * and the dispatcher reads it across them: the app role may only insert, for its own organisation.
+ */
+const PLATFORM_MAIL_TABLES = ['email_outbox'];
+
 // The policy expression exactly as Postgres stores it (pg_policies.qual and with_check).
 const TENANT_EXPRESSION = '(org_id = ( SELECT app_current_org() AS app_current_org))';
 
@@ -77,7 +83,7 @@ beforeEach(async () => {
 });
 
 describe('tenancy', () => {
-  it('every table except organizations and schema_migrations is a tenant table with forced RLS and both policies', async () => {
+  it('every table except organizations, schema_migrations and the outbox is a tenant table with forced RLS and both policies', async () => {
     const { rows } = await owner.query<{
       table: string;
       rls: boolean;
@@ -103,8 +109,15 @@ describe('tenancy', () => {
     );
     const byName = new Map(rows.map((row) => [row.table, row]));
     expect([...byName.keys()].sort()).toEqual(
-      [...TENANT_TABLES, 'organizations', 'schema_migrations'].sort(),
+      [...TENANT_TABLES, ...PLATFORM_MAIL_TABLES, 'organizations', 'schema_migrations'].sort(),
     );
+    // Every table with org_id is a tenant table, except the platform mail tables.
+    expect(
+      rows
+        .filter((row) => row.hasOrgId && !PLATFORM_MAIL_TABLES.includes(row.table))
+        .map((row) => row.table)
+        .sort(),
+    ).toEqual([...TENANT_TABLES].sort());
     for (const table of TENANT_TABLES) {
       expect({ table, ...byName.get(table) }).toEqual({
         table,
@@ -114,6 +127,13 @@ describe('tenancy', () => {
         policies: ['platform_access:staffhub_platform', 'tenant_isolation:staffhub_app'],
       });
     }
+    expect(byName.get('email_outbox')).toEqual({
+      table: 'email_outbox',
+      rls: true,
+      forced: true,
+      hasOrgId: true,
+      policies: ['platform_access:staffhub_platform', 'tenant_enqueue:staffhub_app'],
+    });
     expect(byName.get('organizations')).toMatchObject({
       rls: true,
       forced: true,
@@ -184,6 +204,54 @@ describe('tenancy', () => {
         { table, role: 'staffhub_platform', privileges: ['SELECT'] },
       ]),
     );
+  });
+
+  it('the outbox lets the app role only insert for its own organisation and the platform role read and update it', async () => {
+    const { rows } = await owner.query<{
+      policy: string;
+      permissive: string;
+      roles: string[];
+      cmd: string;
+      qual: string | null;
+      withCheck: string | null;
+    }>(
+      `select policyname as policy, permissive, roles::text[] as roles, cmd, qual,
+              with_check as "withCheck"
+         from pg_policies
+        where schemaname = 'public' and tablename = 'email_outbox'
+        order by policyname`,
+    );
+    expect(rows).toEqual([
+      {
+        policy: 'platform_access',
+        permissive: 'PERMISSIVE',
+        roles: ['staffhub_platform'],
+        cmd: 'ALL',
+        qual: 'true',
+        withCheck: 'true',
+      },
+      {
+        policy: 'tenant_enqueue',
+        permissive: 'PERMISSIVE',
+        roles: ['staffhub_app'],
+        cmd: 'INSERT',
+        qual: null,
+        withCheck: TENANT_EXPRESSION,
+      },
+    ]);
+
+    const grants = await owner.query<{ role: string; privileges: string[] }>(
+      `select r.role,
+              array(select p.priv from unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) as p(priv)
+                     where has_table_privilege(r.role, 'public.email_outbox', p.priv)
+                     order by p.priv) as privileges
+         from (values ('staffhub_app'), ('staffhub_platform')) as r(role)
+        order by r.role`,
+    );
+    expect(grants.rows).toEqual([
+      { role: 'staffhub_app', privileges: ['INSERT'] },
+      { role: 'staffhub_platform', privileges: ['INSERT', 'SELECT', 'UPDATE'] },
+    ]);
   });
 
   it('public has no view without security_invoker and neither app role may create objects in it', async () => {

@@ -1,11 +1,13 @@
 /**
  * Deterministic demo organisation: eight departments and about sixty fictional people.
- * Pure (no I/O, no clock): the same seed always yields the same people, so the seed
- * script can insert idempotently and tests can assert on the output.
+ * Pure (no I/O, no clock): the same seed always yields the same people, so the dev seed
+ * can insert idempotently, each sandbox gets its own people from a random seed, and tests
+ * can assert on the output.
  */
 
-export const DEMO_ADMIN_EMAIL = 'admin@staffhub.test';
-export const DEMO_EMPLOYEE_EMAIL = 'employee@staffhub.test';
+import { DEMO_ADMIN_EMAIL, DEMO_EMPLOYEE_EMAIL } from '../../lib/sandbox';
+
+export { DEMO_ADMIN_EMAIL, DEMO_EMPLOYEE_EMAIL };
 
 export interface SeedDepartment {
   name: string;

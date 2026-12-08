@@ -4,6 +4,7 @@ import { buildTestApp } from './helpers/app';
 import { createOrg, getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
 import { testEnv } from './helpers/env';
 import { createUser, DEFAULT_PASSWORD } from './helpers/factories';
+import { deliverQueuedMail, lastTo } from './helpers/mailer';
 import { findUserById } from '../src/modules/users/users.repository';
 
 const db = getTestDb();
@@ -12,7 +13,7 @@ const creds = {
   email: 'employee@staffhub.test',
   password: DEFAULT_PASSWORD,
 };
-const { app, mailer } = buildTestApp();
+const { app } = buildTestApp();
 
 beforeEach(async () => {
   await truncateAll();
@@ -187,7 +188,7 @@ describe('one email in two workspaces', () => {
       .post('/api/v1/auth/forgot-password')
       .send({ workspace: 'test-org', email })
       .expect(202);
-    const match = resetLink.exec(mailer.lastTo(email)?.text ?? '');
+    const match = resetLink.exec(lastTo(await deliverQueuedMail(), email)?.text ?? '');
     expect(match?.[2]).toBe(TEST_ORG_ID);
     const token = match?.[1];
     await request(app)

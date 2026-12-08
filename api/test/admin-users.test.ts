@@ -9,12 +9,12 @@ import { bearerFor } from './helpers/auth';
 import { createOrg, getOwnerTestDb, getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
 import { testEnv } from './helpers/env';
 import { createUser } from './helpers/factories';
-import { CapturingMailer } from './helpers/mailer';
+import { deliverQueuedMail, lastTo } from './helpers/mailer';
 import { createTestStorage } from './helpers/storage';
 
 const db = getTestDb();
 const owner = getOwnerTestDb();
-const { app, mailer } = buildTestApp();
+const { app } = buildTestApp();
 const BASE = '/api/v1/admin/users';
 const MISSING = '11111111-1111-4111-8111-111111111111';
 
@@ -25,7 +25,6 @@ beforeEach(async () => {
   await truncateAll();
   admin = (await createUser(db, { role: 'admin', fullName: 'Ada Admin' })).user;
   employee = (await createUser(db, { fullName: 'Eve Employee' })).user;
-  mailer.sent = [];
 });
 
 const adminGet = (path: string): request.Test => request(app).get(path).set(bearerFor(admin));
@@ -62,12 +61,8 @@ function serviceOnClock(): ReturnType<typeof createAdminUserService> {
     db,
     clock,
     storage: createTestStorage(),
-    passwordTokens: createPasswordTokenService({
-      db,
-      clock,
-      env: testEnv,
-      mailer: new CapturingMailer(),
-    }),
+    passwordTokens: createPasswordTokenService({ db, clock, env: testEnv }),
+    invitesPerDay: testEnv.INVITES_PER_WORKSPACE_PER_DAY,
   });
 }
 
@@ -127,7 +122,6 @@ describe('GET /api/v1/admin/users/:id', () => {
       id: employee.id,
       email: employee.email,
       isActive: true,
-      isDemoProtected: false,
       phone: null,
       managerId: null,
       hiredOn: null,
@@ -154,7 +148,9 @@ describe('POST /api/v1/admin/users', () => {
       isActive: true,
       role: 'employee',
     });
-    expect(mailer.lastTo('new@staffhub.test')?.text).toMatch(/\/set-password\?token=/);
+    expect(lastTo(await deliverQueuedMail(), 'new@staffhub.test')?.text).toMatch(
+      /\/set-password\?token=/,
+    );
     await request(app)
       .post('/api/v1/auth/login')
       .send({ workspace: 'test-org', email: 'new@staffhub.test', password: '!invited' })
@@ -196,7 +192,7 @@ describe('POST /api/v1/admin/users', () => {
       fullName: 'Dup',
     }).expect(409);
     expect(res.body).toMatchObject({ code: 'EMAIL_TAKEN' });
-    expect(mailer.sent).toHaveLength(0);
+    expect(await deliverQueuedMail()).toEqual([]);
   });
 
   it('422 for an unknown department or manager, 400 for a bad body', async () => {
@@ -224,7 +220,7 @@ describe('PATCH /api/v1/admin/users/:id', () => {
   it('retires the old invite link when the email changes and re-invites the new address', async () => {
     await adminPost(BASE, { email: 'typo@staffhub.test', fullName: 'New Person' }).expect(201);
     const oldToken = /token=([0-9a-f-]{36}\.[A-Za-z0-9_-]{43})/.exec(
-      mailer.lastTo('typo@staffhub.test')?.text ?? '',
+      lastTo(await deliverQueuedMail(), 'typo@staffhub.test')?.text ?? '',
     )?.[1];
     expect(oldToken).toBeDefined();
     const { rows } = await owner.query<{ id: string }>('select id from users where email = $1', [
@@ -241,7 +237,7 @@ describe('PATCH /api/v1/admin/users/:id', () => {
     expect(reset.body.code).toBe('PASSWORD_TOKEN_INVALID');
 
     const fresh = /token=([0-9a-f-]{36}\.[A-Za-z0-9_-]{43})/.exec(
-      mailer.lastTo('right@staffhub.test')?.text ?? '',
+      lastTo(await deliverQueuedMail(), 'right@staffhub.test')?.text ?? '',
     )?.[1];
     expect(fresh).toBeDefined();
     await request(app).get(`/api/v1/auth/password-tokens/${fresh}`).expect(200);
@@ -347,24 +343,6 @@ describe('PATCH /api/v1/admin/users/:id', () => {
     const res = await adminPatch(`${BASE}/${employee.id}`, { managerId: MISSING }).expect(422);
     expect(res.body).toMatchObject({ code: 'VALIDATION_FAILED', errors: [{ path: 'managerId' }] });
     await adminPatch(`${BASE}/${employee.id}`, { departmentId: MISSING }).expect(422);
-  });
-
-  it('403 DEMO_PROTECTED when changing a demo account email or role', async () => {
-    const demo = (await createUser(db, { isDemoProtected: true, fullName: 'Demo' })).user;
-    const email = await adminPatch(`${BASE}/${demo.id}`, { email: 'other@staffhub.test' }).expect(
-      403,
-    );
-    expect(email.body).toMatchObject({ code: 'DEMO_PROTECTED' });
-    await adminPatch(`${BASE}/${demo.id}`, { role: 'admin' }).expect(403);
-    await adminPatch(`${BASE}/${demo.id}`, { fullName: 'Demo Renamed' }).expect(200);
-  });
-
-  it('403 DEMO_PROTECTED for a case-only email change on a demo account', async () => {
-    const demo = (await createUser(db, { isDemoProtected: true })).user;
-    const res = await adminPatch(`${BASE}/${demo.id}`, { email: demo.email.toUpperCase() }).expect(
-      403,
-    );
-    expect(res.body).toMatchObject({ code: 'DEMO_PROTECTED' });
   });
 
   it('409 EMAIL_TAKEN when the new email belongs to someone else', async () => {

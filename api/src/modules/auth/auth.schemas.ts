@@ -2,11 +2,14 @@ import { z } from 'zod';
 import { publicUserSchema } from '../users/users.schemas';
 import { workspaceSlug } from '../workspaces/workspaces.schemas';
 
+/** A password typed to prove who someone is. It is only compared with a hash, so only its length is checked. */
+export const enteredPassword = z.string().min(1).max(128);
+
 export const loginBody = z
   .object({
     workspace: workspaceSlug,
     email: z.string().trim().pipe(z.email().max(254)),
-    password: z.string().min(1).max(128),
+    password: enteredPassword,
   })
   .meta({ id: 'LoginRequest' });
 
@@ -26,7 +29,7 @@ export const refreshBody = z.preprocess((value) => value ?? {}, refreshRequest);
 
 export const changePasswordBody = z
   .object({
-    currentPassword: z.string().min(1).max(128),
+    currentPassword: enteredPassword,
     newPassword: z.string().min(10).max(128),
   })
   .meta({ id: 'ChangePasswordRequest' });

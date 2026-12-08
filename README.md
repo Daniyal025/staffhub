@@ -45,11 +45,19 @@ StaffHub is an employee services platform for a fictional organisation. One Node
 
 The API listens on `http://localhost:4000`. Interactive API docs are at `http://localhost:4000/docs`. The seed creates two workspaces, `sample-hospital` and `sample-college`. Each has `admin@staffhub.test` (the workspace owner) and `employee@staffhub.test`, both with the password set in `SEED_DEMO_PASSWORD`. Sign in with the workspace name as well as the email and password.
 
+### Mail in development
+
+No request sends mail itself. Messages are queued in the `email_outbox` table, and a dispatcher started with the API sends them in the background, under the daily caps in `api/.env.example`. A message whose link has died while it waited (a reset link lasts 1 hour) is marked `expired` and never sent. The only mailer so far is a console mailer, in every environment, so a queued message appears in the API log instead of being delivered; the real transport arrives with deployment, and until then the API logs a warning when it starts in production. Links and tokens in it are redacted unless you set `MAIL_LOG_FULL_TEXT=true` in `api/.env` (refused when `NODE_ENV=production`). Set it to read a verification or password-reset link while testing sign-up.
+
+Without `TURNSTILE_SECRET_KEY`, sign-up and demo sandboxes use an allow-all bot check and the API logs a warning the first time one of those requests is made. The key is required in production.
+
 ## API endpoints
 
 All routes are under `/api/v1` and documented in full at `/docs`.
 
 - `auth`: login, refresh, logout, logout-all, me, change-password, forgot-password, reset-password, and `password-tokens/{token}` to check an invite or reset link.
+- `signup`: check a workspace name (`/signup/workspace-availability`), create a workspace (`POST /signup`), verify it from the emailed link together with the password chosen at sign-up (`/signup/verify`), and resend the link (`/signup/resend`, at most 5 links per workspace in all).
+- `sandboxes`: open a 24-hour demo workspace (`POST /sandboxes`) and switch persona inside it (`POST /sandbox/persona`). Sandboxes send no mail.
 - `departments`: list and read departments with their head and links (any signed-in user).
 - `directory`: search staff and read a profile with manager and direct reports.
 - `me`: edit your own contact details (`PATCH /me/profile`) and upload or remove your avatar (`/me/avatar`).

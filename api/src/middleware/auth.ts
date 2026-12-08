@@ -15,8 +15,8 @@ interface Deps {
 
 /**
  * Requires a valid Bearer access token for an active user of an active workspace and sets req.auth.
- * The role and both statuses come from the database, so a demotion, deactivation or workspace
- * suspension applies immediately.
+ * The role, both statuses and the sandbox expiry come from the database, so a demotion,
+ * deactivation, workspace suspension or sandbox expiry applies immediately.
  */
 export function createRequireAuth({ db, clock, env }: Deps): RequestHandler {
   return async (req, _res, next) => {
@@ -30,7 +30,7 @@ export function createRequireAuth({ db, clock, env }: Deps): RequestHandler {
     if (!user?.isActive) {
       throw new AppError(401, 'ACCOUNT_DISABLED', 'This account has been deactivated');
     }
-    const closed = sessionWorkspaceError(user.orgStatus);
+    const closed = sessionWorkspaceError(user, clock.now());
     if (closed) throw closed;
     req.auth = {
       orgId: claims.org,

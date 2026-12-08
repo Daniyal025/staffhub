@@ -52,6 +52,12 @@ export interface AuthService {
   }): Promise<AuthResult>;
   refresh(refreshToken: string, userAgent?: string): Promise<AuthResult>;
   logout(refreshToken: string | undefined): Promise<void>;
+  /**
+   * Starts a new session (a new refresh family) for a user already proven to be who they say,
+   * on the caller's transaction. Login calls it after the password check; email verification
+   * after the token check.
+   */
+  startSession(q: Queryable, orgId: string, user: UserRow, userAgent?: string): Promise<AuthResult>;
   logoutAll(orgId: string, userId: string): Promise<void>;
   /** The caller's public profile. Throws 401 ACCOUNT_DISABLED if missing or inactive. */
   getUser(orgId: string, userId: string): Promise<PublicUser>;
@@ -111,6 +117,16 @@ export function createAuthService({ db, clock, env, storage }: Deps): AuthServic
     };
   }
 
+  async function startSession(
+    q: Queryable,
+    orgId: string,
+    user: UserRow,
+    userAgent?: string,
+  ): Promise<AuthResult> {
+    const { result } = await issueSession(q, orgId, user, randomUUID(), userAgent);
+    return result;
+  }
+
   async function recordReuse(q: Queryable, userId: string, familyId: string): Promise<void> {
     await q.query(
       `insert into audit_log (actor_id, action, entity_type, entity_id, changes, at)
@@ -160,7 +176,7 @@ export function createAuthService({ db, clock, env, storage }: Deps): AuthServic
         return new AppError(401, 'ACCOUNT_DISABLED', 'This account has been deactivated');
       }
       // The tokens are kept: a suspended workspace may be restored.
-      const closed = sessionWorkspaceError(user.orgStatus);
+      const closed = sessionWorkspaceError(user, now);
       if (closed) return closed;
 
       const issued = await issueSession(tx, orgId, user, row.familyId, userAgent);
@@ -172,7 +188,7 @@ export function createAuthService({ db, clock, env, storage }: Deps): AuthServic
 
   return {
     async login({ workspace, email, password, userAgent }) {
-      const ref = await resolveActiveWorkspace(db, workspace);
+      const ref = await resolveActiveWorkspace(db, workspace, clock.now());
       const scoped = db.forOrg(ref.orgId);
       const user = await findUserByEmail(scoped, email.trim());
       if (!user) {
@@ -184,11 +200,13 @@ export function createAuthService({ db, clock, env, storage }: Deps): AuthServic
         throw new AppError(403, 'ACCOUNT_DISABLED', 'This account has been deactivated');
       }
       return scoped.withTransaction(async (tx) => {
-        const { result } = await issueSession(tx, ref.orgId, user, randomUUID(), userAgent);
+        const result = await startSession(tx, ref.orgId, user, userAgent);
         await touchLastActive(tx, clock.now());
         return result;
       });
     },
+
+    startSession,
 
     async refresh(refreshToken, userAgent) {
       const parsed = parseOrgToken(refreshToken);
@@ -230,9 +248,6 @@ export function createAuthService({ db, clock, env, storage }: Deps): AuthServic
       if (!user?.isActive) {
         throw new AppError(401, 'ACCOUNT_DISABLED', 'This account has been deactivated');
       }
-      if (user.isDemoProtected) {
-        throw new AppError(403, 'DEMO_PROTECTED', 'Demo accounts cannot change their password');
-      }
       if (!(await verifyPassword(user.passwordHash, currentPassword))) {
         throw new AppError(400, 'PASSWORD_INCORRECT', 'Current password is incorrect');
       }
@@ -241,8 +256,7 @@ export function createAuthService({ db, clock, env, storage }: Deps): AuthServic
         await lockUser(tx, user.id, 'update');
         await updatePasswordHash(tx, user.id, newHash);
         await revokeAllForUser(tx, user.id, 'password_changed', clock.now());
-        const { result } = await issueSession(tx, orgId, user, randomUUID(), userAgent);
-        return result;
+        return startSession(tx, orgId, user, userAgent);
       });
     },
   };

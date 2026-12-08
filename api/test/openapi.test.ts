@@ -41,6 +41,40 @@ describe('OpenAPI', () => {
     expect(members.items).toEqual({ $ref: '#/components/schemas/UserSummary' });
   });
 
+  it('declares the statuses the sign-up and refresh routes can answer', () => {
+    interface Operation {
+      description?: string;
+      responses: Record<string, unknown>;
+    }
+    const paths = buildOpenApiDocument().paths as Record<string, { post: Operation }>;
+    const schemas = buildOpenApiDocument().components?.schemas as Record<
+      string,
+      {
+        required?: string[];
+        properties?: Record<string, { minLength?: number; maxLength?: number }>;
+      }
+    >;
+
+    const refresh = paths['/api/v1/auth/refresh']!.post;
+    expect(Object.keys(refresh.responses).sort()).toEqual(['200', '400', '401', '403']);
+    expect(refresh.description).toContain('WORKSPACE_EXPIRED');
+    expect(refresh.description).toContain('WORKSPACE_SUSPENDED');
+
+    expect(Object.keys(paths['/api/v1/signup/resend']!.post.responses).sort()).toEqual([
+      '202',
+      '400',
+      '403',
+      '429',
+    ]);
+    expect(schemas.ResendVerificationRequest?.required).toContain('turnstileToken');
+
+    expect([...(schemas.VerifyEmailRequest?.required ?? [])].sort()).toEqual(['password', 'token']);
+    expect(schemas.VerifyEmailRequest?.properties?.password).toMatchObject({
+      minLength: 1,
+      maxLength: 128,
+    });
+  });
+
   it('serves Swagger UI at /docs', async () => {
     const res = await request(app).get('/docs/').expect(200);
     expect(res.text).toMatch(/swagger-ui/);

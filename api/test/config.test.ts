@@ -2,6 +2,7 @@ import { loadEnv } from '../src/config/env';
 
 const valid = {
   DATABASE_URL: 'postgres://u:p@localhost:5432/db',
+  PLATFORM_DATABASE_URL: 'postgres://p:p@localhost:5432/db',
   JWT_ACCESS_SECRET: 'x'.repeat(32),
   FILES_SIGNING_SECRET: 'y'.repeat(32),
 };
@@ -10,6 +11,7 @@ const prod = {
   ...valid,
   NODE_ENV: 'production',
   PUBLIC_API_URL: 'https://api.staffhub.test',
+  TURNSTILE_SECRET_KEY: 'turnstile-secret',
 };
 
 describe('loadEnv', () => {
@@ -19,19 +21,36 @@ describe('loadEnv', () => {
     expect(env.ACCESS_TOKEN_TTL_SECONDS).toBe(900);
     expect(env.REFRESH_TOKEN_TTL_DAYS).toBe(7);
     expect(env.CORS_ORIGINS).toEqual([]);
-    expect(env.DEMO_MODE).toBe(false);
+    expect(env.INVITES_PER_WORKSPACE_PER_DAY).toBe(100);
+    expect(env.SIGNUP_VERIFY_MAILS_MAX).toBe(5);
     expect(env.APP_WEB_URL).toBe('http://localhost:5173');
     expect(env.MAIL_FROM).toBe('StaffHub <no-reply@staffhub.test>');
     expect(env.UPLOADS_DIR).toBe('./uploads');
     expect(env.PUBLIC_API_URL).toBe('http://localhost:4000');
+    expect(env.MAIL_DISPATCH_INTERVAL_MS).toBe(5000);
+    expect(env.MAIL_SEND_TIMEOUT_MS).toBe(10_000);
+    expect(env.MAIL_DAILY_CAP_PER_WORKSPACE).toBe(200);
+    expect(env.MAIL_DAILY_CAP_GLOBAL).toBe(300);
+    expect(env.MAIL_LOG_FULL_TEXT).toBe(false);
+  });
+
+  it('refuses MAIL_LOG_FULL_TEXT in production, which would log live links', () => {
+    expect(loadEnv({ ...valid, MAIL_LOG_FULL_TEXT: 'true' }).MAIL_LOG_FULL_TEXT).toBe(true);
+    expect(() => loadEnv({ ...prod, MAIL_LOG_FULL_TEXT: 'true' })).toThrow(
+      /MAIL_LOG_FULL_TEXT: must not be true in production/,
+    );
+    expect(loadEnv({ ...prod, MAIL_LOG_FULL_TEXT: 'false' }).MAIL_LOG_FULL_TEXT).toBe(false);
+  });
+
+  it('requires PLATFORM_DATABASE_URL', () => {
+    expect(() => loadEnv({ ...valid, PLATFORM_DATABASE_URL: undefined })).toThrow(
+      /PLATFORM_DATABASE_URL/,
+    );
   });
 
   it('requires PUBLIC_API_URL in production only', () => {
-    expect(() => loadEnv({ ...valid, NODE_ENV: 'production' })).toThrow(/PUBLIC_API_URL/);
-    expect(
-      loadEnv({ ...valid, NODE_ENV: 'production', PUBLIC_API_URL: 'https://api.staffhub.test' })
-        .PUBLIC_API_URL,
-    ).toBe('https://api.staffhub.test');
+    expect(() => loadEnv({ ...prod, PUBLIC_API_URL: undefined })).toThrow(/PUBLIC_API_URL/);
+    expect(loadEnv({ ...prod }).PUBLIC_API_URL).toBe('https://api.staffhub.test');
   });
 
   it('requires a long FILES_SIGNING_SECRET', () => {

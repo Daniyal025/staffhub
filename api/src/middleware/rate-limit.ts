@@ -14,22 +14,33 @@ function field(body: unknown, name: 'email' | 'workspace'): string {
 const attemptKey = (body: unknown): string =>
   `email:${field(body, 'workspace')}:${field(body, 'email')}`;
 
-function limiter(limit: number, key: (req: Request) => string): RequestHandler {
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+
+function limiter(
+  limit: number,
+  key: (req: Request) => string,
+  windowMs = MINUTE_MS,
+  detail = 'Too many attempts; wait a minute and try again',
+): RequestHandler {
   return rateLimit({
-    windowMs: 60_000,
+    windowMs,
     limit,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     keyGenerator: key,
     handler: (_req, _res, next) => {
-      next(new AppError(429, 'RATE_LIMITED', 'Too many attempts; wait a minute and try again'));
+      next(new AppError(429, 'RATE_LIMITED', detail));
     },
   });
 }
 
+const ipKey = (req: Request): string => `ip:${ipKeyGenerator(req.ip ?? '')}`;
+
 /** The per-IP login limit on its own, for public routes that carry no email to key on. */
 export function createLoginIpRateLimiter(env: LimitEnv): RequestHandler {
-  return limiter(env.LOGIN_IP_RATE_LIMIT_PER_MINUTE, (req) => `ip:${ipKeyGenerator(req.ip ?? '')}`);
+  return limiter(env.LOGIN_IP_RATE_LIMIT_PER_MINUTE, ipKey);
 }
 
 /**
@@ -48,4 +59,28 @@ export function createLoginRateLimiters(env: LimitEnv): RequestHandler[] {
 /** Limits password re-checks (change-password) per signed-in user. Place after requireAuth. */
 export function createUserRateLimiter(env: LimitEnv): RequestHandler {
   return limiter(env.LOGIN_RATE_LIMIT_PER_MINUTE, (req) => `user:${req.auth?.userId ?? ''}`);
+}
+
+/** Workspace sign-ups per client IP in a 24-hour window, counted whatever the outcome. */
+export function createSignupIpRateLimiter(
+  env: Pick<Env, 'SIGNUP_IP_LIMIT_PER_DAY'>,
+): RequestHandler {
+  return limiter(
+    env.SIGNUP_IP_LIMIT_PER_DAY,
+    ipKey,
+    DAY_MS,
+    'Too many sign-ups from this address; try again tomorrow',
+  );
+}
+
+/** Demo sandboxes per client IP in a one-hour window, counted whatever the outcome. */
+export function createSandboxIpRateLimiter(
+  env: Pick<Env, 'SANDBOX_IP_LIMIT_PER_HOUR'>,
+): RequestHandler {
+  return limiter(
+    env.SANDBOX_IP_LIMIT_PER_HOUR,
+    ipKey,
+    HOUR_MS,
+    'Too many demo workspaces from this address; try again in an hour',
+  );
 }

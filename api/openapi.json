@@ -352,13 +352,27 @@
               "education",
               "other"
             ]
+          },
+          "isSandbox": {
+            "type": "boolean",
+            "description": "True for a 24-hour demo workspace"
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When a demo workspace closes; null for a real workspace"
           }
         },
         "required": [
           "id",
           "slug",
           "name",
-          "template"
+          "template",
+          "isSandbox",
+          "expiresAt"
         ]
       },
       "TransferOwnershipRequest": {
@@ -713,9 +727,6 @@
           "isActive": {
             "type": "boolean"
           },
-          "isDemoProtected": {
-            "type": "boolean"
-          },
           "hiredOn": {
             "type": [
               "string",
@@ -747,7 +758,6 @@
           "location",
           "managerId",
           "isActive",
-          "isDemoProtected",
           "hiredOn",
           "createdAt",
           "departmentName"
@@ -1102,6 +1112,222 @@
         "required": [
           "avatar"
         ]
+      },
+      "SandboxPersonaRequest": {
+        "type": "object",
+        "properties": {
+          "persona": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "employee"
+            ],
+            "description": "admin: the demo owner (admin@staffhub.test); employee: employee@staffhub.test"
+          }
+        },
+        "required": [
+          "persona"
+        ]
+      },
+      "WorkspaceAvailability": {
+        "type": "object",
+        "properties": {
+          "workspace": {
+            "type": "string",
+            "description": "The name as judged: trimmed and lower-cased"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "invalid",
+              "reserved",
+              "taken",
+              null
+            ]
+          }
+        },
+        "required": [
+          "workspace",
+          "available",
+          "reason"
+        ]
+      },
+      "SignupAccepted": {
+        "type": "object",
+        "properties": {
+          "workspace": {
+            "type": "string",
+            "description": "The workspace created, lower-cased"
+          }
+        },
+        "required": [
+          "workspace"
+        ]
+      },
+      "SignupRequest": {
+        "type": "object",
+        "properties": {
+          "organizationName": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "workspace": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 32,
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "description": "The workspace name to claim. Reserved names and the demo- prefix answer 422 WORKSPACE_RESERVED."
+          },
+          "template": {
+            "type": "string",
+            "enum": [
+              "company",
+              "healthcare",
+              "education",
+              "other"
+            ],
+            "description": "Seeds the starting departments"
+          },
+          "fullName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "email": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 128
+          },
+          "turnstileToken": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "Cloudflare Turnstile token"
+          }
+        },
+        "required": [
+          "organizationName",
+          "workspace",
+          "template",
+          "fullName",
+          "email",
+          "password",
+          "turnstileToken"
+        ]
+      },
+      "VerifyEmailRequest": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Token from the emailed link"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The password chosen at sign-up. The link alone is not enough, so a mailbox owner cannot open a workspace someone else signed up with their address."
+          }
+        },
+        "required": [
+          "token",
+          "password"
+        ]
+      },
+      "ResendVerificationRequest": {
+        "type": "object",
+        "properties": {
+          "workspace": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 32,
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "description": "The organisation workspace name, for example \"acme\""
+          },
+          "email": {
+            "type": "string"
+          },
+          "turnstileToken": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "Cloudflare Turnstile token"
+          }
+        },
+        "required": [
+          "workspace",
+          "email",
+          "turnstileToken"
+        ]
+      },
+      "SandboxSession": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/PublicUser"
+          },
+          "accessToken": {
+            "type": "string"
+          },
+          "accessTokenExpiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "workspace": {
+            "type": "object",
+            "properties": {
+              "slug": {
+                "type": "string",
+                "description": "demo- and 8 random characters"
+              },
+              "name": {
+                "type": "string"
+              },
+              "expiresAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the sandbox closes"
+              }
+            },
+            "required": [
+              "slug",
+              "name",
+              "expiresAt"
+            ]
+          }
+        },
+        "required": [
+          "user",
+          "accessToken",
+          "accessTokenExpiresAt",
+          "workspace"
+        ]
+      },
+      "SandboxRequest": {
+        "type": "object",
+        "properties": {
+          "turnstileToken": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "Cloudflare Turnstile token"
+          }
+        },
+        "required": [
+          "turnstileToken"
+        ]
       }
     },
     "parameters": {}
@@ -1189,7 +1415,7 @@
           "Workspaces"
         ],
         "summary": "Email a list of your workspaces",
-        "description": "Emails a link to every active workspace where the address has an active account. Always answers 202 with an empty object, whether or not the address has an account.",
+        "description": "Emails a link to every active workspace where the address has an active account, at most once per address every 5 minutes. Always answers 202 with an empty object, whether or not the address has an account.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1335,7 +1561,7 @@
           "Auth"
         ],
         "summary": "Rotate the refresh token and get a new access token",
-        "description": "Each refresh token works once. Reusing one more than 30 s after rotation revokes the whole session (REFRESH_REUSED); within 30 s it returns REFRESH_RACE so the client can retry with the newer token.",
+        "description": "Each refresh token works once. Reusing one more than 30 s after rotation revokes the whole session (REFRESH_REUSED); within 30 s it returns REFRESH_RACE so the client can retry with the newer token. A session whose workspace has closed answers 403: WORKSPACE_SUSPENDED for a suspended workspace, WORKSPACE_EXPIRED for a sandbox past its lifetime. The tokens are kept, so the session works again if a suspended workspace is restored.",
         "security": [
           {
             "refreshCookie": []
@@ -1390,6 +1616,16 @@
           },
           "401": {
             "description": "Not authenticated or session invalid",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2578,7 +2814,7 @@
           "Admin: Users"
         ],
         "summary": "Invite a user",
-        "description": "Creates the user with no usable password and emails a set-password link valid for 72 hours.",
+        "description": "Creates the user with no usable password and emails a set-password link valid for 72 hours. A workspace at its active-user limit is refused with USER_LIMIT_REACHED (422), and one that has sent its daily invitation limit with INVITE_LIMIT_REACHED (429).",
         "security": [
           {
             "bearerAuth": []
@@ -2646,6 +2882,16 @@
           },
           "422": {
             "description": "Business rule violated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2737,7 +2983,7 @@
           "Admin: Users"
         ],
         "summary": "Edit a user",
-        "description": "Demo accounts reject email and role changes (DEMO_PROTECTED). You cannot change your own role (CANNOT_MODIFY_SELF) or demote the last active admin (LAST_ADMIN). A manager that would create a loop is MANAGER_CYCLE.",
+        "description": "You cannot change your own role (CANNOT_MODIFY_SELF) or demote the last active admin (LAST_ADMIN). A manager that would create a loop is MANAGER_CYCLE.",
         "security": [
           {
             "bearerAuth": []
@@ -2945,7 +3191,7 @@
           "Admin: Users"
         ],
         "summary": "Deactivate a user",
-        "description": "Ends every session. You cannot deactivate yourself (CANNOT_MODIFY_SELF), the last active admin (LAST_ADMIN) or a demo account (DEMO_PROTECTED). Already inactive users return 200 unchanged.",
+        "description": "Ends every session. You cannot deactivate yourself (CANNOT_MODIFY_SELF), the last active admin (LAST_ADMIN). Already inactive users return 200 unchanged.",
         "security": [
           {
             "bearerAuth": []
@@ -3032,7 +3278,7 @@
           "Admin: Users"
         ],
         "summary": "Reactivate a user",
-        "description": "Idempotent: an active user is returned unchanged.",
+        "description": "Idempotent: an active user is returned unchanged. A workspace at its active-user limit is refused with USER_LIMIT_REACHED (422).",
         "security": [
           {
             "bearerAuth": []
@@ -3099,6 +3345,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Business rule violated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -3109,7 +3365,7 @@
           "Admin: Users"
         ],
         "summary": "Email a password reset link",
-        "description": "Sends a reset link valid for 1 hour. Demo accounts are refused (DEMO_PROTECTED) and inactive users get 422 (Reactivate the user first).",
+        "description": "Sends a reset link valid for 1 hour. Inactive users get 422 (Reactivate the user first).",
         "security": [
           {
             "bearerAuth": []
@@ -3406,7 +3662,7 @@
           "Me"
         ],
         "summary": "Upload your avatar",
-        "description": "Send one PNG, JPEG or WebP image of at most 2 MB in the `avatar` field. The type is detected from the file bytes, not the name. Replaces any existing avatar.",
+        "description": "Send one PNG, JPEG or WebP image of at most 2 MB (1 MB in a demo workspace) in the `avatar` field. The type is detected from the file bytes, not the name. Replaces any existing avatar.",
         "security": [
           {
             "bearerAuth": []
@@ -3492,6 +3748,363 @@
           },
           "401": {
             "description": "Not authenticated or session invalid",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sandbox/persona": {
+      "post": {
+        "tags": [
+          "Sandboxes"
+        ],
+        "summary": "Switch between the demo owner and the demo employee",
+        "description": "Demo workspaces only. Signs you in as admin@staffhub.test (the owner) or employee@staffhub.test in the same workspace and answers with a session like login: web clients get the refresh token as the staffhub_rt cookie, clients sending X-Client-Type: mobile get it in the body. A real workspace answers 403 NOT_A_SANDBOX; an expired sandbox 403 WORKSPACE_EXPIRED.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SandboxPersonaRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in as the chosen persona",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated or session invalid",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/signup/workspace-availability": {
+      "get": {
+        "tags": [
+          "Sign-up"
+        ],
+        "summary": "Check whether a workspace name is free",
+        "description": "Always answers 200. A malformed, reserved or taken name comes back as available: false with a reason. A workspace in any status counts as taken.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "workspace",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The verdict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceAvailability"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/signup": {
+      "post": {
+        "tags": [
+          "Sign-up"
+        ],
+        "summary": "Create a workspace and its owner",
+        "description": "Checks the Turnstile token first (403 BOT_CHECK_FAILED), then the body. Creates the workspace in pending_verification with the owner and the template departments, and emails the owner a verification link valid for 24 hours. No session is issued until the link is used. A reserved or demo- name answers 422 WORKSPACE_RESERVED; a taken name 409 WORKSPACE_TAKEN; an email that already owns a workspace waiting for verification 409 SIGNUP_PENDING. Limited to SIGNUP_IP_LIMIT_PER_DAY sign-ups per IP (default 3) in 24 hours.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Workspace created; verification email queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignupAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Business rule violated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/signup/verify": {
+      "post": {
+        "tags": [
+          "Sign-up"
+        ],
+        "summary": "Confirm the owner email, open the workspace and sign the owner in",
+        "description": "Needs the emailed token and the password chosen at sign-up. Spends the token, activates the workspace and answers with a session like login. The refresh token is always set as the staffhub_rt cookie. A used, expired, edited or unknown token, or a wrong password, answers 400 VERIFICATION_TOKEN_INVALID and changes nothing: after a wrong password the same link still works. Limited per IP like login.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyEmailRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/signup/resend": {
+      "post": {
+        "tags": [
+          "Sign-up"
+        ],
+        "summary": "Email a new verification link",
+        "description": "Checks the Turnstile token first (403 BOT_CHECK_FAILED), then the body. Otherwise always answers 202, so it never reveals workspaces or addresses. Only the owner of a workspace waiting for verification gets a link, at most once per 5 minutes and at most SIGNUP_VERIFY_MAILS_MAX links (default 5) in all, the sign-up mail included; the new link replaces the old one.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResendVerificationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sandboxes": {
+      "post": {
+        "tags": [
+          "Sandboxes"
+        ],
+        "summary": "Try a demo: create a seeded 24-hour workspace and sign in as its owner",
+        "description": "Checks the Turnstile token first (403 BOT_CHECK_FAILED). Creates a demo workspace named demo- and 8 random characters, with eight departments and about sixty people, and answers with a session like login for its owner plus the workspace. The refresh token is always set as the staffhub_rt cookie. The workspace sends no mail and closes SANDBOX_TTL_HOURS (default 24) after creation; after that its sessions answer 403 WORKSPACE_EXPIRED. When SANDBOX_MAX_LIVE (default 200) sandboxes are live, answers 503 SANDBOX_CAPACITY. Limited to SANDBOX_IP_LIMIT_PER_HOUR (default 3) per IP per hour.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SandboxRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Sandbox created and signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxSession"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable",
             "content": {
               "application/problem+json": {
                 "schema": {

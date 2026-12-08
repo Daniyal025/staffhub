@@ -5,7 +5,8 @@ import { publicUserSchema } from './users.schemas';
 
 const uuid = z.uuid();
 const email = z.string().trim().pipe(z.email().max(254));
-const fullName = z.string().trim().min(1).max(100);
+/** A person's full name, as an admin or a signing-up owner types it. */
+export const fullName = z.string().trim().min(1).max(100);
 const jobTitle = z.string().trim().max(100);
 const hiredOn = z.iso.date();
 // Roles an admin can assign. 'owner' is only ever given by an ownership transfer.
@@ -18,7 +19,6 @@ export const adminUserSchema = publicUserSchema
     location: z.string().nullable(),
     managerId: z.uuid().nullable(),
     isActive: z.boolean(),
-    isDemoProtected: z.boolean(),
     hiredOn: z.string().nullable().meta({ description: 'YYYY-MM-DD' }),
     createdAt: z.iso.datetime(),
     departmentName: z.string().nullable(),

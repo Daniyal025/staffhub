@@ -28,7 +28,7 @@ registry.registerPath({
   tags,
   summary: 'Upload your avatar',
   description:
-    'Send one PNG, JPEG or WebP image of at most 2 MB in the `avatar` field. The type is detected from the file bytes, not the name. Replaces any existing avatar.',
+    'Send one PNG, JPEG or WebP image of at most 2 MB (1 MB in a demo workspace) in the `avatar` field. The type is detected from the file bytes, not the name. Replaces any existing avatar.',
   security,
   request: {
     body: {

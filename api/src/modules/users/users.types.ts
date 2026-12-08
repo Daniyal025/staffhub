@@ -16,7 +16,6 @@ export interface UserRow {
   managerId: string | null;
   role: Role;
   isActive: boolean;
-  isDemoProtected: boolean;
   hiredOn: string | null;
   createdAt: Date;
   updatedAt: Date;

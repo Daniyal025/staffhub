@@ -7,6 +7,11 @@ export const organizationSchema = z
     slug: z.string().meta({ description: 'The workspace name used to sign in' }),
     name: z.string(),
     template: z.enum(ORG_TEMPLATES),
+    isSandbox: z.boolean().meta({ description: 'True for a 24-hour demo workspace' }),
+    expiresAt: z.iso
+      .datetime()
+      .nullable()
+      .meta({ description: 'When a demo workspace closes; null for a real workspace' }),
   })
   .meta({ id: 'Organization' });
 

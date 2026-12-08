@@ -14,7 +14,7 @@ import {
   type LoginBody,
   type RefreshBody,
 } from './auth.schemas';
-import { createAuthService, type AuthResult } from './auth.service';
+import { createAuthService, type AuthResult, type TokenPair } from './auth.service';
 
 export const REFRESH_COOKIE = 'staffhub_rt';
 export const REFRESH_COOKIE_PATH = '/api/v1/auth';
@@ -33,6 +33,46 @@ function cookieOptions(env: Env): CookieOptions {
   return { httpOnly: true, sameSite: 'lax', secure: env.COOKIE_SECURE, path: REFRESH_COOKIE_PATH };
 }
 
+/** Sets the httpOnly refresh cookie that web clients present to /auth/refresh. */
+export function setRefreshCookie(res: Response, env: Env, tokens: TokenPair): void {
+  res.cookie(REFRESH_COOKIE, tokens.refreshToken, {
+    ...cookieOptions(env),
+    expires: new Date(tokens.refreshTokenExpiresAt),
+  });
+}
+
+/** The login-shaped body for a browser: the refresh token goes only in the httpOnly cookie. */
+export function webSessionBody(
+  res: Response,
+  env: Env,
+  { user, tokens }: AuthResult,
+): Record<string, unknown> {
+  setRefreshCookie(res, env, tokens);
+  return {
+    user,
+    accessToken: tokens.accessToken,
+    accessTokenExpiresAt: tokens.accessTokenExpiresAt,
+  };
+}
+
+/** The login body: web clients get the refresh token as a cookie, mobile clients in the body. */
+export function sessionBody(
+  req: Request,
+  res: Response,
+  env: Env,
+  result: AuthResult,
+): Record<string, unknown> {
+  if (!isMobile(req)) return webSessionBody(res, env, result);
+  const { user, tokens } = result;
+  return {
+    user,
+    accessToken: tokens.accessToken,
+    accessTokenExpiresAt: tokens.accessTokenExpiresAt,
+    refreshToken: tokens.refreshToken,
+    refreshTokenExpiresAt: tokens.refreshTokenExpiresAt,
+  };
+}
+
 function cookieToken(req: Request): string | undefined {
   const value: unknown = (req.cookies as Record<string, unknown> | undefined)?.[REFRESH_COOKIE];
   return typeof value === 'string' ? value : undefined;
@@ -43,24 +83,8 @@ export function createAuthRouter({ env, db, clock, storage }: Deps): Router {
   const requireAuth = createRequireAuth({ db, clock, env });
   const router = Router();
 
-  /** Web clients get the refresh token only as an httpOnly cookie; mobile clients in the body. */
   function sendSession(req: Request, res: Response, result: AuthResult): void {
-    const { user, tokens } = result;
-    const body: Record<string, unknown> = {
-      user,
-      accessToken: tokens.accessToken,
-      accessTokenExpiresAt: tokens.accessTokenExpiresAt,
-    };
-    if (isMobile(req)) {
-      body.refreshToken = tokens.refreshToken;
-      body.refreshTokenExpiresAt = tokens.refreshTokenExpiresAt;
-    } else {
-      res.cookie(REFRESH_COOKIE, tokens.refreshToken, {
-        ...cookieOptions(env),
-        expires: new Date(tokens.refreshTokenExpiresAt),
-      });
-    }
-    res.status(200).json(body);
+    res.status(200).json(sessionBody(req, res, env, result));
   }
 
   const presentedRefreshToken = (req: Request): string | undefined =>

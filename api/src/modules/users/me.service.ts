@@ -5,8 +5,10 @@ import type { Clock } from '../../lib/clock';
 import { AppError } from '../../lib/errors';
 import { detectImageType, type ImageType } from '../../lib/image-type';
 import type { Logger } from '../../lib/logger';
+import { SANDBOX_MAX_UPLOAD_BYTES } from '../../lib/sandbox';
 import type { FileStorage } from '../../lib/storage';
 import type { DirectoryProfile, DirectoryService } from '../directory/directory.service';
+import { findOrganization } from '../organization/organization.repository';
 import type { UpdateProfileBody } from './me.schemas';
 import {
   findAvatarKey,
@@ -79,6 +81,17 @@ export function createMeService({ db, clock, storage, logger, directory }: Deps)
 
     /** Stores the new file first, swaps the key in one transaction, then drops the old file. */
     async setAvatar(self: Self, file: Buffer): Promise<{ avatarUrl: string }> {
+      // Demo workspaces take smaller files; only a file over that limit needs the lookup.
+      if (file.length > SANDBOX_MAX_UPLOAD_BYTES) {
+        const org = await findOrganization(db.forOrg(self.orgId), self.orgId);
+        if (org?.isSandbox) {
+          throw new AppError(
+            413,
+            'FILE_TOO_LARGE',
+            'In a demo workspace the image must be 1 MB or smaller',
+          );
+        }
+      }
       const type = detectImageType(file);
       if (!type) {
         throw new AppError(

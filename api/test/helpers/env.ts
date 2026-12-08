@@ -1,10 +1,20 @@
 import { loadEnv, type Env } from '../../src/config/env';
 
+/** The owner/migration role: truncation and raw assertions only. */
+export const testMigrationUrl =
+  process.env.TEST_MIGRATION_DATABASE_URL ??
+  'postgres://staffhub:staffhub@localhost:5432/staffhub_test';
+
+export const testPlatformUrl =
+  process.env.TEST_PLATFORM_DATABASE_URL ??
+  'postgres://staffhub_platform:ci-platform-password@localhost:5432/staffhub_test';
+
 export const testEnv: Env = loadEnv({
   NODE_ENV: 'test',
   DATABASE_URL:
     process.env.TEST_DATABASE_URL ??
     'postgres://staffhub_app:ci-app-password@localhost:5432/staffhub_test',
+  PLATFORM_DATABASE_URL: testPlatformUrl,
   JWT_ACCESS_SECRET: 'test-secret-'.padEnd(48, 'x'),
   APP_WEB_URL: 'http://localhost:5173',
   MAIL_FROM: 'StaffHub <no-reply@staffhub.test>',
@@ -15,12 +25,3 @@ export const testEnv: Env = loadEnv({
   LOGIN_RATE_LIMIT_PER_MINUTE: '1000',
   LOGIN_IP_RATE_LIMIT_PER_MINUTE: '1000',
 });
-
-/** The owner/migration role: truncation and raw assertions only. */
-export const testMigrationUrl =
-  process.env.TEST_MIGRATION_DATABASE_URL ??
-  'postgres://staffhub:staffhub@localhost:5432/staffhub_test';
-
-export const testPlatformUrl =
-  process.env.TEST_PLATFORM_DATABASE_URL ??
-  'postgres://staffhub_platform:ci-platform-password@localhost:5432/staffhub_test';

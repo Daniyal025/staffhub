@@ -187,11 +187,4 @@ describe('changePassword', () => {
       auth.changePassword(TEST_ORG_ID, user.id, 'Wrong-Password-1', 'New-Password-456!'),
     ).rejects.toMatchObject({ code: 'PASSWORD_INCORRECT', status: 400 });
   });
-
-  it('refuses to change a demo-protected account', async () => {
-    const { user } = await createUser(db, { email: creds.email, isDemoProtected: true });
-    await expect(
-      auth.changePassword(TEST_ORG_ID, user.id, DEFAULT_PASSWORD, 'New-Password-456!'),
-    ).rejects.toMatchObject({ code: 'DEMO_PROTECTED', status: 403 });
-  });
 });

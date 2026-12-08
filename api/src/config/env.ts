@@ -9,6 +9,8 @@ const envSchema = z
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().positive().default(4000),
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    /** staffhub_platform: the mail dispatcher and other work across organisations. */
+    PLATFORM_DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
     JWT_ACCESS_SECRET: z.string().min(32, 'must be at least 32 characters'),
     ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(900),
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(7),
@@ -34,17 +36,51 @@ const envSchema = z
     /** Base URL of the web portal, used in emailed links. */
     APP_WEB_URL: z.url().default('http://localhost:5173'),
     MAIL_FROM: z.string().min(1).default('StaffHub <no-reply@staffhub.test>'),
+    /** How often the dispatcher sends queued mail. */
+    MAIL_DISPATCH_INTERVAL_MS: z.coerce.number().int().positive().default(5000),
+    /** How long one send may take before it counts as a failed attempt. */
+    MAIL_SEND_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
+    /** Mail sent per workspace per UTC day; the rest waits for the next day. */
+    MAIL_DAILY_CAP_PER_WORKSPACE: z.coerce.number().int().positive().default(200),
+    /** Mail sent in total per UTC day, workspace lists included. */
+    MAIL_DAILY_CAP_GLOBAL: z.coerce.number().int().positive().default(300),
+    /** Log mail text with its links intact (development only; links carry live tokens). */
+    MAIL_LOG_FULL_TEXT: booleanString.default(false),
     /** Public base URL of this API, used in signed file links. */
     PUBLIC_API_URL: z.url().optional(),
     /** Directory for locally stored uploads (avatars). */
     UPLOADS_DIR: z.string().min(1).default('./uploads'),
     /** Signs short-lived file URLs. */
     FILES_SIGNING_SECRET: z.string().min(32, 'must be at least 32 characters'),
-    DEMO_MODE: booleanString.default(false),
+    /** Invitations one workspace may send per UTC day. */
+    INVITES_PER_WORKSPACE_PER_DAY: z.coerce.number().int().positive().default(100),
+    /** Sign-ups accepted per client IP in 24 hours. */
+    SIGNUP_IP_LIMIT_PER_DAY: z.coerce.number().int().positive().default(3),
+    /** Verification mails a pending workspace may get, the first included; later resends do nothing. */
+    SIGNUP_VERIFY_MAILS_MAX: z.coerce.number().int().positive().default(5),
+    /** Demo sandboxes created per client IP in one hour. */
+    SANDBOX_IP_LIMIT_PER_HOUR: z.coerce.number().int().positive().default(3),
+    /** Sandboxes that may be live (not yet expired) at once; past it, demo requests answer 503. */
+    SANDBOX_MAX_LIVE: z.coerce.number().int().positive().default(200),
+    /** How long a sandbox lives, in hours. */
+    SANDBOX_TTL_HOURS: z.coerce.number().int().positive().default(24),
+    /** Cloudflare Turnstile secret for the sign-up and sandbox bot check. */
+    TURNSTILE_SECRET_KEY: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.string().optional(),
+    ),
+  })
+  .refine((env) => env.NODE_ENV !== 'production' || env.TURNSTILE_SECRET_KEY !== undefined, {
+    path: ['TURNSTILE_SECRET_KEY'],
+    error: 'is required in production',
   })
   .refine((env) => env.NODE_ENV !== 'production' || env.PUBLIC_API_URL !== undefined, {
     path: ['PUBLIC_API_URL'],
     error: 'is required in production',
+  })
+  .refine((env) => env.NODE_ENV !== 'production' || !env.MAIL_LOG_FULL_TEXT, {
+    path: ['MAIL_LOG_FULL_TEXT'],
+    error: 'must not be true in production: logged mail would expose live sign-in links',
   })
   .transform((env) => ({
     ...env,

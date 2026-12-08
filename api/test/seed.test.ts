@@ -6,8 +6,8 @@ import {
   generatePeople,
   SEED_DEPARTMENTS,
   type SeedPerson,
-} from '../db/seed/people';
-import { SEED_ORGANIZATIONS, seedOrganization, type SeedResult } from '../db/seed/seed';
+} from '../src/platform/demo-data/people';
+import { SEED_ORGANIZATIONS, seedOrganization, type SeedOrganizationResult } from '../db/seed/seed';
 import { buildTestApp } from './helpers/app';
 import { getPlatformTestDb, getTestDb, truncateAll } from './helpers/db';
 
@@ -79,10 +79,10 @@ describe('seedOrganization', () => {
   const platform = getPlatformTestDb();
   const db = getTestDb();
   const demoPassword = 'Seed-Demo-Pass-1!';
-  let first: SeedResult[];
+  let first: SeedOrganizationResult[];
 
-  const seedAll = async (): Promise<SeedResult[]> => {
-    const results: SeedResult[] = [];
+  const seedAll = async (): Promise<SeedOrganizationResult[]> => {
+    const results: SeedOrganizationResult[] = [];
     for (const org of SEED_ORGANIZATIONS) {
       results.push(await seedOrganization(platform, db, { ...org, demoPassword }));
     }
@@ -144,13 +144,14 @@ describe('seedOrganization', () => {
       );
       expect(demo.map((row) => row.email)).toEqual([DEMO_ADMIN_EMAIL, DEMO_EMPLOYEE_EMAIL]);
     }
-    const { rows: orgs } = await platform.query<{ slug: string; name: string }>(
-      'select slug, name from organizations where id = any($1) order by slug',
+    const { rows: orgs } = await platform.query<{ slug: string; name: string; max_users: number }>(
+      'select slug, name, max_users from organizations where id = any($1) order by slug',
       [first.map((r) => r.orgId)],
     );
+    // About sixty people each, so the sample workspaces get room for 100 active users.
     expect(orgs).toEqual([
-      { slug: 'sample-college', name: 'Sample College' },
-      { slug: 'sample-hospital', name: 'Sample Hospital' },
+      { slug: 'sample-college', name: 'Sample College', max_users: 100 },
+      { slug: 'sample-hospital', name: 'Sample Hospital', max_users: 100 },
     ]);
   });
 

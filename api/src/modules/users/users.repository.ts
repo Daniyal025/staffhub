@@ -4,7 +4,7 @@ import type { Role } from '../../lib/tokens';
 import type { UserRow } from './users.types';
 
 export const USER_COLUMNS = `id, org_id, email, password_hash, full_name, job_title, phone, extension, location,
-  avatar_key, department_id, manager_id, role, is_active, is_demo_protected, hired_on,
+  avatar_key, department_id, manager_id, role, is_active, hired_on,
   created_at, updated_at`;
 
 export interface UserRecord {
@@ -22,7 +22,6 @@ export interface UserRecord {
   manager_id: string | null;
   role: Role;
   is_active: boolean;
-  is_demo_protected: boolean;
   hired_on: string | null;
   created_at: Date;
   updated_at: Date;
@@ -44,7 +43,6 @@ export function mapUserRow(r: UserRecord): UserRow {
     managerId: r.manager_id,
     role: r.role,
     isActive: r.is_active,
-    isDemoProtected: r.is_demo_protected,
     hiredOn: r.hired_on,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
@@ -65,23 +63,37 @@ export async function findUserById(q: Queryable, id: string): Promise<UserRow | 
   return rows[0] ? mapUserRow(rows[0]) : null;
 }
 
+/** A user with the state of their organisation that decides whether a session may continue. */
+export type ActorRow = UserRow & {
+  orgStatus: OrgStatus;
+  orgIsSandbox: boolean;
+  /** When a sandbox closes; null for a real workspace. */
+  orgExpiresAt: Date | null;
+};
+
 /**
- * The user with their organisation's status, for the per-request auth check. Run it on an
- * org-scoped handle: the organisation is the one app_current_org() names, which row-level
- * security also lets the app role read.
+ * The user with their organisation's status and sandbox flags, for the per-request auth check.
+ * Run it on an org-scoped handle: the organisation is the one app_current_org() names, which
+ * row-level security also lets the app role read.
  */
-export async function findActor(
-  q: Queryable,
-  userId: string,
-): Promise<(UserRow & { orgStatus: OrgStatus }) | null> {
-  const { rows } = await q.query<UserRecord & { org_status: OrgStatus }>(
-    `select u.*, o.status as org_status
+export async function findActor(q: Queryable, userId: string): Promise<ActorRow | null> {
+  const { rows } = await q.query<
+    UserRecord & { org_status: OrgStatus; org_is_sandbox: boolean; org_expires_at: Date | null }
+  >(
+    `select u.*, o.status as org_status, o.is_sandbox as org_is_sandbox,
+            o.expires_at as org_expires_at
        from (select ${USER_COLUMNS} from users where id = $1) u
        join organizations o on o.id = app_current_org()`,
     [userId],
   );
   const row = rows[0];
-  return row ? { ...mapUserRow(row), orgStatus: row.org_status } : null;
+  if (!row) return null;
+  return {
+    ...mapUserRow(row),
+    orgStatus: row.org_status,
+    orgIsSandbox: row.org_is_sandbox,
+    orgExpiresAt: row.org_is_sandbox ? row.org_expires_at : null,
+  };
 }
 
 export interface NewUser {
@@ -93,14 +105,13 @@ export interface NewUser {
   jobTitle?: string;
   managerId?: string | null;
   hiredOn?: string | null;
-  isDemoProtected?: boolean;
 }
 
 export async function insertUser(q: Queryable, input: NewUser): Promise<UserRow> {
   const { rows } = await q.query<UserRecord>(
-    `insert into users (email, password_hash, full_name, role, department_id, job_title, is_demo_protected,
+    `insert into users (email, password_hash, full_name, role, department_id, job_title,
                        manager_id, hired_on)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+     values ($1, $2, $3, $4, $5, $6, $7, $8)
      returning ${USER_COLUMNS}`,
     [
       input.email.trim(),
@@ -109,7 +120,6 @@ export async function insertUser(q: Queryable, input: NewUser): Promise<UserRow>
       input.role ?? 'employee',
       input.departmentId ?? null,
       input.jobTitle ?? '',
-      input.isDemoProtected ?? false,
       input.managerId ?? null,
       input.hiredOn ?? null,
     ],

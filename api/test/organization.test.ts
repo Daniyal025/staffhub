@@ -56,6 +56,8 @@ describe('GET /api/v1/organization', () => {
       slug: 'test-org',
       name: 'Test Organisation',
       template: 'company',
+      isSandbox: false,
+      expiresAt: null,
     });
 
     const theirs = await request(app)
@@ -67,6 +69,8 @@ describe('GET /api/v1/organization', () => {
       slug: 'other-org',
       name: 'Other Org',
       template: 'company',
+      isSandbox: false,
+      expiresAt: null,
     });
   });
 });
@@ -214,6 +218,34 @@ describe('owner protection in admin user management', () => {
       .send({ role: 'employee' })
       .expect(200);
     expect(res.body.role).toBe('employee');
+  });
+
+  it('deactivating the last admin is allowed when an owner remains active', async () => {
+    const res = await request(app)
+      .post(`${USERS}/${admin.id}/deactivate`)
+      .set(bearerFor(owner))
+      .send({})
+      .expect(200);
+    expect(res.body).toMatchObject({ id: admin.id, isActive: false });
+    expect(
+      (await ownerDb.query('select is_active from users where id = $1', [owner.id])).rows[0],
+    ).toEqual({ is_active: true });
+  });
+
+  it('the owner can change their own email through PATCH /admin/users/{ownId}', async () => {
+    const res = await request(app)
+      .patch(`${USERS}/${owner.id}`)
+      .set(bearerFor(owner))
+      .send({ email: 'olive.new@staffhub.test' })
+      .expect(200);
+    expect(res.body).toMatchObject({
+      id: owner.id,
+      role: 'owner',
+      email: 'olive.new@staffhub.test',
+    });
+    expect(
+      (await ownerDb.query('select email from users where id = $1', [owner.id])).rows[0],
+    ).toEqual({ email: 'olive.new@staffhub.test' });
   });
 
   it("role 'owner' is rejected by create and update user bodies: 400 VALIDATION_FAILED", async () => {

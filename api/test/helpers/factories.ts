@@ -24,7 +24,6 @@ export interface CreateUserOptions {
   isActive?: boolean;
   fullName?: string;
   departmentId?: string | null;
-  isDemoProtected?: boolean;
 }
 
 export type CreateUserInput = CreateUserOptions & { orgId?: string };
@@ -42,7 +41,6 @@ export async function createUser(
     fullName: overrides.fullName ?? `Test User ${counter}`,
     role: overrides.role ?? 'employee',
     departmentId: overrides.departmentId ?? null,
-    isDemoProtected: overrides.isDemoProtected ?? false,
   });
   if (overrides.isActive === false) {
     await setUserActive(scoped, user.id, false);

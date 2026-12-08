@@ -1,19 +1,11 @@
 import { z } from 'zod';
+import { withoutLinks } from '../../lib/names';
 import { ORG_TEMPLATES } from '../../lib/organization-types';
 import { enteredPassword } from '../../modules/auth/auth.schemas';
 import { fullName } from '../../modules/users/admin-users.schemas';
 import { workspaceSlug } from '../../modules/workspaces/workspaces.schemas';
 
 const email = z.string().trim().pipe(z.email().max(254));
-
-// A scheme, "www." or a hostname shape such as acme.com. "St. Mary's" (a dot then a space) passes.
-const LINK_LIKE = /(:\/\/|www\.|[a-z0-9-]\.[a-z]{2,}\b)/i;
-
-/** Names go into the mail sign-up sends, so they may not carry links. */
-const withoutLinks = <T extends z.ZodString>(schema: T) =>
-  schema.refine((value) => !LINK_LIKE.test(value), {
-    error: 'must not contain a link or web address',
-  });
 const turnstileToken = z
   .string()
   .min(1)
@@ -28,7 +20,7 @@ export const signupBody = z
         'The workspace name to claim. Reserved names and the demo- prefix answer 422 WORKSPACE_RESERVED.',
     }),
     template: z.enum(ORG_TEMPLATES).meta({ description: 'Seeds the starting departments' }),
-    fullName: withoutLinks(fullName),
+    fullName,
     email,
     password: z.string().min(10).max(128),
     turnstileToken,

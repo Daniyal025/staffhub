@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { withoutLinks } from '../../lib/names';
 import { pageQuery, pageSchema } from '../../lib/pagination';
 import { extensionField, locationField, phoneField } from './contact-fields';
 import { publicUserSchema } from './users.schemas';
@@ -6,7 +7,8 @@ import { publicUserSchema } from './users.schemas';
 const uuid = z.uuid();
 const email = z.string().trim().pipe(z.email().max(254));
 /** A person's full name, as an admin or a signing-up owner types it. */
-export const fullName = z.string().trim().min(1).max(100);
+/** A person's name. It goes into invitation mail, so it may not carry a link. */
+export const fullName = withoutLinks(z.string().trim().min(1).max(100));
 const jobTitle = z.string().trim().max(100);
 const hiredOn = z.iso.date();
 // Roles an admin can assign. 'owner' is only ever given by an ownership transfer.

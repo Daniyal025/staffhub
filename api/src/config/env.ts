@@ -74,6 +74,8 @@ const envSchema = z
     LIFECYCLE_JOBS_ENABLED: booleanString.default(true),
     /** How often the clean-up jobs run. */
     LIFECYCLE_JOB_INTERVAL_MS: z.coerce.number().int().min(60_000).default(3_600_000),
+    /** How often scheduled announcements are checked and their audience notified once live. */
+    SCHEDULED_POSTS_INTERVAL_MS: z.coerce.number().int().min(10_000).default(60_000),
     /** Cloudflare Turnstile secret for the sign-up and sandbox bot check. */
     TURNSTILE_SECRET_KEY: z.preprocess(
       (value) => (value === '' ? undefined : value),

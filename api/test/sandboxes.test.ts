@@ -178,6 +178,21 @@ describe('POST /api/v1/sandboxes', () => {
     await request(app).post('/api/v1/auth/refresh').set('Cookie', session.cookie).expect(200);
   });
 
+  it('a new sandbox has posts and the demo employee has notifications', async () => {
+    const session = sessionOf(await createSandbox().expect(201));
+    const { rows: posts } = await platform.query<{ n: number }>(
+      'select count(*)::int as n from posts where org_id = $1',
+      [session.orgId],
+    );
+    expect(posts[0]?.n).toBe(22);
+    const { rows: notes } = await platform.query<{ n: number }>(
+      `select count(*)::int as n from notifications n join users u on u.id = n.user_id
+        where n.org_id = $1 and u.email = $2`,
+      [session.orgId, DEMO_EMPLOYEE_EMAIL],
+    );
+    expect(notes[0]?.n).toBe(3);
+  });
+
   it('sandbox creation finishes in under 3 seconds', async () => {
     const started = performance.now();
     await createSandbox().expect(201);

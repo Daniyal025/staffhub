@@ -111,7 +111,11 @@ export function createSandboxService(deps: SandboxDeps): SandboxService {
       try {
         const session = await db.forOrg(org.id).withTransaction(async (tx) => {
           // A random seed, so each sandbox gets its own people. Nobody can sign in with a password.
-          await seed(tx, { seed: randomInt(2 ** 32), demoPasswordHash: UNUSABLE_PASSWORD_HASH });
+          await seed(tx, {
+            seed: randomInt(2 ** 32),
+            demoPasswordHash: UNUSABLE_PASSWORD_HASH,
+            now,
+          });
           const owner = await findUserByEmail(tx, DEMO_ADMIN_EMAIL);
           if (owner?.role !== 'owner') throw new Error('The seeded sandbox has no owner');
           await recordAudit(tx, {

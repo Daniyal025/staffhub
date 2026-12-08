@@ -13,6 +13,8 @@ import '../modules/users/admin-users.openapi';
 import '../modules/directory/directory.openapi';
 import '../modules/users/me.openapi';
 import '../modules/sandbox/sandbox.openapi';
+import '../modules/notifications/notifications.openapi';
+import '../modules/posts/posts.openapi';
 import '../platform/platform.openapi';
 import '../platform/operator/operator.openapi';
 import '../platform/abuse/abuse.openapi';

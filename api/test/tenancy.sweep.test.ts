@@ -60,6 +60,21 @@ const VALID_BODIES: Record<string, Record<string, unknown> | null> = {
   'POST /api/v1/admin/users/{id}/deactivate': null,
   'POST /api/v1/admin/users/{id}/reactivate': null,
   'POST /api/v1/admin/users/{id}/reset-password': null,
+  'POST /api/v1/notifications/{id}/read': null,
+  'POST /api/v1/admin/posts': {
+    kind: 'announcement',
+    title: 'Sweep Post',
+    departmentId: B_REF,
+  },
+  'PATCH /api/v1/admin/posts/{id}': { title: 'Changed by the sweep' },
+  'DELETE /api/v1/admin/posts/{id}': null,
+  'POST /api/v1/admin/posts/{id}/publish': {},
+  'POST /api/v1/admin/posts/{id}/unpublish': null,
+  'POST /api/v1/admin/posts/{id}/archive': null,
+  'DELETE /api/v1/admin/posts/{id}/cover': null,
+  'POST /api/v1/posts/{id}/acknowledge': null,
+  // Sent as JSON, without a file: the route looks the post up before asking for one.
+  'PUT /api/v1/admin/posts/{id}/cover': {},
 };
 
 /** Mutating routes the sweep does not call, with the reason. */
@@ -71,6 +86,10 @@ const SKIP = new Map<string, string>([
   ['DELETE /api/v1/me/avatar', "removes only the caller's own avatar; takes no ids"],
   ['DELETE /api/v1/me', "deletes only the caller's own account; takes no ids"],
   ['POST /api/v1/sandbox/persona', 'self-scoped, takes no ids'],
+  [
+    'POST /api/v1/notifications/read-all',
+    "marks only the caller's own notifications; takes no ids",
+  ],
   [
     'POST /api/v1/admin/organization/deletion',
     "schedules deletion of only the caller's own workspace; takes no ids",
@@ -90,6 +109,17 @@ function queryVariants(key: string): Record<string, string>[] {
       return [{}, { search: 'Bravo' }, { search: 'bravo' }, byDepartment, { status: 'all' }];
     case 'GET /api/v1/directory':
       return [{}, { q: 'Bravo' }, { q: 'bravo' }, byDepartment];
+    case 'GET /api/v1/posts':
+      return [{}, { q: 'Bravo' }, { q: 'bravo' }, { kind: 'announcement' }];
+    case 'GET /api/v1/admin/posts':
+      return [
+        {},
+        { q: 'Bravo' },
+        { q: 'bravo' },
+        { kind: 'announcement' },
+        byDepartment,
+        { status: 'published' },
+      ];
     default:
       return [{}];
   }
@@ -101,7 +131,12 @@ function queryVariants(key: string): Record<string, string>[] {
  */
 const A_OWNER_NAME = 'Alpha Owner';
 const A_DEPARTMENT_NAME = 'Alpha Front Office';
+const A_POST_TITLE = 'Alpha Notice';
+const A_NOTIFICATION_TITLE = 'Alpha notice';
 const LIST_MARKERS: Record<string, string> = {
+  'GET /api/v1/posts': A_POST_TITLE,
+  'GET /api/v1/admin/posts': A_POST_TITLE,
+  'GET /api/v1/notifications': A_NOTIFICATION_TITLE,
   'GET /api/v1/admin/users': A_OWNER_NAME,
   'GET /api/v1/admin/users/export.csv': A_OWNER_NAME,
   'GET /api/v1/directory': A_OWNER_NAME,
@@ -115,7 +150,10 @@ const BRAVO_ROW_COUNTS: Record<string, number> = {
   department_links: 1,
   departments: 1,
   email_outbox: 1,
+  notifications: 1,
   password_tokens: 1,
+  post_acknowledgements: 1,
+  posts: 1,
   refresh_tokens: 1,
   users: 3,
 };
@@ -135,6 +173,9 @@ interface Bravo {
   passwordTokenId: string;
   refreshTokenId: string;
   auditId: string;
+  postId: string;
+  acknowledgementId: string;
+  notificationId: string;
 }
 
 let b: Bravo;
@@ -204,6 +245,22 @@ async function seedBravo(): Promise<Bravo> {
        values ($1, 'test.seeded', 'user', $2) returning id`,
       [admin.user.id, report.user.id],
     );
+    const post = await tx.query<{ id: string }>(
+      `insert into posts (kind, title, summary, department_id, requires_ack, status, published_at, author_id)
+       values ('announcement', 'Bravo Notice', 'Bravo summary', $1, true, 'published',
+               '2026-12-01T08:00:00Z', $2) returning id`,
+      [departmentId, admin.user.id],
+    );
+    const acknowledgement = await tx.query<{ id: string }>(
+      `insert into post_acknowledgements (post_id, user_id, acknowledged_at)
+       values ($1, $2, '2026-12-01T09:00:00Z') returning id`,
+      [post.rows[0]!.id, report.user.id],
+    );
+    const notification = await tx.query<{ id: string }>(
+      `insert into notifications (user_id, type, title, link, created_at)
+       values ($1, 'announcement.published', 'Bravo notice', $2, '2026-12-01T08:00:00Z') returning id`,
+      [report.user.id, `/posts/${post.rows[0]!.id}`],
+    );
     await enqueueEmail(
       tx,
       {
@@ -224,6 +281,9 @@ async function seedBravo(): Promise<Bravo> {
       passwordTokenId: passwordToken.rows[0]!.id,
       refreshTokenId: refreshToken.rows[0]!.id,
       auditId: audit.rows[0]!.id,
+      postId: post.rows[0]!.id,
+      acknowledgementId: acknowledgement.rows[0]!.id,
+      notificationId: notification.rows[0]!.id,
     };
   });
 }
@@ -328,6 +388,18 @@ beforeAll(async () => {
     departmentId: aDepts[0]!.id,
   });
   ownerAuth = bearerFor(owner);
+  // A's own post and notification, so the posts and notifications lists cannot pass while empty.
+  const { rows: aPosts } = await db.forOrg(TEST_ORG_ID).query<{ id: string }>(
+    `insert into posts (kind, title, summary, status, published_at, author_id)
+     values ('announcement', $1, 'Alpha summary', 'published', '2026-12-01T08:00:00Z', $2)
+     returning id`,
+    [A_POST_TITLE, owner.id],
+  );
+  await db.forOrg(TEST_ORG_ID).query(
+    `insert into notifications (user_id, type, title, link, created_at)
+     values ($1, 'announcement.published', $2, $3, '2026-12-01T08:00:00Z')`,
+    [owner.id, A_NOTIFICATION_TITLE, `/posts/${aPosts[0]!.id}`],
+  );
   b = await seedBravo();
   // An abuse report about B lives outside every organisation; no workspace route may touch it.
   await platform.query(
@@ -336,7 +408,17 @@ beforeAll(async () => {
     [b.orgId],
   );
   bUserIds = [b.adminId, b.managerId, b.reportId];
-  bIds = [b.orgId, b.departmentId, b.linkId, ...bUserIds, b.passwordTokenId, b.refreshTokenId];
+  bIds = [
+    b.orgId,
+    b.departmentId,
+    b.linkId,
+    ...bUserIds,
+    b.passwordTokenId,
+    b.refreshTokenId,
+    b.postId,
+    b.acknowledgementId,
+    b.notificationId,
+  ];
   before = await snapshotBravo();
   const { organizations, ...tables } = before;
   expect(organizations).toMatchObject({ id: b.orgId, slug: B_SLUG });

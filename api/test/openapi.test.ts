@@ -120,4 +120,42 @@ describe('OpenAPI', () => {
       }
     }
   });
+
+  it('documents every Plan 06 route with the statuses it can answer', () => {
+    const paths = buildOpenApiDocument().paths as Record<
+      string,
+      Record<string, { responses: Record<string, unknown>; security?: unknown }>
+    >;
+    const admin = '/api/v1/admin/posts';
+    const expected: [method: string, path: string, statuses: string[]][] = [
+      ['get', '/api/v1/notifications', ['200', '400', '401']],
+      ['get', '/api/v1/notifications/unread-count', ['200', '401']],
+      ['post', '/api/v1/notifications/{id}/read', ['204', '400', '401', '404']],
+      ['post', '/api/v1/notifications/read-all', ['200', '401']],
+      ['get', admin, ['200', '400', '401', '403']],
+      ['post', admin, ['201', '400', '401', '403', '422']],
+      ['get', `${admin}/{id}`, ['200', '400', '401', '403', '404']],
+      ['patch', `${admin}/{id}`, ['200', '400', '401', '403', '404', '422']],
+      ['delete', `${admin}/{id}`, ['204', '400', '401', '403', '404']],
+      ['post', `${admin}/{id}/publish`, ['200', '400', '401', '403', '404', '409', '422']],
+      ['post', `${admin}/{id}/unpublish`, ['200', '400', '401', '403', '404', '409']],
+      ['post', `${admin}/{id}/archive`, ['200', '400', '401', '403', '404', '409']],
+      ['put', `${admin}/{id}/cover`, ['200', '400', '401', '403', '404', '413', '415']],
+      ['delete', `${admin}/{id}/cover`, ['204', '400', '401', '403', '404']],
+      ['get', `${admin}/{id}/acknowledgements`, ['200', '400', '401', '403', '404']],
+      ['get', '/api/v1/posts', ['200', '400', '401']],
+      ['get', '/api/v1/posts/{id}', ['200', '400', '401', '404']],
+      ['post', '/api/v1/posts/{id}/acknowledge', ['200', '400', '401', '404', '409']],
+      ['delete', '/api/v1/admin/departments/{id}', ['204', '400', '401', '403', '404', '409']],
+    ];
+    for (const [method, path, statuses] of expected) {
+      const operation = paths[path]?.[method];
+      expect([method, path, Object.keys(operation?.responses ?? {}).sort()]).toEqual([
+        method,
+        path,
+        statuses,
+      ]);
+      expect(operation?.security).toEqual([{ bearerAuth: [] }]);
+    }
+  });
 });

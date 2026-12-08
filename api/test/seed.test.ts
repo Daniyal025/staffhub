@@ -7,9 +7,16 @@ import {
   SEED_DEPARTMENTS,
   type SeedPerson,
 } from '../src/platform/demo-data/people';
+import { generatePosts } from '../src/platform/demo-data/posts';
+import { FixedClock } from '../src/lib/clock';
+import { createPostFeedService } from '../src/modules/posts/posts.feed.service';
 import { SEED_ORGANIZATIONS, seedOrganization, type SeedOrganizationResult } from '../db/seed/seed';
 import { buildTestApp } from './helpers/app';
 import { getPlatformTestDb, getTestDb, truncateAll } from './helpers/db';
+import { createTestStorage } from './helpers/storage';
+
+const SEED_NOW = new Date('2026-12-08T12:00:00.000Z');
+const DAY_MS = 86_400_000;
 
 function inDepartment(people: SeedPerson[], slug: string): SeedPerson[] {
   return people.filter((p) => p.departmentSlug === slug);
@@ -75,6 +82,60 @@ describe('generatePeople', () => {
   });
 });
 
+describe('generatePosts', () => {
+  const posts = generatePosts(42, SEED_NOW);
+
+  it('generatePosts is deterministic for one seed and time, and varies with the seed', () => {
+    expect(generatePosts(42, SEED_NOW)).toEqual(posts);
+    expect(generatePosts(43, SEED_NOW)).not.toEqual(posts);
+  });
+
+  it('generated posts are well formed', () => {
+    const published = posts.filter((p) => p.status === 'published');
+    const now = SEED_NOW.getTime();
+    const past = published.filter((p) => (p.publishedAt?.getTime() ?? 0) <= now);
+    const scheduled = published.filter((p) => (p.publishedAt?.getTime() ?? 0) > now);
+    expect(past.filter((p) => p.kind === 'news')).toHaveLength(10);
+    expect(past.filter((p) => p.kind === 'announcement')).toHaveLength(10);
+    expect(scheduled).toHaveLength(1);
+    expect(scheduled[0]).toMatchObject({ kind: 'announcement' });
+    expect(scheduled[0]?.publishedAt?.getTime()).toBe(now + 6 * 3_600_000);
+    expect(posts.filter((p) => p.status === 'draft')).toEqual([
+      expect.objectContaining({ publishedAt: null }),
+    ]);
+    for (const p of past) {
+      const at = p.publishedAt?.getTime() ?? 0;
+      expect(at).toBeGreaterThanOrEqual(now - 90 * DAY_MS);
+      expect(at).toBeLessThanOrEqual(now - 3_600_000);
+    }
+    const pinned = posts.filter((p) => p.isPinned);
+    expect(pinned).toHaveLength(2);
+    expect(pinned.every((p) => p.kind === 'announcement')).toBe(true);
+    expect(pinned.some((p) => p.departmentSlug === null)).toBe(true);
+    const ack = posts.filter((p) => p.requiresAck);
+    expect(ack).toHaveLength(3);
+    expect(ack.every((p) => p.kind === 'announcement' && p.status === 'published')).toBe(true);
+    expect(ack.some((p) => p.departmentSlug === 'it-services')).toBe(true);
+    const scoped = posts.filter((p) => p.departmentSlug !== null);
+    expect(scoped).toHaveLength(4);
+    const slugs = SEED_DEPARTMENTS.map((d) => d.slug);
+    for (const p of scoped) expect(slugs).toContain(p.departmentSlug);
+    expect(scoped.map((p) => p.departmentSlug)).toEqual(
+      expect.arrayContaining(['it-services', 'people-culture']),
+    );
+    expect(new Set(posts.map((p) => p.title)).size).toBe(posts.length);
+    for (const p of posts) {
+      expect(p.title).toBe(p.title.trim());
+      expect(p.title.length).toBeGreaterThanOrEqual(1);
+      expect(p.title.length).toBeLessThanOrEqual(200);
+      expect(p.summary).toBe(p.summary.trim());
+      expect(p.summary.length).toBeLessThanOrEqual(500);
+      expect(p.bodyMd.length).toBeGreaterThan(0);
+      expect(p.bodyMd.length).toBeLessThanOrEqual(50_000);
+    }
+  });
+});
+
 describe('seedOrganization', () => {
   const platform = getPlatformTestDb();
   const db = getTestDb();
@@ -84,7 +145,7 @@ describe('seedOrganization', () => {
   const seedAll = async (): Promise<SeedOrganizationResult[]> => {
     const results: SeedOrganizationResult[] = [];
     for (const org of SEED_ORGANIZATIONS) {
-      results.push(await seedOrganization(platform, db, { ...org, demoPassword }));
+      results.push(await seedOrganization(platform, db, { ...org, demoPassword, now: SEED_NOW }));
     }
     return results;
   };
@@ -125,9 +186,68 @@ describe('seedOrganization', () => {
         managers: 0,
         heads: 0,
         owners: 0,
+        posts: 0,
       })),
     );
     expect(await counts()).toEqual(before);
+  });
+
+  it('seeding twice creates no new posts', async () => {
+    expect(first.map((r) => r.posts)).toEqual([22, 22]);
+    const total = async () =>
+      (await platform.query<{ n: number }>('select count(*)::int as n from posts')).rows[0]?.n;
+    const before = await total();
+    await seedAll();
+    expect(await total()).toBe(before);
+    expect(before).toBe(44);
+  });
+
+  it("the demo employee's feed shows pinned posts first and at least one post that needs acknowledgement", async () => {
+    const feed = createPostFeedService({
+      db,
+      clock: new FixedClock(SEED_NOW.toISOString()),
+      storage: createTestStorage(),
+    });
+    for (const { orgId } of first) {
+      const { rows } = await platform.query<{ id: string; departmentId: string | null }>(
+        `select id, department_id as "departmentId" from users where org_id = $1 and email = $2`,
+        [orgId, DEMO_EMPLOYEE_EMAIL],
+      );
+      const employee = rows[0]!;
+      const page = await feed.list(
+        { orgId, userId: employee.id, departmentId: employee.departmentId },
+        { page: 1, pageSize: 100 },
+      );
+      expect(page.items.length).toBeGreaterThan(0);
+      const firstUnpinned = page.items.findIndex((p) => !p.isPinned);
+      expect(firstUnpinned).toBeGreaterThan(0);
+      expect(page.items.slice(firstUnpinned).every((p) => !p.isPinned)).toBe(true);
+      expect(page.items.some((p) => p.requiresAck && p.acknowledgedAt === null)).toBe(true);
+      // Nothing scheduled, drafted or for another department reaches the feed.
+      expect(page.items.every((p) => Date.parse(p.publishedAt) <= SEED_NOW.getTime())).toBe(true);
+      expect(
+        page.items.every((p) => p.department === null || p.department.slug === 'it-services'),
+      ).toBe(true);
+
+      const { rows: notes } = await platform.query<{ readAt: Date | null }>(
+        `select read_at as "readAt" from notifications where org_id = $1 and user_id = $2`,
+        [orgId, employee.id],
+      );
+      expect(notes).toHaveLength(3);
+      expect(notes.filter((n) => n.readAt === null)).toHaveLength(1);
+      const { rows: acks } = await platform.query<{ n: number }>(
+        `select count(*)::int as n from post_acknowledgements a join posts p on p.id = a.post_id
+          where a.org_id = $1 and a.acknowledged_at > p.published_at
+            and a.acknowledged_at <= $2`,
+        [orgId, SEED_NOW],
+      );
+      const { rows: allAcks } = await platform.query<{ n: number }>(
+        'select count(*)::int as n from post_acknowledgements where org_id = $1',
+        [orgId],
+      );
+      expect(allAcks[0]?.n).toBeGreaterThan(0);
+      expect(acks[0]?.n).toBe(allAcks[0]?.n);
+    }
   });
 
   it('both organisations get eight departments and the same demo emails', async () => {

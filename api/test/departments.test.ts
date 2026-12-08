@@ -2,7 +2,7 @@ import request from 'supertest';
 import type { UserRow } from '../src/modules/users/users.types';
 import { buildTestApp } from './helpers/app';
 import { bearerFor } from './helpers/auth';
-import { getOwnerTestDb, getTestDb, truncateAll } from './helpers/db';
+import { getOwnerTestDb, getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
 import { createUser } from './helpers/factories';
 
 const db = getTestDb();
@@ -230,6 +230,24 @@ describe('DELETE /api/v1/admin/departments/:id', () => {
     await adminDelete(`${ADMIN}/${dept.id}`).expect(204);
     await employeeGet(`${PUBLIC}/sales`).expect(404);
     expect((await audits()).at(-1)).toMatchObject({ action: 'department.deleted' });
+  });
+
+  it('deleting a department that a post targets answers 409 DEPARTMENT_HAS_POSTS and keeps both', async () => {
+    const dept = await createDept('Sales');
+    await db
+      .forOrg(TEST_ORG_ID)
+      .query(`insert into posts (kind, title, department_id) values ('news', 'Targets', $1)`, [
+        dept.id,
+      ]);
+    const res = await adminDelete(`${ADMIN}/${dept.id}`).expect(409);
+    expect((res.body as { code: string }).code).toBe('DEPARTMENT_HAS_POSTS');
+    await employeeGet(`${PUBLIC}/sales`).expect(200);
+    const { rows } = await db
+      .forOrg(TEST_ORG_ID)
+      .query<{ n: number }>('select count(*)::int as n from posts where department_id = $1', [
+        dept.id,
+      ]);
+    expect(rows[0]!.n).toBe(1);
   });
 
   it('409 DEPARTMENT_NOT_EMPTY when deleting a department with members', async () => {

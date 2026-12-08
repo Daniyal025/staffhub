@@ -9,6 +9,7 @@ import { createLocalStorage } from './lib/local-storage';
 import { createConsoleMailer } from './lib/mailer';
 import { createEmailDispatcher } from './platform/email-dispatcher';
 import { createJobRunner } from './platform/lifecycle/job-runner';
+import { createScheduledAnnouncementJobs } from './platform/scheduled-announcements';
 import { createLifecycleJobs } from './platform/lifecycle/jobs';
 import { createPlatformDb } from './platform/platform-db';
 import { createPlatformRouter } from './platform/platform.routes';
@@ -75,10 +76,20 @@ const lifecycle = env.LIFECYCLE_JOBS_ENABLED
   : null;
 lifecycle?.start();
 
+const announcements = env.LIFECYCLE_JOBS_ENABLED
+  ? createJobRunner({
+      clock: systemClock,
+      logger,
+      intervalMs: env.SCHEDULED_POSTS_INTERVAL_MS,
+      jobs: createScheduledAnnouncementJobs({ platform, db, logger }),
+    })
+  : null;
+announcements?.start();
+
 function shutdown(signal: string): void {
   logger.info({ signal }, 'Shutting down');
   server.close(() => {
-    void Promise.all([dispatcher.stop(), lifecycle?.stop()])
+    void Promise.all([dispatcher.stop(), lifecycle?.stop(), announcements?.stop()])
       .then(() => Promise.all([db.close(), platform.close()]))
       .then(() => process.exit(0));
   });

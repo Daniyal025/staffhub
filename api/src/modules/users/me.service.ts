@@ -3,13 +3,14 @@ import type { Db } from '../../db/db';
 import { diffFields, recordAudit } from '../../lib/audit';
 import type { Clock } from '../../lib/clock';
 import { AppError } from '../../lib/errors';
-import { detectImageType, type ImageType } from '../../lib/image-type';
+import { detectImageType, IMAGE_FILE_TYPES } from '../../lib/image-type';
 import type { Logger } from '../../lib/logger';
 import { hashPassword, verifyPassword } from '../../lib/password';
 import { SANDBOX_MAX_UPLOAD_BYTES } from '../../lib/sandbox';
 import type { FileStorage } from '../../lib/storage';
 import type { DirectoryProfile, DirectoryService } from '../directory/directory.service';
 import { revokeAllForUser } from '../auth/refresh-tokens.repository';
+import { deleteForUser as deleteNotificationsForUser } from '../notifications/notifications.repository';
 import { findOrganization } from '../organization/organization.repository';
 import { invalidateAllOpenTokens } from '../password-tokens/password-tokens.repository';
 import type { UpdateProfileBody } from './me.schemas';
@@ -40,11 +41,6 @@ interface Deps {
 
 const AVATAR_URL_TTL_SECONDS = 86_400;
 const CONTACT_FIELDS = ['phone', 'extension', 'location'] as const;
-const IMAGE_TYPES: Record<ImageType, { extension: string; contentType: string }> = {
-  png: { extension: 'png', contentType: 'image/png' },
-  jpeg: { extension: 'jpg', contentType: 'image/jpeg' },
-  webp: { extension: 'webp', contentType: 'image/webp' },
-};
 
 export function createMeService({ db, clock, storage, logger, directory }: Deps) {
   /** File cleanup must never fail a request that already committed; log and move on. */
@@ -105,7 +101,7 @@ export function createMeService({ db, clock, storage, logger, directory }: Deps)
           'The avatar must be a PNG, JPEG or WebP image',
         );
       }
-      const { extension, contentType } = IMAGE_TYPES[type];
+      const { extension, contentType } = IMAGE_FILE_TYPES[type];
       const key = `orgs/${self.orgId}/avatars/${self.id}/${randomUUID()}.${extension}`;
       await storage.put(key, file, contentType);
 
@@ -169,6 +165,7 @@ export function createMeService({ db, clock, storage, logger, directory }: Deps)
         const now = clock.now();
         const result = await anonymiseUser(tx, self.id, unusableHash, now);
         await scrubUserAuditChanges(tx, self.id);
+        await deleteNotificationsForUser(tx, self.id);
         await revokeAllForUser(tx, self.id, 'account_deleted', now);
         await invalidateAllOpenTokens(tx, self.id, now);
         // No changes recorded: the audit row must not keep the personal data just removed.

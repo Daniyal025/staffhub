@@ -61,6 +61,16 @@ const VALID_BODIES: Record<string, Record<string, unknown> | null> = {
   'POST /api/v1/admin/users/{id}/reactivate': null,
   'POST /api/v1/admin/users/{id}/reset-password': null,
   'POST /api/v1/notifications/{id}/read': null,
+  'POST /api/v1/admin/posts': {
+    kind: 'announcement',
+    title: 'Sweep Post',
+    departmentId: B_REF,
+  },
+  'PATCH /api/v1/admin/posts/{id}': { title: 'Changed by the sweep' },
+  'DELETE /api/v1/admin/posts/{id}': null,
+  'POST /api/v1/admin/posts/{id}/publish': {},
+  'POST /api/v1/admin/posts/{id}/unpublish': null,
+  'POST /api/v1/admin/posts/{id}/archive': null,
 };
 
 /** Mutating routes the sweep does not call, with the reason. */

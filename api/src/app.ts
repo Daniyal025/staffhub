@@ -24,6 +24,8 @@ import {
 } from './modules/organization/organization.routes';
 import { createNotificationsRouter } from './modules/notifications/notifications.routes';
 import { createNotificationService } from './modules/notifications/notifications.service';
+import { createPostsAdminRouter } from './modules/posts/posts.admin.routes';
+import { createAdminPostService } from './modules/posts/posts.admin.service';
 import { createOrganizationService } from './modules/organization/organization.service';
 import { createPasswordTokensRouter } from './modules/password-tokens/password-tokens.routes';
 import { createPasswordTokenService } from './modules/password-tokens/password-tokens.service';
@@ -126,6 +128,17 @@ export function createApp(deps: AppDeps): Express {
 
   const me = createMeService({ db, clock: deps.clock, storage: deps.storage, logger, directory });
   app.use('/api/v1/me', createMeRouter({ env, db, clock: deps.clock, service: me }));
+
+  const adminPosts = createAdminPostService({
+    db,
+    clock: deps.clock,
+    storage: deps.storage,
+    logger,
+  });
+  app.use(
+    '/api/v1/admin/posts',
+    createPostsAdminRouter({ env, db, clock: deps.clock, service: adminPosts }),
+  );
 
   const notifications = createNotificationService({ db, clock: deps.clock });
   app.use(

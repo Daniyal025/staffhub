@@ -181,6 +181,12 @@ export async function departmentHasMembers(q: Queryable, id: string): Promise<bo
   return rows.length > 0;
 }
 
+/** True when any post, in any status, is meant for the department. */
+export async function departmentHasPosts(q: Queryable, id: string): Promise<boolean> {
+  const { rows } = await q.query(`select 1 from posts where department_id = $1 limit 1`, [id]);
+  return rows.length > 0;
+}
+
 export async function isActiveUser(q: Queryable, id: string): Promise<boolean> {
   const { rows } = await q.query(`select 1 from users where id = $1 and is_active`, [id]);
   return rows.length > 0;

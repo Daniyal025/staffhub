@@ -204,6 +204,13 @@ export function createDepartmentService({ db, clock, storage }: Deps) {
             'Move or remove the department members first',
           );
         }
+        if (await repo.departmentHasPosts(tx, id)) {
+          throw new AppError(
+            409,
+            'DEPARTMENT_HAS_POSTS',
+            'Move or delete the posts meant for this department first',
+          );
+        }
         await repo.deleteDepartment(tx, id);
         await recordAudit(tx, {
           actorId: actor.id,

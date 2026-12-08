@@ -1,12 +1,16 @@
+import { randomUUID } from 'node:crypto';
 import type { Db, Queryable } from '../../db/db';
 import type { Actor } from '../../lib/actor';
 import { diffFields, recordAudit } from '../../lib/audit';
 import type { Clock } from '../../lib/clock';
 import { AppError } from '../../lib/errors';
+import { detectImageType, IMAGE_FILE_TYPES } from '../../lib/image-type';
 import type { Logger } from '../../lib/logger';
 import type { Page, PageQuery } from '../../lib/pagination';
 import { toPrefixTsQuery } from '../../lib/search';
+import { SANDBOX_MAX_UPLOAD_BYTES } from '../../lib/sandbox';
 import type { FileStorage } from '../../lib/storage';
+import { findOrganization } from '../organization/organization.repository';
 import { notifyAnnouncementIfDue } from './announcement-notifications';
 import {
   presentAdminPost,
@@ -45,8 +49,17 @@ const invalid = (path: string, message: string): AppError =>
 const invalidTransition = (from: PostStatus, action: string): AppError =>
   new AppError(409, 'POST_INVALID_TRANSITION', `A ${from} post cannot be ${action}`);
 
-export function createAdminPostService({ db, clock, storage }: Deps) {
+export function createAdminPostService({ db, clock, storage, logger }: Deps) {
   const presenter = { storage, clock };
+
+  /** File clean-up must never fail a request that already committed; log and move on. */
+  async function deleteQuietly(key: string): Promise<void> {
+    try {
+      await storage.delete(key);
+    } catch (error) {
+      logger.warn({ err: error, key }, 'Could not delete a stored cover file');
+    }
+  }
 
   async function lockedOrThrow(tx: Queryable, id: string): Promise<repo.PostRow> {
     if (!(await repo.lockPost(tx, id))) throw notFound();
@@ -211,8 +224,9 @@ export function createAdminPostService({ db, clock, storage }: Deps) {
       });
     },
 
+    /** Deletes the post (acknowledgements cascade); its cover file goes after the commit. */
     async remove(actor: Actor, id: string): Promise<void> {
-      await db.forOrg(actor.orgId).withTransaction(async (tx) => {
+      const coverKey = await db.forOrg(actor.orgId).withTransaction(async (tx) => {
         const row = await lockedOrThrow(tx, id);
         await repo.deletePost(tx, id);
         await recordAudit(tx, {
@@ -224,7 +238,78 @@ export function createAdminPostService({ db, clock, storage }: Deps) {
           ip: actor.ip,
           at: clock.now(),
         });
+        return row.coverKey;
       });
+      if (coverKey) await deleteQuietly(coverKey);
+    },
+
+    /** Stores the new file first, swaps the key in one transaction, then drops the old file. */
+    async setCover(actor: Actor, id: string, file: Buffer): Promise<AdminPost> {
+      // Demo workspaces take smaller files; only a file over that limit needs the lookup.
+      if (file.length > SANDBOX_MAX_UPLOAD_BYTES) {
+        const org = await findOrganization(db.forOrg(actor.orgId), actor.orgId);
+        if (org?.isSandbox) {
+          throw new AppError(
+            413,
+            'FILE_TOO_LARGE',
+            'In a demo workspace the image must be 1 MB or smaller',
+          );
+        }
+      }
+      const type = detectImageType(file);
+      if (!type) {
+        throw new AppError(
+          415,
+          'UNSUPPORTED_FILE_TYPE',
+          'The cover must be a PNG, JPEG or WebP image',
+        );
+      }
+      const { extension, contentType } = IMAGE_FILE_TYPES[type];
+      const key = `orgs/${actor.orgId}/posts/${id}/${randomUUID()}.${extension}`;
+      await storage.put(key, file, contentType);
+
+      let result: { post: AdminPost; oldKey: string | null };
+      try {
+        result = await db.forOrg(actor.orgId).withTransaction(async (tx) => {
+          const row = await lockedOrThrow(tx, id);
+          await repo.setCoverKey(tx, id, key);
+          await recordAudit(tx, {
+            actorId: actor.id,
+            action: 'post.cover_updated',
+            entityType: 'post',
+            entityId: id,
+            changes: { before: { coverKey: row.coverKey }, after: { coverKey: key } },
+            ip: actor.ip,
+            at: clock.now(),
+          });
+          return { post: await reload(tx, id), oldKey: row.coverKey };
+        });
+      } catch (error) {
+        await deleteQuietly(key);
+        throw error;
+      }
+      if (result.oldKey) await deleteQuietly(result.oldKey);
+      return result.post;
+    },
+
+    /** Clears the cover. Having none already is fine. */
+    async removeCover(actor: Actor, id: string): Promise<void> {
+      const oldKey = await db.forOrg(actor.orgId).withTransaction(async (tx) => {
+        const row = await lockedOrThrow(tx, id);
+        if (!row.coverKey) return null;
+        await repo.setCoverKey(tx, id, null);
+        await recordAudit(tx, {
+          actorId: actor.id,
+          action: 'post.cover_removed',
+          entityType: 'post',
+          entityId: id,
+          changes: { before: { coverKey: row.coverKey }, after: { coverKey: null } },
+          ip: actor.ip,
+          at: clock.now(),
+        });
+        return row.coverKey;
+      });
+      if (oldKey) await deleteQuietly(oldKey);
     },
 
     /** Draft to published, now or at a later time; a live announcement notifies its audience. */

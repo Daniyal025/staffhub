@@ -4,6 +4,7 @@ import {
   adminPostPageSchema,
   adminPostSchema,
   adminPostsQuery,
+  coverUploadBody,
   createPostBody,
   postIdParams,
   publishPostBody,
@@ -129,4 +130,33 @@ registry.registerPath({
     200: { description: 'The archived post', ...json(adminPostSchema) },
     ...problemResponses(400, 401, 403, 404, 409),
   },
+});
+
+registry.registerPath({
+  method: 'put',
+  path: `${ADMIN}/{id}/cover`,
+  tags: adminTags,
+  summary: "Upload a post's cover image",
+  description:
+    'Send one PNG, JPEG or WebP image of at most 2 MB (1 MB in a demo workspace) in the `cover` field. The type is detected from the file bytes, not the name. Replaces any existing cover.',
+  security,
+  request: {
+    params: postIdParams,
+    body: { required: true, content: { 'multipart/form-data': { schema: coverUploadBody } } },
+  },
+  responses: {
+    200: { description: 'The post with its new cover', ...json(adminPostSchema) },
+    ...problemResponses(400, 401, 403, 404, 413, 415),
+  },
+});
+
+registry.registerPath({
+  method: 'delete',
+  path: `${ADMIN}/{id}/cover`,
+  tags: adminTags,
+  summary: "Remove a post's cover image",
+  description: 'Having no cover already is fine.',
+  security,
+  request: { params: postIdParams },
+  responses: { 204: { description: 'Removed' }, ...problemResponses(400, 401, 403, 404) },
 });

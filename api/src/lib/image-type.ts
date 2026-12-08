@@ -1,5 +1,12 @@
 export type ImageType = 'png' | 'jpeg' | 'webp';
 
+/** How each accepted image type is stored: its file extension and the content type it is served with. */
+export const IMAGE_FILE_TYPES: Record<ImageType, { extension: string; contentType: string }> = {
+  png: { extension: 'png', contentType: 'image/png' },
+  jpeg: { extension: 'jpg', contentType: 'image/jpeg' },
+  webp: { extension: 'webp', contentType: 'image/webp' },
+};
+
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const JPEG_SIGNATURE = Buffer.from([0xff, 0xd8, 0xff]);
 

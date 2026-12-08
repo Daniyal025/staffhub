@@ -59,6 +59,15 @@ export const adminPostsQuery = pageQuery.extend({
   q: z.string().trim().max(100).optional(),
 });
 
+export const coverUploadBody = z
+  .object({
+    cover: z.string().meta({
+      format: 'binary',
+      description: 'PNG, JPEG or WebP image, at most 2 MB. The type is checked from the bytes.',
+    }),
+  })
+  .meta({ id: 'CoverUpload' });
+
 export const postDepartmentSchema = z
   .object({ id: z.uuid(), name: z.string(), slug: z.string() })
   .meta({ id: 'PostDepartment' });

@@ -20,6 +20,7 @@ import {
   lockUser,
   setAvatarKey,
   updateContactFields,
+  scrubUserAuditChanges,
 } from './users.repository';
 
 /** Who is acting on their own account, for the audit row. */
@@ -167,6 +168,7 @@ export function createMeService({ db, clock, storage, logger, directory }: Deps)
         if (current.role === 'owner') throw ownerMustTransfer();
         const now = clock.now();
         const result = await anonymiseUser(tx, self.id, unusableHash, now);
+        await scrubUserAuditChanges(tx, self.id);
         await revokeAllForUser(tx, self.id, 'account_deleted', now);
         await invalidateAllOpenTokens(tx, self.id, now);
         // No changes recorded: the audit row must not keep the personal data just removed.

@@ -195,6 +195,45 @@ describe('DELETE /api/v1/me', () => {
     expect(audit.rows).toEqual([{ full_name: 'Deleted user' }]);
   });
 
+  it('earlier audit entries about the person lose their personal details but stay in place', async () => {
+    await request(app)
+      .patch(`/api/v1/admin/users/${employee.id}`)
+      .set(bearerFor(admin))
+      .send({ fullName: 'Eve Renamed', jobTitle: 'Night nurse', phone: '555-0199' })
+      .expect(200);
+    await request(app)
+      .patch(`${ME}/profile`)
+      .set(bearerFor(employee))
+      .send({ location: 'Ward 3', extension: '4411' })
+      .expect(200);
+    const actionsBefore = await ownerDb.query<{ action: string }>(
+      `select action from audit_log where entity_type = 'user' and entity_id = $1 order by action`,
+      [employee.id],
+    );
+
+    await deleteAccount(employee).expect(204);
+
+    const { rows } = await ownerDb.query<{ action: string; changes: unknown }>(
+      `select action, changes from audit_log
+        where entity_type = 'user' and entity_id = $1 and action <> 'user.deleted'
+        order by action`,
+      [employee.id],
+    );
+    expect(rows.map((r) => r.action)).toEqual(actionsBefore.rows.map((r) => r.action));
+    const text = JSON.stringify(rows);
+    for (const personal of [
+      'Ward 3',
+      '4411',
+      '555-0199',
+      'Night nurse',
+      'Eve Renamed',
+      'Eve Employee',
+      'eve@staffhub.test',
+    ]) {
+      expect([personal, text.includes(personal)]).toEqual([personal, false]);
+    }
+  });
+
   it('an unused reset token of the deleted user is refused', async () => {
     await request(app)
       .post('/api/v1/auth/forgot-password')

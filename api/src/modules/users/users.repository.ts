@@ -220,3 +220,35 @@ export async function anonymiseUser(
   );
   return { avatarKey: rows[0]?.avatar_key ?? null };
 }
+
+/** The audit-change keys that hold a person's own details. */
+const PERSONAL_AUDIT_KEYS = [
+  'email',
+  'fullName',
+  'jobTitle',
+  'phone',
+  'extension',
+  'location',
+  'hiredOn',
+  'avatarKey',
+];
+
+/**
+ * Removes a person's details from the changes of every audit entry about them, at the top level and
+ * inside before/after. The entries themselves stay, so the organisation's history still shows what
+ * happened, to "Deleted user".
+ */
+export async function scrubUserAuditChanges(q: Queryable, userId: string): Promise<void> {
+  await q.query(
+    `update audit_log
+        set changes = (changes - $2::text[])
+          || case when jsonb_typeof(changes -> 'before') = 'object'
+                  then jsonb_build_object('before', (changes -> 'before') - $2::text[])
+                  else '{}'::jsonb end
+          || case when jsonb_typeof(changes -> 'after') = 'object'
+                  then jsonb_build_object('after', (changes -> 'after') - $2::text[])
+                  else '{}'::jsonb end
+      where entity_type = 'user' and entity_id = $1`,
+    [userId, PERSONAL_AUDIT_KEYS],
+  );
+}

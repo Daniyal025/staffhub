@@ -86,4 +86,38 @@ describe('OpenAPI', () => {
     );
     expect(committed).toEqual(JSON.parse(JSON.stringify(buildOpenApiDocument())));
   });
+
+  it('documents every Plan 05 route with the statuses it can answer', () => {
+    const paths = buildOpenApiDocument().paths as Record<
+      string,
+      Record<string, { responses: Record<string, unknown>; security?: unknown }>
+    >;
+    const expected: [method: string, path: string, statuses: string[]][] = [
+      ['post', '/api/v1/admin/organization/deletion', ['200', '400', '401', '403', '409', '422']],
+      ['delete', '/api/v1/admin/organization/deletion', ['200', '401', '403', '409']],
+      ['delete', '/api/v1/me', ['204', '400', '401', '409']],
+      ['post', '/api/v1/operator/auth/login', ['200', '400', '401', '429']],
+      ['get', '/api/v1/operator/auth/me', ['200', '401']],
+      ['get', '/api/v1/operator/overview', ['200', '401']],
+      ['get', '/api/v1/operator/workspaces', ['200', '400', '401']],
+      ['get', '/api/v1/operator/workspaces/{id}', ['200', '400', '401', '404']],
+      ['post', '/api/v1/operator/workspaces/{id}/suspend', ['200', '400', '401', '404', '409']],
+      ['post', '/api/v1/operator/workspaces/{id}/reactivate', ['200', '400', '401', '404', '409']],
+      ['get', '/api/v1/operator/audit-log', ['200', '400', '401']],
+      ['post', '/api/v1/abuse-reports', ['202', '400', '403', '429']],
+      ['get', '/api/v1/operator/abuse-reports', ['200', '400', '401']],
+      ['post', '/api/v1/operator/abuse-reports/{id}/resolve', ['200', '400', '401', '404', '409']],
+    ];
+    for (const [method, path, statuses] of expected) {
+      const operation = paths[path]?.[method];
+      expect([method, path, Object.keys(operation?.responses ?? {}).sort()]).toEqual([
+        method,
+        path,
+        statuses,
+      ]);
+      if (path.startsWith('/api/v1/operator/') && path !== '/api/v1/operator/auth/login') {
+        expect(operation?.security).toEqual([{ operatorAuth: [] }]);
+      }
+    }
+  });
 });

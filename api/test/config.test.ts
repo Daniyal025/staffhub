@@ -46,6 +46,16 @@ describe('loadEnv', () => {
     );
   });
 
+  it('SCHEDULED_POSTS_INTERVAL_MS defaults to 60000 and refuses 9999', () => {
+    expect(loadEnv(valid).SCHEDULED_POSTS_INTERVAL_MS).toBe(60_000);
+    expect(
+      loadEnv({ ...valid, SCHEDULED_POSTS_INTERVAL_MS: '10000' }).SCHEDULED_POSTS_INTERVAL_MS,
+    ).toBe(10_000);
+    expect(() => loadEnv({ ...valid, SCHEDULED_POSTS_INTERVAL_MS: '9999' })).toThrow(
+      /SCHEDULED_POSTS_INTERVAL_MS/,
+    );
+  });
+
   it('operator sign-in is off without OPERATOR_JWT_SECRET, which must be long and its own', () => {
     const env = loadEnv(valid);
     expect(env.OPERATOR_JWT_SECRET).toBeUndefined();

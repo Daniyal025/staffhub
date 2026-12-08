@@ -134,7 +134,11 @@ describe('Db idle connection errors', () => {
       for (let i = 0; i < 50 && onIdleError.mock.calls.length === 0; i++) {
         await new Promise((resolve) => setTimeout(resolve, 20));
       }
-      expect(onIdleError).toHaveBeenCalledWith(expect.any(Error));
+      // A socket-level ECONNRESET is built by Node outside Jest's realm, so instanceof Error fails;
+      // check the shape instead.
+      expect(onIdleError).toHaveBeenCalledWith(
+        expect.objectContaining({ message: expect.any(String) }),
+      );
       await expect(victim.ping()).resolves.toBeUndefined();
     } finally {
       await victim.close();

@@ -10,6 +10,9 @@ const TENANT_TABLES = [
   'refresh_tokens',
   'password_tokens',
   'audit_log',
+  'posts',
+  'post_acknowledgements',
+  'notifications',
 ];
 
 /**
@@ -42,6 +45,7 @@ interface OrgRows {
   orgId: string;
   departmentId: string;
   userId: string;
+  postId: string;
 }
 
 let a: OrgRows;
@@ -81,7 +85,22 @@ async function seedOrg(slug: string): Promise<OrgRows> {
        values ($1, 'test.seeded', 'user', $1)`,
       [userId],
     );
-    return { orgId: org.id, departmentId, userId };
+    const post = await tx.query<{ id: string }>(
+      `insert into posts (kind, title, status, published_at, requires_ack, author_id)
+       values ('announcement', 'Notice', 'published', now(), true, $1) returning id`,
+      [userId],
+    );
+    const postId = post.rows[0]!.id;
+    await tx.query(
+      `insert into post_acknowledgements (post_id, user_id, acknowledged_at) values ($1, $2, now())`,
+      [postId, userId],
+    );
+    await tx.query(
+      `insert into notifications (user_id, type, title, link, created_at)
+       values ($1, 'announcement.published', 'Notice', $2, now())`,
+      [userId, `/posts/${postId}`],
+    );
+    return { orgId: org.id, departmentId, userId, postId };
   });
 }
 
@@ -447,6 +466,45 @@ describe('tenancy', () => {
         [b.departmentId],
       ),
     ).rejects.toMatchObject({ code: '23503' });
+  });
+
+  it("a post cannot target another organisation's department, and acknowledgements and notifications cannot point at another organisation's user", async () => {
+    const scoped = db.forOrg(a.orgId);
+    await expect(
+      scoped.query(`insert into posts (kind, title, department_id) values ('news', 'X', $1)`, [
+        b.departmentId,
+      ]),
+    ).rejects.toMatchObject({ code: '23503' });
+    await expect(
+      scoped.query(
+        `insert into post_acknowledgements (post_id, user_id, acknowledged_at) values ($1, $2, now())`,
+        [a.postId, b.userId],
+      ),
+    ).rejects.toMatchObject({ code: '23503' });
+    await expect(
+      scoped.query(
+        `insert into notifications (user_id, type, title, created_at)
+         values ($1, 'announcement.published', 'X', now())`,
+        [b.userId],
+      ),
+    ).rejects.toMatchObject({ code: '23503' });
+  });
+
+  it('posts reject requires_ack on news, a published post without published_at, and a notification link that is not a path', async () => {
+    const scoped = db.forOrg(a.orgId);
+    await expect(
+      scoped.query(`insert into posts (kind, title, requires_ack) values ('news', 'X', true)`),
+    ).rejects.toMatchObject({ code: '23514' });
+    await expect(
+      scoped.query(`insert into posts (kind, title, status) values ('news', 'X', 'published')`),
+    ).rejects.toMatchObject({ code: '23514' });
+    await expect(
+      scoped.query(
+        `insert into notifications (user_id, type, title, link, created_at)
+         values ($1, 'announcement.published', 'X', 'https://evil.example', now())`,
+        [a.userId],
+      ),
+    ).rejects.toMatchObject({ code: '23514' });
   });
 
   it('deleting a manager nulls manager_id but keeps org_id', async () => {

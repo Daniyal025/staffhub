@@ -115,7 +115,10 @@ const BRAVO_ROW_COUNTS: Record<string, number> = {
   department_links: 1,
   departments: 1,
   email_outbox: 1,
+  notifications: 1,
   password_tokens: 1,
+  post_acknowledgements: 1,
+  posts: 1,
   refresh_tokens: 1,
   users: 3,
 };
@@ -135,6 +138,9 @@ interface Bravo {
   passwordTokenId: string;
   refreshTokenId: string;
   auditId: string;
+  postId: string;
+  acknowledgementId: string;
+  notificationId: string;
 }
 
 let b: Bravo;
@@ -204,6 +210,22 @@ async function seedBravo(): Promise<Bravo> {
        values ($1, 'test.seeded', 'user', $2) returning id`,
       [admin.user.id, report.user.id],
     );
+    const post = await tx.query<{ id: string }>(
+      `insert into posts (kind, title, summary, department_id, requires_ack, status, published_at, author_id)
+       values ('announcement', 'Bravo Notice', 'Bravo summary', $1, true, 'published',
+               '2026-12-01T08:00:00Z', $2) returning id`,
+      [departmentId, admin.user.id],
+    );
+    const acknowledgement = await tx.query<{ id: string }>(
+      `insert into post_acknowledgements (post_id, user_id, acknowledged_at)
+       values ($1, $2, '2026-12-01T09:00:00Z') returning id`,
+      [post.rows[0]!.id, report.user.id],
+    );
+    const notification = await tx.query<{ id: string }>(
+      `insert into notifications (user_id, type, title, link, created_at)
+       values ($1, 'announcement.published', 'Bravo notice', $2, '2026-12-01T08:00:00Z') returning id`,
+      [report.user.id, `/posts/${post.rows[0]!.id}`],
+    );
     await enqueueEmail(
       tx,
       {
@@ -224,6 +246,9 @@ async function seedBravo(): Promise<Bravo> {
       passwordTokenId: passwordToken.rows[0]!.id,
       refreshTokenId: refreshToken.rows[0]!.id,
       auditId: audit.rows[0]!.id,
+      postId: post.rows[0]!.id,
+      acknowledgementId: acknowledgement.rows[0]!.id,
+      notificationId: notification.rows[0]!.id,
     };
   });
 }
@@ -336,7 +361,17 @@ beforeAll(async () => {
     [b.orgId],
   );
   bUserIds = [b.adminId, b.managerId, b.reportId];
-  bIds = [b.orgId, b.departmentId, b.linkId, ...bUserIds, b.passwordTokenId, b.refreshTokenId];
+  bIds = [
+    b.orgId,
+    b.departmentId,
+    b.linkId,
+    ...bUserIds,
+    b.passwordTokenId,
+    b.refreshTokenId,
+    b.postId,
+    b.acknowledgementId,
+    b.notificationId,
+  ];
   before = await snapshotBravo();
   const { organizations, ...tables } = before;
   expect(organizations).toMatchObject({ id: b.orgId, slug: B_SLUG });

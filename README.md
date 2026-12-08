@@ -79,7 +79,7 @@ It prints the password and the authenticator secret and `otpauth://` URI once. A
 
 ### Workspace lifecycle
 
-Clean-up jobs run with the API every `LIFECYCLE_JOB_INTERVAL_MS` (hourly by default; set `LIFECYCLE_JOBS_ENABLED=false` to turn them off, for example on all but one instance). Each removal deletes the workspace's files and leaves a `workspace.purged` entry in the platform audit log.
+Clean-up jobs run with the API every `LIFECYCLE_JOB_INTERVAL_MS` (hourly by default; set `LIFECYCLE_JOBS_ENABLED=false` to turn them off, for example on all but one instance). Each removal leaves a `workspace.purged` entry in the platform audit log and then deletes the workspace's files. If the file store fails, the files are queued and a later pass removes them.
 
 | What                                                                    | When it is removed                                                                        |
 | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |

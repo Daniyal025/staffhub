@@ -88,6 +88,7 @@ describe('clean-up jobs', () => {
       'prune-outbox': 0,
       'warn-inactive-workspaces': 0,
       'purge-inactive-workspaces': 0,
+      'purge-stored-files': 0,
     });
     expect(await orgExists(id)).toBe(false);
     const users = await owner.query('select 1 from users where org_id = $1', [id]);
@@ -193,9 +194,37 @@ describe('clean-up jobs', () => {
     expect(left.rows.map((row) => row.status)).toEqual(['pending', 'sent']);
   });
 
-  it('a failing file deletion keeps that workspace and still purges the next', async () => {
+  it('a database failure during a purge leaves the workspace and every one of its files', async () => {
+    const id = await sandbox('demo-db-fails', new Date(NOW));
+    await populate(id);
+    const usage = await storage.usage(orgPrefix(id));
+    // The organisation delete fails, as a deadlock, a dropped connection or a deploy would make it.
+    const failing: PlatformDb = {
+      ...platform,
+      withTransaction: (fn) =>
+        platform.withTransaction((tx) =>
+          fn({
+            query: (text, params) =>
+              /^\s*delete from organizations/i.test(text)
+                ? Promise.reject(new Error('deadlock detected'))
+                : tx.query(text, params),
+          }),
+        ),
+    };
+
+    const report = await runner({ pool: failing }).runOnce();
+
+    expect(report['purge-expired-sandboxes']).toBe(-1);
+    expect(await orgExists(id)).toBe(true);
+    expect(await storage.usage(orgPrefix(id))).toBe(usage);
+    expect((await owner.query('select 1 from platform_audit_log')).rowCount).toBe(0);
+    await storage.deletePrefix(orgPrefix(id));
+  });
+
+  it('files that cannot be deleted are queued and removed by a later pass; the workspace is purged', async () => {
     const broken = await sandbox('demo-broken', new Date(NOW));
     const fine = await sandbox('demo-fine', new Date(NOW));
+    await populate(broken);
     const flaky: FileStorage = {
       ...storage,
       deletePrefix: (prefix) =>
@@ -204,13 +233,21 @@ describe('clean-up jobs', () => {
           : storage.deletePrefix(prefix),
     };
 
-    const report = await runner({ files: flaky }).runOnce();
+    const first = await runner({ files: flaky }).runOnce();
 
-    expect(report['purge-expired-sandboxes']).toBe(1);
-    expect(await orgExists(broken)).toBe(true);
+    expect(first['purge-expired-sandboxes']).toBe(2);
+    expect(first['purge-stored-files']).toBe(0);
+    expect(await orgExists(broken)).toBe(false);
     expect(await orgExists(fine)).toBe(false);
-    const audit = await owner.query('select 1 from platform_audit_log');
-    expect(audit.rowCount).toBe(1);
+    expect(await storage.usage(orgPrefix(broken))).toBeGreaterThan(0);
+    const queued = await owner.query<{ prefix: string }>('select prefix from storage_purge_queue');
+    expect(queued.rows).toEqual([{ prefix: orgPrefix(broken) }]);
+
+    const second = await runner().runOnce();
+
+    expect(second['purge-stored-files']).toBe(1);
+    expect(await storage.usage(orgPrefix(broken))).toBe(0);
+    expect((await owner.query('select 1 from storage_purge_queue')).rowCount).toBe(0);
   });
 
   it('two passes at once purge each workspace exactly once', async () => {

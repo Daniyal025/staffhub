@@ -54,12 +54,13 @@
 - **Clean-up order for one workspace:**
   1. Open one platform transaction.
   2. `select … for update skip locked`, re-checking the due condition in the query.
-  3. `storage.deletePrefix('orgs/<id>/')`.
-  4. Insert a `platform_audit_log` row: action `workspace.purged`, `operator_id` null, details `{slug, reason}`.
+  3. Insert a `platform_audit_log` row: action `workspace.purged`, `operator_id` null, details `{slug, reason}`.
+  4. Insert the prefix `orgs/<id>/` into `storage_purge_queue`.
   5. Delete the `organizations` row.
   6. Commit.
+  7. After the commit, `storage.deletePrefix('orgs/<id>/')`, then delete the queue row.
 
-  If a file deletion throws, that workspace's transaction rolls back and the error is logged. The pass skips that id and carries on, and the next pass retries it.
+  If the database work fails, the transaction rolls back and every file stays. If a file deletion throws after the commit, the error is logged, the queue row stays with `attempts` raised, and the `purge-stored-files` job retries it on a later pass. *Changed in the final review: deleting files before the commit could leave a live workspace with no files when the commit failed.*
 - **Inactivity applies only to `active`, non-sandbox workspaces.** A suspended workspace stays until the operator reactivates it. A pending-deletion workspace follows the grace period. *Ruling: §6.3 says "no sign-in"; a suspended workspace cannot sign in, so counting that time would delete it behind the operator's back.*
 - **`updated_at` is not an activity or edit marker.** `touchLastActive` bumps it. Jobs read `last_active_at`, `created_at`, `inactivity_warned_at` and `deletion_requested_at` only.
 - **Operators see metadata only (§9):**

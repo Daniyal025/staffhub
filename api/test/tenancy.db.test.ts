@@ -22,7 +22,12 @@ const PLATFORM_TABLES = ['email_outbox'];
  * Tables outside every organisation, with no org_id: only the platform role may touch them, through
  * forced RLS and a single platform_access policy. The app role holds no privilege on them.
  */
-const PLATFORM_ONLY_TABLES = ['abuse_reports', 'platform_audit_log', 'platform_operators'];
+const PLATFORM_ONLY_TABLES = [
+  'abuse_reports',
+  'platform_audit_log',
+  'platform_operators',
+  'storage_purge_queue',
+];
 
 /** Platform-only tables that point at an organisation (nullable, set null when it is purged). */
 const PLATFORM_ONLY_WITH_ORG_ID = ['abuse_reports'];

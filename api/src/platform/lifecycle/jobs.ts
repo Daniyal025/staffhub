@@ -5,7 +5,7 @@ import type { FileStorage } from '../../lib/storage';
 import type { PlatformDb } from '../platform-db';
 import type { LifecycleJob } from './job-runner';
 import { warnInactiveWorkspaces } from './inactivity';
-import { purgeDueWorkspaces } from './purge';
+import { purgeDueWorkspaces, purgeQueuedFiles } from './purge';
 
 const PRUNE_BATCH = 1000;
 
@@ -54,6 +54,10 @@ export function createLifecycleJobs(deps: {
     {
       name: 'purge-inactive-workspaces',
       run: (now) => purgeDueWorkspaces(deps, 'inactive', now, JOB_BATCH_SIZE),
+    },
+    {
+      name: 'purge-stored-files',
+      run: (now) => purgeQueuedFiles(deps, now, JOB_BATCH_SIZE),
     },
   ];
 }

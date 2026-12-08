@@ -137,8 +137,9 @@ export async function hasPendingWorkspaceOwnedBy(q: Queryable, email: string): P
 
 /**
  * Pending workspaces that collide with a new sign-up (same owner email or same name) and can no
- * longer be verified: no verify_email link is unused and unexpired. Locks them for the caller's
- * transaction, which deletes them.
+ * longer be verified: they were sent at least one verify_email link and none is still unused and
+ * unexpired. A workspace with no link at all is still being created by another sign-up and is never
+ * stale. Locks them for the caller's transaction, which deletes them.
  */
 export async function findStalePendingConflicts(
   q: Queryable,
@@ -154,6 +155,8 @@ export async function findStalePendingConflicts(
         and (o.slug = $2::citext
              or exists (select 1 from users u
                          where u.org_id = o.id and u.role = 'owner' and u.email = $1::citext))
+        and exists (select 1 from password_tokens t
+                     where t.org_id = o.id and t.purpose = 'verify_email')
         and not exists (select 1 from password_tokens t
                          where t.org_id = o.id and t.purpose = 'verify_email'
                            and t.used_at is null and t.expires_at > $3)

@@ -7,7 +7,10 @@ import { createLogger } from '../src/lib/logger';
 import type { MailMessage } from '../src/lib/mailer';
 import { createAuthService } from '../src/modules/auth/auth.service';
 import { createPasswordTokenService } from '../src/modules/password-tokens/password-tokens.service';
-import { activateOrganization } from '../src/platform/organizations.repository';
+import {
+  activateOrganization,
+  insertPendingOrganization,
+} from '../src/platform/organizations.repository';
 import { createSignupService } from '../src/platform/signup/signup.service';
 import { buildTestApp } from './helpers/app';
 import { getPlatformTestDb, getTestDb, truncateAll } from './helpers/db';
@@ -545,6 +548,18 @@ describe('sign-up hardening', () => {
     expect(code(await signup({ email: 'someone@else.test' }).expect(409))).toBe('WORKSPACE_TAKEN');
     expect(code(await signup({ workspace: 'elsewhere' }).expect(409))).toBe('SIGNUP_PENDING');
     expect(await countOrgs(BODY.workspace)).toBe(1);
+  });
+
+  it('a pending workspace still being created (no link issued yet) is never treated as stale', async () => {
+    // What a racing sign-up sees between claiming the name and committing the owner and link.
+    await insertPendingOrganization(platform, {
+      slug: BODY.workspace,
+      name: 'Half built',
+      template: 'company',
+    });
+    clock.advance(25 * HOUR_MS);
+    expect(code(await signup().expect(409))).toBe('WORKSPACE_TAKEN');
+    expect((await orgBySlug(BODY.workspace))?.name).toBe('Half built');
   });
 
   it('names containing links are rejected', async () => {

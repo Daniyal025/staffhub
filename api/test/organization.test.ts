@@ -56,8 +56,11 @@ describe('GET /api/v1/organization', () => {
       slug: 'test-org',
       name: 'Test Organisation',
       template: 'company',
+      status: 'active',
       isSandbox: false,
       expiresAt: null,
+      deletionRequestedAt: null,
+      deletionScheduledFor: null,
     });
 
     const theirs = await request(app)
@@ -69,8 +72,11 @@ describe('GET /api/v1/organization', () => {
       slug: 'other-org',
       name: 'Other Org',
       template: 'company',
+      status: 'active',
       isSandbox: false,
       expiresAt: null,
+      deletionRequestedAt: null,
+      deletionScheduledFor: null,
     });
   });
 });

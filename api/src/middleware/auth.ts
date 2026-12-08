@@ -16,9 +16,14 @@ interface Deps {
 /**
  * Requires a valid Bearer access token for an active user of an active workspace and sets req.auth.
  * The role, both statuses and the sandbox expiry come from the database, so a demotion,
- * deactivation, workspace suspension or sandbox expiry applies immediately.
+ * deactivation, workspace suspension or sandbox expiry applies immediately. A workspace being
+ * deleted is closed to everyone, except to its owner on the few routes that pass
+ * allowOwnerDuringDeletion (reading their session and the organisation, and cancelling).
  */
-export function createRequireAuth({ db, clock, env }: Deps): RequestHandler {
+export function createRequireAuth(
+  { db, clock, env }: Deps,
+  options: { allowOwnerDuringDeletion?: boolean } = {},
+): RequestHandler {
   return async (req, _res, next) => {
     const header = req.headers.authorization;
     const match = header ? /^Bearer\s+(\S+)$/i.exec(header) : null;
@@ -30,7 +35,10 @@ export function createRequireAuth({ db, clock, env }: Deps): RequestHandler {
     if (!user?.isActive) {
       throw new AppError(401, 'ACCOUNT_DISABLED', 'This account has been deactivated');
     }
-    const closed = sessionWorkspaceError(user, clock.now());
+    const closed = sessionWorkspaceError(user, clock.now(), {
+      role: user.role,
+      allowOwnerDuringDeletion: options.allowOwnerDuringDeletion ?? false,
+    });
     if (closed) throw closed;
     req.auth = {
       orgId: claims.org,

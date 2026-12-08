@@ -1,10 +1,10 @@
-import { addDays, UNVERIFIED_TTL_DAYS } from '../../lib/lifecycle-policy';
+import { addDays, DELETION_GRACE_DAYS, UNVERIFIED_TTL_DAYS } from '../../lib/lifecycle-policy';
 import type { Logger } from '../../lib/logger';
 import { orgPrefix, type FileStorage } from '../../lib/storage';
 import type { PlatformDb } from '../platform-db';
 import { recordPlatformAudit } from '../platform-audit';
 
-export type PurgeReason = 'sandbox_expired' | 'unverified';
+export type PurgeReason = 'sandbox_expired' | 'unverified' | 'deletion_requested';
 
 interface DueRule {
   /** A condition on organizations; $1 is the cutoff. */
@@ -18,6 +18,10 @@ const DUE: Record<PurgeReason, DueRule> = {
   unverified: {
     where: `status = 'pending_verification' and created_at <= $1`,
     cutoff: (now) => addDays(now, -UNVERIFIED_TTL_DAYS),
+  },
+  deletion_requested: {
+    where: `status = 'pending_deletion' and deletion_requested_at <= $1`,
+    cutoff: (now) => addDays(now, -DELETION_GRACE_DAYS),
   },
 };
 

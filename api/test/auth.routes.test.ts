@@ -90,17 +90,24 @@ describe('POST /api/v1/auth/login', () => {
     expect(res.body.code).toBe('WORKSPACE_SUSPENDED');
   });
 
-  it.each(['pending_verification', 'pending_deletion'] as const)(
-    'login with a %s workspace answers 404 WORKSPACE_NOT_FOUND',
-    async (status) => {
-      await createOrg({ slug: 'limbo-org', status });
-      const res = await request(app)
-        .post('/api/v1/auth/login')
-        .send({ ...creds, workspace: 'limbo-org' })
-        .expect(404);
-      expect(res.body.code).toBe('WORKSPACE_NOT_FOUND');
-    },
-  );
+  it('login with a pending_verification workspace answers 404 WORKSPACE_NOT_FOUND', async () => {
+    await createOrg({ slug: 'limbo-org', status: 'pending_verification' });
+    const res = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ ...creds, workspace: 'limbo-org' })
+      .expect(404);
+    expect(res.body.code).toBe('WORKSPACE_NOT_FOUND');
+  });
+
+  it('login to a pending_deletion workspace without an account there answers 401 INVALID_CREDENTIALS', async () => {
+    // Its owner may still sign in to cancel, so the workspace is found; a stranger learns nothing.
+    await createOrg({ slug: 'limbo-org', status: 'pending_deletion' });
+    const res = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ ...creds, workspace: 'limbo-org' })
+      .expect(401);
+    expect(res.body.code).toBe('INVALID_CREDENTIALS');
+  });
 
   it("login with workspace 'TEST-ORG' succeeds", async () => {
     await request(app)

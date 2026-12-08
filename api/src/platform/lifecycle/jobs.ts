@@ -39,6 +39,10 @@ export function createLifecycleJobs(deps: {
       name: 'purge-unverified-workspaces',
       run: (now) => purgeDueWorkspaces(deps, 'unverified', now, JOB_BATCH_SIZE),
     },
+    {
+      name: 'purge-pending-deletions',
+      run: (now) => purgeDueWorkspaces(deps, 'deletion_requested', now, JOB_BATCH_SIZE),
+    },
     { name: 'prune-outbox', run: (now) => pruneOutbox(deps.platform, now) },
   ];
 }

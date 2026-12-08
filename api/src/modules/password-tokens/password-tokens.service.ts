@@ -7,13 +7,14 @@ import { hashPassword } from '../../lib/password';
 import { generateOrgToken, parseOrgToken, sha256Hex } from '../../lib/tokens';
 import { enqueueEmail } from '../mail/outbox.repository';
 import { findOrganization } from '../organization/organization.repository';
-import { resolveActiveWorkspace } from '../workspaces/resolve-workspace';
+import { resolveActiveWorkspace, sessionWorkspaceError } from '../workspaces/resolve-workspace';
 import { revokeAllForUser } from '../auth/refresh-tokens.repository';
 import {
+  findActor,
   findUserByEmail,
-  findUserById,
   lockUser,
   updatePasswordHash,
+  type ActorRow,
 } from '../users/users.repository';
 import type { UserRow } from '../users/users.types';
 import {
@@ -68,6 +69,18 @@ export interface PasswordTokenService {
 
 const invalidToken = (): AppError =>
   new AppError(400, 'PASSWORD_TOKEN_INVALID', 'This link is invalid or has expired');
+
+/**
+ * Whether a link may still set this user's password at now: an active user, in a workspace they may
+ * sign in to. A suspended workspace, an expired sandbox, or a workspace being deleted (except for its
+ * owner) answer like an unknown link.
+ */
+function usableBy(user: ActorRow | null, now: Date): user is ActorRow {
+  if (!user?.isActive) return false;
+  return (
+    sessionWorkspaceError(user, now, { role: user.role, allowOwnerDuringDeletion: true }) === null
+  );
+}
 
 type PasswordSettingToken = PasswordTokenRow & { purpose: PasswordSettingPurpose };
 
@@ -157,16 +170,18 @@ export function createPasswordTokenService(deps: {
 
     async requestReset(workspace, email) {
       // An unknown or closed workspace is silent, so this endpoint never reveals workspaces.
-      const ref = await resolveActiveWorkspace(db, workspace, clock.now()).catch(
-        (error: unknown) => {
-          if (error instanceof AppError) return null;
-          throw error;
-        },
-      );
+      const ref = await resolveActiveWorkspace(db, workspace, clock.now(), {
+        admitPendingDeletion: true,
+      }).catch((error: unknown) => {
+        if (error instanceof AppError) return null;
+        throw error;
+      });
       if (!ref) return;
       const scoped = db.forOrg(ref.orgId);
       const user = await findUserByEmail(scoped, email);
       if (!user?.isActive) return;
+      // Only the owner of a workspace being deleted may still reset a password, to cancel it.
+      if (ref.status === 'pending_deletion' && user.role !== 'owner') return;
       await scoped.withTransaction(async (tx) => {
         // The user lock serialises two requests for one account, so both cannot pass the check.
         await lockUser(tx, user.id, 'update');
@@ -183,8 +198,8 @@ export function createPasswordTokenService(deps: {
       const scoped = db.forOrg(parsed.orgId);
       const row = await findPasswordToken(scoped, sha256Hex(token));
       if (!usable(row, clock.now())) throw invalidToken();
-      const user = await findUserById(scoped, row.userId);
-      if (!user?.isActive) throw invalidToken();
+      const user = await findActor(scoped, row.userId);
+      if (!usableBy(user, clock.now())) throw invalidToken();
       const org = await findOrganization(scoped, parsed.orgId);
       if (!org) throw invalidToken();
       return {
@@ -210,8 +225,8 @@ export function createPasswordTokenService(deps: {
         const row = await findPasswordTokenForUpdate(tx, tokenHash);
         const now = clock.now();
         if (!usable(row, now)) throw invalidToken();
-        const user = await findUserById(tx, row.userId);
-        if (!user?.isActive) throw invalidToken();
+        const user = await findActor(tx, row.userId);
+        if (!usableBy(user, now)) throw invalidToken();
         await updatePasswordHash(tx, user.id, newHash);
         await markPasswordTokenUsed(tx, row.id, now);
         await revokeAllForUser(tx, user.id, 'password_changed', now);

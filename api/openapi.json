@@ -353,6 +353,16 @@
               "other"
             ]
           },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending_verification",
+              "active",
+              "suspended",
+              "pending_deletion"
+            ],
+            "description": "pending_deletion while the owner may still cancel a scheduled deletion"
+          },
           "isSandbox": {
             "type": "boolean",
             "description": "True for a 24-hour demo workspace"
@@ -364,6 +374,21 @@
             ],
             "format": "date-time",
             "description": "When a demo workspace closes; null for a real workspace"
+          },
+          "deletionRequestedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "deletionScheduledFor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the workspace and its files will be deleted, unless cancelled"
           }
         },
         "required": [
@@ -371,8 +396,11 @@
           "slug",
           "name",
           "template",
+          "status",
           "isSandbox",
-          "expiresAt"
+          "expiresAt",
+          "deletionRequestedAt",
+          "deletionScheduledFor"
         ]
       },
       "TransferOwnershipRequest": {
@@ -385,6 +413,64 @@
         },
         "required": [
           "userId"
+        ]
+      },
+      "WorkspaceDeletionSchedule": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending_deletion"
+            ]
+          },
+          "deletionRequestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deletionScheduledFor": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "status",
+          "deletionRequestedAt",
+          "deletionScheduledFor"
+        ]
+      },
+      "WorkspaceDeletionRequest": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "confirmSlug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "The workspace name, typed again"
+          }
+        },
+        "required": [
+          "password",
+          "confirmSlug"
+        ]
+      },
+      "WorkspaceDeletionCancelled": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "active"
+            ]
+          }
+        },
+        "required": [
+          "status"
         ]
       },
       "DepartmentList": {
@@ -2063,6 +2149,145 @@
           },
           "422": {
             "description": "Business rule violated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/organization/deletion": {
+      "post": {
+        "tags": [
+          "Admin: Organization"
+        ],
+        "summary": "Schedule deletion of the workspace",
+        "description": "Owner only. Re-enter your password and type the workspace name. The workspace closes to everyone but you, and it and all its files are deleted after 7 days unless you cancel. Asking again keeps the first schedule. A demo workspace cannot be deleted (403 SANDBOX_NOT_DELETABLE); a wrong password is 400 PASSWORD_INCORRECT; a wrong name is 422 CONFIRMATION_MISMATCH.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceDeletionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Deletion is scheduled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceDeletionSchedule"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated or session invalid",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Business rule violated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Admin: Organization"
+        ],
+        "summary": "Cancel a scheduled workspace deletion",
+        "description": "Owner only. The workspace opens to everyone again. 409 WORKSPACE_NOT_PENDING_DELETION when no deletion is scheduled.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deletion is cancelled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceDeletionCancelled"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated or session invalid",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
             "content": {
               "application/problem+json": {
                 "schema": {

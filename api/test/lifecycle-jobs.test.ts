@@ -83,6 +83,7 @@ describe('clean-up jobs', () => {
     expect(report).toEqual({
       'purge-expired-sandboxes': 1,
       'purge-unverified-workspaces': 0,
+      'purge-pending-deletions': 0,
       'prune-outbox': 0,
     });
     expect(await orgExists(id)).toBe(false);

@@ -177,7 +177,7 @@ describe('workspace status checks', () => {
     expect(refresh.body.code).toBe('ACCOUNT_DISABLED');
   });
 
-  it('a workspace pending deletion mid-session answers 401 ACCOUNT_DISABLED', async () => {
+  it('a workspace pending deletion mid-session answers 403 WORKSPACE_PENDING_DELETION to a member', async () => {
     await createUser(db, { email: creds.email });
     const session = await signIn();
     await setOrgStatus(TEST_ORG_ID, 'pending_deletion');
@@ -185,15 +185,15 @@ describe('workspace status checks', () => {
     const me = await request(app)
       .get('/api/v1/auth/me')
       .set('Authorization', `Bearer ${session.accessToken}`)
-      .expect(401);
-    expect(me.body.code).toBe('ACCOUNT_DISABLED');
+      .expect(403);
+    expect(me.body.code).toBe('WORKSPACE_PENDING_DELETION');
 
     const refresh = await request(app)
       .post('/api/v1/auth/refresh')
       .set('X-Client-Type', 'mobile')
       .send({ refreshToken: session.refreshToken })
-      .expect(401);
-    expect(refresh.body.code).toBe('ACCOUNT_DISABLED');
+      .expect(403);
+    expect(refresh.body.code).toBe('WORKSPACE_PENDING_DELETION');
   });
 
   it('login and refresh set last_active_at, at most once an hour', async () => {

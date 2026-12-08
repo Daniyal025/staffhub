@@ -5,7 +5,12 @@ import { actorOf } from '../../lib/actor';
 import type { Clock } from '../../lib/clock';
 import { authOf, createRequireAuth, requireAdmin, requireRole } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
-import { transferOwnershipBody, type TransferOwnershipBody } from './organization.schemas';
+import {
+  deletionRequestBody,
+  transferOwnershipBody,
+  type DeletionRequestBody,
+  type TransferOwnershipBody,
+} from './organization.schemas';
 import type { OrganizationService } from './organization.service';
 
 interface Deps {
@@ -18,7 +23,8 @@ interface Deps {
 /** The caller's organisation under /api/v1/organization: any signed-in user. */
 export function createOrganizationRouter({ env, db, clock, service }: Deps): Router {
   const router = Router();
-  router.use(createRequireAuth({ db, clock, env }));
+  // The owner of a workspace being deleted still sees it, with the date it will be deleted.
+  router.use(createRequireAuth({ db, clock, env }, { allowOwnerDuringDeletion: true }));
 
   router.get('/', async (req, res) => {
     res.json(await service.get(authOf(req).orgId));
@@ -30,6 +36,26 @@ export function createOrganizationRouter({ env, db, clock, service }: Deps): Rou
 /** Owner-only organisation changes under /api/v1/admin/organization. */
 export function createOrganizationAdminRouter({ env, db, clock, service }: Deps): Router {
   const router = Router();
+
+  // Deletion stays open to the owner during the grace period, so these come before the router-wide
+  // guard, which closes a workspace being deleted to everyone.
+  const ownerDuringDeletion = [
+    createRequireAuth({ db, clock, env }, { allowOwnerDuringDeletion: true }),
+    requireRole('owner'),
+  ];
+  router.post(
+    '/deletion',
+    ...ownerDuringDeletion,
+    validate({ body: deletionRequestBody }),
+    async (req, res) => {
+      const { password, confirmSlug } = req.body as DeletionRequestBody;
+      res.json(await service.requestDeletion(actorOf(req), password, confirmSlug));
+    },
+  );
+  router.delete('/deletion', ...ownerDuringDeletion, async (req, res) => {
+    res.json(await service.cancelDeletion(actorOf(req)));
+  });
+
   router.use(createRequireAuth({ db, clock, env }), requireAdmin());
 
   router.post(

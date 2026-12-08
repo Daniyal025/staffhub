@@ -81,6 +81,11 @@ function cookieToken(req: Request): string | undefined {
 export function createAuthRouter({ env, db, clock, storage }: Deps): Router {
   const auth = createAuthService({ db, clock, env, storage });
   const requireAuth = createRequireAuth({ db, clock, env });
+  // The owner of a workspace being deleted may still see who they are and sign out everywhere.
+  const requireAuthOwnerDuringDeletion = createRequireAuth(
+    { db, clock, env },
+    { allowOwnerDuringDeletion: true },
+  );
   const router = Router();
 
   function sendSession(req: Request, res: Response, result: AuthResult): void {
@@ -119,13 +124,13 @@ export function createAuthRouter({ env, db, clock, storage }: Deps): Router {
     res.status(204).end();
   });
 
-  router.post('/logout-all', requireAuth, async (req, res) => {
+  router.post('/logout-all', requireAuthOwnerDuringDeletion, async (req, res) => {
     await auth.logoutAll(authOf(req).orgId, authOf(req).userId);
     res.clearCookie(REFRESH_COOKIE, cookieOptions(env));
     res.status(204).end();
   });
 
-  router.get('/me', requireAuth, async (req, res) => {
+  router.get('/me', requireAuthOwnerDuringDeletion, async (req, res) => {
     res.json({ user: await auth.getUser(authOf(req).orgId, authOf(req).userId) });
   });
 

@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { assertValidStorageKey, type FileStorage } from './storage';
+import { assertValidOrgPrefix, assertValidStorageKey, type FileStorage } from './storage';
 
 const HOUR_SECONDS = 3600;
 
@@ -35,6 +35,10 @@ export function createLocalStorage(opts: {
     assertValidStorageKey(key);
     return join(opts.dir, key);
   };
+  const folderOf = (prefix: string): string => {
+    assertValidOrgPrefix(prefix);
+    return join(opts.dir, prefix);
+  };
 
   return {
     async put(key, body) {
@@ -45,6 +49,26 @@ export function createLocalStorage(opts: {
 
     async delete(key) {
       await rm(pathOf(key), { force: true });
+    },
+
+    async deletePrefix(prefix) {
+      await rm(folderOf(prefix), { recursive: true, force: true });
+    },
+
+    async usage(prefix) {
+      const folder = folderOf(prefix);
+      let entries;
+      try {
+        entries = await readdir(folder, { recursive: true, withFileTypes: true });
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === 'ENOENT') return 0;
+        throw err;
+      }
+      let total = 0;
+      for (const entry of entries) {
+        if (entry.isFile()) total += (await stat(join(entry.parentPath, entry.name))).size;
+      }
+      return total;
     },
 
     signedUrl(key, { ttlSeconds, now, downloadName }) {

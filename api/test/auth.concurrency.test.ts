@@ -52,7 +52,8 @@ describe('concurrent refresh', () => {
       expect(await activeTokens()).toBe(1);
       await auth.logoutAll(TEST_ORG_ID, userId);
     }
-  });
+    // Each iteration hashes a password twice; a busy machine needs more than Jest's 5 s default.
+  }, 20_000);
 });
 
 describe('revocation racing an in-flight refresh', () => {

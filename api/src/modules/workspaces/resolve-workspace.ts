@@ -3,7 +3,6 @@ import { AppError } from '../../lib/errors';
 import type { OrgStatus } from '../../lib/organization-types';
 import { isExpiredSandbox } from '../../lib/sandbox';
 import type { Role } from '../../lib/tokens';
-import { findOrganization } from '../organization/organization.repository';
 
 const notFound = (): AppError => new AppError(404, 'WORKSPACE_NOT_FOUND', 'Workspace not found');
 
@@ -28,8 +27,7 @@ export async function resolveActiveWorkspace(
     throw notFound();
   }
   // No clean-up job may have run yet, so an expired sandbox can still be here.
-  const org = await findOrganization(db.forOrg(ref.orgId), ref.orgId);
-  if (!org || isExpiredSandbox(org, now)) throw notFound();
+  if (isExpiredSandbox(ref, now)) throw notFound();
   if (ref.status === 'suspended') {
     throw new AppError(403, 'WORKSPACE_SUSPENDED', 'This workspace is suspended');
   }

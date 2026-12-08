@@ -23,10 +23,12 @@ function limiter(
   key: (req: Request) => string,
   windowMs = MINUTE_MS,
   detail = 'Too many attempts; wait a minute and try again',
+  options: { skipFailedRequests?: boolean } = {},
 ): RequestHandler {
   return rateLimit({
     windowMs,
     limit,
+    skipFailedRequests: options.skipFailedRequests ?? false,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     keyGenerator: key,
@@ -61,7 +63,10 @@ export function createUserRateLimiter(env: LimitEnv): RequestHandler {
   return limiter(env.LOGIN_RATE_LIMIT_PER_MINUTE, (req) => `user:${req.auth?.userId ?? ''}`);
 }
 
-/** Workspace sign-ups per client IP in a 24-hour window, counted whatever the outcome. */
+/**
+ * Workspace sign-ups per client IP in a 24-hour window. Only sign-ups that succeed count, so a
+ * person who picks a taken name a few times is not locked out for the day.
+ */
 export function createSignupIpRateLimiter(
   env: Pick<Env, 'SIGNUP_IP_LIMIT_PER_DAY'>,
 ): RequestHandler {
@@ -70,6 +75,7 @@ export function createSignupIpRateLimiter(
     ipKey,
     DAY_MS,
     'Too many sign-ups from this address; try again tomorrow',
+    { skipFailedRequests: true },
   );
 }
 

@@ -133,6 +133,41 @@ describe('daily invitation limit', () => {
     expect(res.status).toBe(422);
     expect(res.body.code).toBe('USER_LIMIT_REACHED');
   });
+
+  it("an email change that re-invites counts against the day's cap", async () => {
+    const { app } = buildTestApp();
+    const created = await request(app)
+      .post(BASE)
+      .set(bearerFor(admin))
+      .send({ email: 'typo@staffhub.test', fullName: 'Invited Person' })
+      .expect(201);
+    const id = (created.body as { id: string }).id;
+    await seedInvites(99, TEST_NOW); // with the first invite, the day's count is 100
+
+    const res = await request(app)
+      .patch(`${BASE}/${id}`)
+      .set(bearerFor(admin))
+      .send({ email: 'right@staffhub.test', fullName: 'Renamed' });
+
+    expect(res.status).toBe(429);
+    expect(res.body.code).toBe('INVITE_LIMIT_REACHED');
+    const { rows } = await owner.query<{ email: string; full_name: string }>(
+      'select email, full_name from users where id = $1',
+      [id],
+    );
+    expect(rows).toEqual([{ email: 'typo@staffhub.test', full_name: 'Invited Person' }]);
+  });
+
+  it('an email change for a user who already set a password ignores the cap', async () => {
+    const { app } = buildTestApp();
+    await seedInvites(100, TEST_NOW);
+    const { user } = await createUser(db, { email: 'member@staffhub.test' });
+    await request(app)
+      .patch(`${BASE}/${user.id}`)
+      .set(bearerFor(admin))
+      .send({ email: 'member2@staffhub.test' })
+      .expect(200);
+  });
 });
 
 describe('demo protection is gone', () => {

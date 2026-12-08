@@ -489,3 +489,21 @@ describe('sandbox limits', () => {
       .expect(200);
   });
 });
+
+describe('persona switching limit', () => {
+  it('switching persona more than LOGIN_RATE_LIMIT_PER_MINUTE times in a minute answers 429', async () => {
+    const limit = 3;
+    const { app: limited } = buildTestApp({
+      env: { ...env, LOGIN_RATE_LIMIT_PER_MINUTE: limit },
+      clock,
+    });
+    const owner = sessionOf(await createSandbox(limited).expect(201));
+    const switchTo = () =>
+      request(limited)
+        .post('/api/v1/sandbox/persona')
+        .set(authFor(owner))
+        .send({ persona: 'employee' });
+    for (let n = 0; n < limit; n += 1) await switchTo().expect(200);
+    expect(code(await switchTo().expect(429))).toBe('RATE_LIMITED');
+  });
+});

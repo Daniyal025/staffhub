@@ -56,7 +56,7 @@ Without `TURNSTILE_SECRET_KEY`, sign-up and demo sandboxes use an allow-all bot 
 All routes are under `/api/v1` and documented in full at `/docs`.
 
 - `auth`: login, refresh, logout, logout-all, me, change-password, forgot-password, reset-password, and `password-tokens/{token}` to check an invite or reset link.
-- `signup`: check a workspace name (`/signup/workspace-availability`), create a workspace (`POST /signup`), verify it from the emailed link together with the password chosen at sign-up (`/signup/verify`), and resend the link (`/signup/resend`, at most 5 links per workspace in all).
+- `signup`: check a workspace name (`/signup/workspace-availability`), create a workspace (`POST /signup`), verify it from the emailed link together with the password chosen at sign-up (`/signup/verify`), and resend the link (`/signup/resend`, 5 links per workspace in all by default, set by `SIGNUP_VERIFY_MAILS_MAX`).
 - `sandboxes`: open a 24-hour demo workspace (`POST /sandboxes`) and switch persona inside it (`POST /sandbox/persona`). Sandboxes send no mail.
 - `departments`: list and read departments with their head and links (any signed-in user).
 - `directory`: search staff and read a profile with manager and direct reports.

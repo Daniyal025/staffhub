@@ -278,6 +278,15 @@ export function createAdminUserService({
             }
           }
 
+          // A changed address of someone still invited gets a new invite, which counts against
+          // the day's cap like any other.
+          if (
+            emailChanged &&
+            (await findUserById(tx, id))?.passwordHash === INVITED_PASSWORD_HASH
+          ) {
+            await requireInviteAllowance(tx);
+          }
+
           const changes = diffFields<repo.EditableUser>(before, after, [...EDITABLE_FIELDS]);
           if (changes) {
             await repo.updateUserFields(tx, id, after);

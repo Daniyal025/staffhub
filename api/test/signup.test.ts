@@ -523,3 +523,63 @@ describe('POST /api/v1/signup/resend', () => {
     expect(await deliverQueuedMail(clock)).toHaveLength(1);
   });
 });
+
+describe('sign-up hardening', () => {
+  it('a new sign-up replaces a pending workspace whose links have all expired', async () => {
+    await signup().expect(202);
+    const stale = await orgBySlug(BODY.workspace);
+    clock.advance(25 * HOUR_MS);
+
+    // The same owner may start again, and a stranger may take the name.
+    await signup({ workspace: 'st-marys-2' }).expect(202);
+    expect(await orgBySlug(BODY.workspace)).toBeUndefined();
+    await signup({ email: 'someone@else.test' }).expect(202);
+    const fresh = await orgBySlug(BODY.workspace);
+    expect(fresh?.id).not.toBe(stale?.id);
+    expect(fresh?.status).toBe('pending_verification');
+  });
+
+  it('a pending workspace with a live link still blocks', async () => {
+    await signup().expect(202);
+    clock.advance(23 * HOUR_MS);
+    expect(code(await signup({ email: 'someone@else.test' }).expect(409))).toBe('WORKSPACE_TAKEN');
+    expect(code(await signup({ workspace: 'elsewhere' }).expect(409))).toBe('SIGNUP_PENDING');
+    expect(await countOrgs(BODY.workspace)).toBe(1);
+  });
+
+  it('names containing links are rejected', async () => {
+    for (const name of ['Acme https://x.io', 'www.acme', 'acme.com Ltd']) {
+      for (const field of ['organizationName', 'fullName']) {
+        const res = await signup({ [field]: name }).expect(400);
+        expect(code(res)).toBe('VALIDATION_FAILED');
+        expect((res.body as { errors: { path: string }[] }).errors.map((e) => e.path)).toEqual([
+          field,
+        ]);
+      }
+    }
+    await signup({ organizationName: "St. Mary's Hospital", fullName: 'Dr. J. Khan' }).expect(202);
+  });
+
+  it('failed sign-ups do not count against the per-IP limit', async () => {
+    const { app: limited } = buildTestApp({ clock });
+    for (const n of [1, 2, 3]) {
+      const res = await signup({ workspace: 'test-org', email: `t${String(n)}@x.test` }, limited);
+      expect(res.status).toBe(409);
+    }
+    await signup({}, limited).expect(202);
+  });
+
+  it('signup verify is rate limited per IP', async () => {
+    const { app: limited } = buildTestApp({
+      env: { ...env, LOGIN_IP_RATE_LIMIT_PER_MINUTE: 2 },
+      clock,
+    });
+    const attempt = () =>
+      request(limited)
+        .post('/api/v1/signup/verify')
+        .send({ token: `${randomUUID()}.${'a'.repeat(43)}`, password: 'whatever-1' });
+    await attempt().expect(400);
+    await attempt().expect(400);
+    expect(code(await attempt().expect(429))).toBe('RATE_LIMITED');
+  });
+});

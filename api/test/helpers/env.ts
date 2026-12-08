@@ -22,6 +22,7 @@ export const testEnv: Env = loadEnv({
   UPLOADS_DIR: './uploads-test',
   FILES_SIGNING_SECRET: 'test-files-secret-'.padEnd(48, 'y'),
   LOG_LEVEL: 'silent',
+  LIFECYCLE_JOBS_ENABLED: 'false',
   LOGIN_RATE_LIMIT_PER_MINUTE: '1000',
   LOGIN_IP_RATE_LIMIT_PER_MINUTE: '1000',
 });

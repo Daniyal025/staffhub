@@ -227,7 +227,7 @@ describe('tenancy', () => {
     );
   });
 
-  it('the outbox lets the app role only insert for its own organisation and the platform role read and update it', async () => {
+  it('the outbox lets the app role only insert for its own organisation and the platform role read, update and prune it', async () => {
     const { rows } = await owner.query<{
       policy: string;
       permissive: string;
@@ -271,7 +271,7 @@ describe('tenancy', () => {
     );
     expect(grants.rows).toEqual([
       { role: 'staffhub_app', privileges: ['INSERT'] },
-      { role: 'staffhub_platform', privileges: ['INSERT', 'SELECT', 'UPDATE'] },
+      { role: 'staffhub_platform', privileges: ['DELETE', 'INSERT', 'SELECT', 'UPDATE'] },
     ]);
   });
 

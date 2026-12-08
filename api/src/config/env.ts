@@ -64,6 +64,10 @@ const envSchema = z
     SANDBOX_MAX_LIVE: z.coerce.number().int().positive().default(200),
     /** How long a sandbox lives, in hours. */
     SANDBOX_TTL_HOURS: z.coerce.number().int().positive().default(24),
+    /** Run the clean-up jobs (expired sandboxes, unverified, deleted and idle workspaces, old mail). */
+    LIFECYCLE_JOBS_ENABLED: booleanString.default(true),
+    /** How often the clean-up jobs run. */
+    LIFECYCLE_JOB_INTERVAL_MS: z.coerce.number().int().min(60_000).default(3_600_000),
     /** Cloudflare Turnstile secret for the sign-up and sandbox bot check. */
     TURNSTILE_SECRET_KEY: z.preprocess(
       (value) => (value === '' ? undefined : value),

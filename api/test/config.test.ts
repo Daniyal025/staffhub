@@ -34,6 +34,18 @@ describe('loadEnv', () => {
     expect(env.MAIL_LOG_FULL_TEXT).toBe(false);
   });
 
+  it('runs the clean-up jobs hourly by default and refuses an interval under a minute', () => {
+    const env = loadEnv(valid);
+    expect(env.LIFECYCLE_JOBS_ENABLED).toBe(true);
+    expect(env.LIFECYCLE_JOB_INTERVAL_MS).toBe(3_600_000);
+    expect(loadEnv({ ...valid, LIFECYCLE_JOBS_ENABLED: 'false' }).LIFECYCLE_JOBS_ENABLED).toBe(
+      false,
+    );
+    expect(() => loadEnv({ ...valid, LIFECYCLE_JOB_INTERVAL_MS: '59999' })).toThrow(
+      /LIFECYCLE_JOB_INTERVAL_MS/,
+    );
+  });
+
   it('refuses MAIL_LOG_FULL_TEXT in production, which would log live links', () => {
     expect(loadEnv({ ...valid, MAIL_LOG_FULL_TEXT: 'true' }).MAIL_LOG_FULL_TEXT).toBe(true);
     expect(() => loadEnv({ ...prod, MAIL_LOG_FULL_TEXT: 'true' })).toThrow(

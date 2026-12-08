@@ -62,7 +62,10 @@ All routes are under `/api/v1` and documented in full at `/docs`.
 - `directory`: search staff and read a profile with manager and direct reports.
 - `me`: edit your own contact details (`PATCH /me/profile`), upload or remove your avatar (`/me/avatar`), and delete your own account (`DELETE /me`, with your password). A deleted account is anonymised: the name becomes "Deleted user", the contact details and avatar go, and the organisation's records (audit entries, documents, tickets) stay. The owner must transfer ownership first.
 - `admin/users` (admin only): list, invite, edit, deactivate, reactivate, reset a password, and export CSV (`/admin/users/export.csv`).
-- `admin/departments` (admin only): create, edit and delete departments and manage their links.
+- `admin/departments` (admin only): create, edit and delete departments and manage their links. A department that still has posts cannot be deleted (409 `DEPARTMENT_HAS_POSTS`).
+- `posts`: the news and announcements feed (`GET /posts`, with `kind`, `q` and paging), one post with its body (`GET /posts/{id}`), and acknowledging an announcement that asks for it (`POST /posts/{id}/acknowledge`, idempotent). The feed shows published posts whose time has come, for everyone or for your department; pinned posts come first.
+- `admin/posts` (admin only): write news and announcements as drafts, edit them, publish now or schedule up to a year ahead (`/publish`), unpublish, archive, delete, set or remove a cover image (`/cover`), and see who has acknowledged an announcement (`/acknowledgements`). Every change is in the audit log.
+- `notifications`: your in-app notifications (`GET /notifications`, optionally only unread), the unread count (`/notifications/unread-count`), and marking one or all as read. An announcement's audience is notified once, when it goes live.
 - `admin/organization/deletion` (owner only): schedule the workspace for deletion (`POST`, with the password and the workspace name typed again) or cancel (`DELETE`). For 7 days only the owner can sign in, to cancel; then the workspace and all its files are removed.
 - `abuse-reports`: anyone can report a workspace (`POST /abuse-reports`, with a Turnstile token; 5 per IP per hour).
 - `operator`: the deployment operator's console, with its own sign-in (`/operator/auth/login`, email, password and an authenticator code) and its own token. It shows counts and workspace metadata (never members' names or emails), suspends and reactivates workspaces, resolves abuse reports, and reads the platform audit log. Every operator action is recorded. A workspace token never opens an operator route, and the reverse.
@@ -91,12 +94,17 @@ Clean-up jobs run with the API every `LIFECYCLE_JOB_INTERVAL_MS` (hourly by defa
 
 A suspended workspace is never removed for inactivity; it waits for the operator.
 
+### Scheduled announcements
+
+An announcement published now notifies its audience at once. A scheduled one is picked up by a job that runs every `SCHEDULED_POSTS_INTERVAL_MS` (every minute by default, at least 10 seconds), alongside the clean-up jobs and switched off with them by `LIFECYCLE_JOBS_ENABLED=false`. Each announcement notifies its audience once, even if it is later unpublished and published again.
+
 ### Still to come in the web plans
 
 - The public account-deletion page: it signs the person in, then calls `DELETE /api/v1/me`.
 - The privacy policy, stating the data-retention and lifecycle rules above.
 - The operator console UI.
 - The abuse report form, which needs a Turnstile token.
+- The news feed, the post editor and the notification bell.
 
 ## Tests and checks
 

@@ -109,6 +109,17 @@ function queryVariants(key: string): Record<string, string>[] {
       return [{}, { search: 'Bravo' }, { search: 'bravo' }, byDepartment, { status: 'all' }];
     case 'GET /api/v1/directory':
       return [{}, { q: 'Bravo' }, { q: 'bravo' }, byDepartment];
+    case 'GET /api/v1/posts':
+      return [{}, { q: 'Bravo' }, { q: 'bravo' }, { kind: 'announcement' }];
+    case 'GET /api/v1/admin/posts':
+      return [
+        {},
+        { q: 'Bravo' },
+        { q: 'bravo' },
+        { kind: 'announcement' },
+        byDepartment,
+        { status: 'published' },
+      ];
     default:
       return [{}];
   }
@@ -120,7 +131,12 @@ function queryVariants(key: string): Record<string, string>[] {
  */
 const A_OWNER_NAME = 'Alpha Owner';
 const A_DEPARTMENT_NAME = 'Alpha Front Office';
+const A_POST_TITLE = 'Alpha Notice';
+const A_NOTIFICATION_TITLE = 'Alpha notice';
 const LIST_MARKERS: Record<string, string> = {
+  'GET /api/v1/posts': A_POST_TITLE,
+  'GET /api/v1/admin/posts': A_POST_TITLE,
+  'GET /api/v1/notifications': A_NOTIFICATION_TITLE,
   'GET /api/v1/admin/users': A_OWNER_NAME,
   'GET /api/v1/admin/users/export.csv': A_OWNER_NAME,
   'GET /api/v1/directory': A_OWNER_NAME,
@@ -372,6 +388,18 @@ beforeAll(async () => {
     departmentId: aDepts[0]!.id,
   });
   ownerAuth = bearerFor(owner);
+  // A's own post and notification, so the posts and notifications lists cannot pass while empty.
+  const { rows: aPosts } = await db.forOrg(TEST_ORG_ID).query<{ id: string }>(
+    `insert into posts (kind, title, summary, status, published_at, author_id)
+     values ('announcement', $1, 'Alpha summary', 'published', '2026-12-01T08:00:00Z', $2)
+     returning id`,
+    [A_POST_TITLE, owner.id],
+  );
+  await db.forOrg(TEST_ORG_ID).query(
+    `insert into notifications (user_id, type, title, link, created_at)
+     values ($1, 'announcement.published', $2, $3, '2026-12-01T08:00:00Z')`,
+    [owner.id, A_NOTIFICATION_TITLE, `/posts/${aPosts[0]!.id}`],
+  );
   b = await seedBravo();
   // An abuse report about B lives outside every organisation; no workspace route may touch it.
   await platform.query(

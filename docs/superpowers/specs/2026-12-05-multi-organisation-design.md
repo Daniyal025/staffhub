@@ -293,7 +293,7 @@ The tenancy work is split into three plans. Each one is mergeable and green on i
 | **New Plan 03: Tenancy core** (done) | `organizations`; `org_id`, composite keys and row-level security on every existing table; the three roles and the setup script; `forOrg` and the platform pool; the org claim in tokens; org-prefixed tokens; workspace-aware login and "find my workspace"; the owner role and transfer; all §5.6 isolation tests. The seed creates two fixed test organisations |
 | **New Plan 04: Sign-up and sandboxes** (done) | Sign-up with Turnstile and email verification; templates and `ticket_categories` seeding hooks; sandboxes and their seeder; all §6.3 limits and mail caps (including the carried-forward Plan 10 mail items) |
 | **New Plan 05: Lifecycle and operator** (done) | Account and workspace deletion; the clean-up jobs (unverified, inactive, expired sandboxes, pending deletion, stored files); the operator console API with TOTP; the platform audit log; abuse reports |
-| Old 03 → 06 Posts and notifications | Per-organisation from the start |
+| **Old 03 → 06 Posts and notifications** (done) | Per-organisation from the start |
 | Old 04 → 07 Leave | Line-manager approval (§6.2); per-organisation types, entitlements and holidays |
 | Old 05 → 08 Helpdesk, documents, dashboards, search | `ticket_categories` table; per-organisation `HD-####` counter; storage quota checks |
 | Old 06 → 09 Web foundation | Workspace routing (`/w/<slug>`), sign-up, onboarding checklist, "Try a demo" |

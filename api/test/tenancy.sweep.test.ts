@@ -72,6 +72,7 @@ const VALID_BODIES: Record<string, Record<string, unknown> | null> = {
   'POST /api/v1/admin/posts/{id}/unpublish': null,
   'POST /api/v1/admin/posts/{id}/archive': null,
   'DELETE /api/v1/admin/posts/{id}/cover': null,
+  'POST /api/v1/posts/{id}/acknowledge': null,
   // Sent as JSON, without a file: the route looks the post up before asking for one.
   'PUT /api/v1/admin/posts/{id}/cover': {},
 };

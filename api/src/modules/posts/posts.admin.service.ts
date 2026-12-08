@@ -12,6 +12,7 @@ import { SANDBOX_MAX_UPLOAD_BYTES } from '../../lib/sandbox';
 import type { FileStorage } from '../../lib/storage';
 import { findOrganization } from '../organization/organization.repository';
 import { notifyAnnouncementIfDue } from './announcement-notifications';
+import { presentUserSummary, type UserSummary } from '../users/user-presenter';
 import {
   presentAdminPost,
   presentAdminPostListItem,
@@ -40,6 +41,13 @@ const DAY_MS = 86_400_000;
 
 /** The fields an edit records in the audit log. The body is too large: only "changed" is kept. */
 const AUDITED_FIELDS = ['title', 'summary', 'departmentId', 'isPinned', 'requiresAck'] as const;
+
+export interface ReadStatistics {
+  audienceCount: number;
+  acknowledgedCount: number;
+  acknowledged: { user: UserSummary; acknowledgedAt: string }[];
+  pending: UserSummary[];
+}
 
 const notFound = (): AppError => new AppError(404, 'NOT_FOUND', 'Post not found');
 
@@ -147,6 +155,28 @@ export function createAdminPostService({ db, clock, storage, logger }: Deps) {
       const row = await repo.findPost(db.forOrg(orgId), id);
       if (!row) throw notFound();
       return presentAdminPost(presenter, row);
+    },
+
+    /** Who has acknowledged the post, and who in today's audience has not yet. */
+    async readStatistics(orgId: string, id: string): Promise<ReadStatistics> {
+      return db.forOrg(orgId).withTransaction(async (tx) => {
+        const row = await repo.findPost(tx, id);
+        if (!row) throw notFound();
+        const audience = await repo.listAudience(tx, row.departmentId);
+        const acknowledgements = await repo.listAcknowledgements(tx, id);
+        const acknowledgedIds = new Set(acknowledgements.map((a) => a.id));
+        return {
+          audienceCount: audience.length,
+          acknowledgedCount: acknowledgements.length,
+          acknowledged: acknowledgements.map((a) => ({
+            user: presentUserSummary(presenter, a),
+            acknowledgedAt: a.acknowledgedAt.toISOString(),
+          })),
+          pending: audience
+            .filter((u) => !acknowledgedIds.has(u.id))
+            .map((u) => presentUserSummary(presenter, u)),
+        };
+      });
     },
 
     /** Every new post starts as a draft. */

@@ -3,11 +3,16 @@ import { bearerSecurity, problemResponses, registry } from '../../openapi/regist
 import {
   adminPostPageSchema,
   adminPostSchema,
+  acknowledgementResultSchema,
   adminPostsQuery,
   coverUploadBody,
   createPostBody,
+  feedPageSchema,
+  feedPostDetailSchema,
+  feedQuery,
   postIdParams,
   publishPostBody,
+  readStatisticsSchema,
   updatePostBody,
 } from './posts.schemas';
 
@@ -159,4 +164,66 @@ registry.registerPath({
   security,
   request: { params: postIdParams },
   responses: { 204: { description: 'Removed' }, ...problemResponses(400, 401, 403, 404) },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: `${ADMIN}/{id}/acknowledgements`,
+  tags: adminTags,
+  summary: 'Read statistics: who has acknowledged the post',
+  description:
+    '`audienceCount` and `pending` reflect the active people who can see the post today; `acknowledged` keeps everyone who acknowledged, including people since deactivated.',
+  security,
+  request: { params: postIdParams },
+  responses: {
+    200: { description: 'The statistics', ...json(readStatisticsSchema) },
+    ...problemResponses(400, 401, 403, 404),
+  },
+});
+
+const FEED = '/api/v1/posts';
+const feedTags = ['Posts'];
+
+registry.registerPath({
+  method: 'get',
+  path: FEED,
+  tags: feedTags,
+  summary: 'The post feed',
+  description:
+    "Published posts whose time has come, for everyone or for the caller's department. Pinned posts first, then newest. `q` searches title, summary and body by word prefix.",
+  security,
+  request: { query: feedQuery },
+  responses: {
+    200: { description: 'A page of posts', ...json(feedPageSchema) },
+    ...problemResponses(400, 401),
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: `${FEED}/{id}`,
+  tags: feedTags,
+  summary: 'One post from the feed, with its body',
+  description: 'A post the caller cannot see answers 404, the same as one that does not exist.',
+  security,
+  request: { params: postIdParams },
+  responses: {
+    200: { description: 'The post', ...json(feedPostDetailSchema) },
+    ...problemResponses(400, 401, 404),
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: `${FEED}/{id}/acknowledge`,
+  tags: feedTags,
+  summary: 'Acknowledge an announcement',
+  description:
+    'Idempotent: a repeat returns the first time. A post the caller cannot see answers 404; one that asks for no acknowledgement answers 409 ACK_NOT_REQUIRED.',
+  security,
+  request: { params: postIdParams },
+  responses: {
+    200: { description: 'When the caller acknowledged it', ...json(acknowledgementResultSchema) },
+    ...problemResponses(400, 401, 404, 409),
+  },
 });

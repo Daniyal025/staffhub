@@ -103,3 +103,55 @@ export type CreatePostBody = z.infer<typeof createPostBody>;
 export type UpdatePostBody = z.infer<typeof updatePostBody>;
 export type PublishPostBody = z.infer<typeof publishPostBody>;
 export type AdminPostsQuery = z.infer<typeof adminPostsQuery>;
+
+export const feedQuery = pageQuery.extend({
+  kind: z.enum(POST_KINDS).optional(),
+  q: z.string().trim().max(100).optional(),
+});
+
+export const feedPostSchema = z
+  .object({
+    id: z.uuid(),
+    kind: z.enum(POST_KINDS),
+    title: z.string(),
+    summary: z.string(),
+    coverUrl: z.string().nullable().meta({ description: 'Signed, expiring URL' }),
+    department: z.union([postDepartmentSchema, z.null()]),
+    isPinned: z.boolean(),
+    requiresAck: z.boolean(),
+    publishedAt: z.iso.datetime(),
+    author: z.union([userSummarySchema, z.null()]),
+    acknowledgedAt: z.iso
+      .datetime()
+      .nullable()
+      .meta({ description: 'When the caller acknowledged it, or null' }),
+  })
+  .meta({ id: 'FeedPost' });
+
+export const feedPostDetailSchema = feedPostSchema
+  .extend({ bodyMd: z.string() })
+  .meta({ id: 'FeedPostDetail' });
+
+export const feedPageSchema = pageSchema(feedPostSchema).meta({ id: 'FeedPage' });
+
+export const acknowledgementResultSchema = z
+  .object({ acknowledgedAt: z.iso.datetime() })
+  .meta({ id: 'AcknowledgementResult' });
+
+export const readStatisticsSchema = z
+  .object({
+    audienceCount: z
+      .number()
+      .int()
+      .meta({ description: 'Active people who can see the post today' }),
+    acknowledgedCount: z.number().int(),
+    acknowledged: z
+      .array(z.object({ user: userSummarySchema, acknowledgedAt: z.iso.datetime() }))
+      .meta({ description: 'Oldest first, including people since deactivated' }),
+    pending: z
+      .array(userSummarySchema)
+      .meta({ description: 'Active audience members who have not acknowledged, by name' }),
+  })
+  .meta({ id: 'ReadStatistics' });
+
+export type FeedQuery = z.infer<typeof feedQuery>;

@@ -46,6 +46,10 @@ export function createPostsAdminRouter({ env, db, clock, service }: Deps): Route
     res.json(await service.get(authOf(req).orgId, idOf(req.params)));
   });
 
+  router.get('/:id/acknowledgements', validate({ params: postIdParams }), async (req, res) => {
+    res.json(await service.readStatistics(authOf(req).orgId, idOf(req.params)));
+  });
+
   router.patch(
     '/:id',
     validate({ params: postIdParams, body: updatePostBody }),

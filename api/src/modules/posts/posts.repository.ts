@@ -198,3 +198,147 @@ export async function listAdminPosts(
   );
   return { rows, total: counted[0]?.total ?? 0 };
 }
+
+/** Who is reading the feed: their department decides which department posts they see. */
+export interface Viewer {
+  userId: string;
+  departmentId: string | null;
+}
+
+export type FeedRow = PostRow & { myAcknowledgedAt: Date | null };
+
+const FEED_COLUMNS = `${POST_COLUMNS},
+  (select a.acknowledged_at from post_acknowledgements a
+    where a.post_id = p.id and a.user_id = $1) as "myAcknowledgedAt"`;
+
+export interface FeedFilter {
+  kind: PostKind | undefined;
+  /** A prefix tsquery from toPrefixTsQuery, or null for no text search. */
+  tsQuery: string | null;
+}
+
+/** The feed's filter, with its four parameters (now, department, kind, tsquery) starting at $first. */
+function feedWhere(first: number): string {
+  const param = (offset: number): string => `$${String(first + offset)}`;
+  const kind = param(2);
+  const tsQuery = param(3);
+  return `where ${postVisibleSql('p', param(0), param(1))}
+      and (${kind}::text is null or p.kind = ${kind})
+      and (${tsQuery}::text is null or p.search @@ to_tsquery('simple', ${tsQuery}))`;
+}
+
+/** The posts the viewer can see now: pinned first, then newest. */
+export async function listFeed(
+  q: Queryable,
+  viewer: Viewer,
+  now: Date,
+  filter: FeedFilter,
+  page: PageQuery,
+): Promise<{ rows: FeedRow[]; total: number }> {
+  const params = [now, viewer.departmentId, filter.kind ?? null, filter.tsQuery];
+  const { rows } = await q.query<FeedRow>(
+    `select ${FEED_COLUMNS} ${POST_JOINS} ${feedWhere(2)}
+      order by p.is_pinned desc, p.published_at desc, p.id desc
+      limit $6 offset $7`,
+    [viewer.userId, ...params, page.pageSize, offsetOf(page)],
+  );
+  const { rows: counted } = await q.query<{ total: number }>(
+    `select count(*)::int as total from posts p ${feedWhere(1)}`,
+    params,
+  );
+  return { rows, total: counted[0]?.total ?? 0 };
+}
+
+/** One post, only if the viewer can see it now. */
+export async function findFeedPost(
+  q: Queryable,
+  viewer: Viewer,
+  now: Date,
+  id: string,
+): Promise<FeedRow | null> {
+  const { rows } = await q.query<FeedRow>(
+    `select ${FEED_COLUMNS} ${POST_JOINS}
+      where p.id = $4 and ${postVisibleSql('p', '$2', '$3')}`,
+    [viewer.userId, now, viewer.departmentId, id],
+  );
+  return rows[0] ?? null;
+}
+
+/**
+ * Locks a post the viewer can see now against status changes (FOR SHARE), and says whether it
+ * needs acknowledging. Null when the viewer cannot see it.
+ */
+export async function lockVisiblePost(
+  q: Queryable,
+  viewer: Viewer,
+  now: Date,
+  id: string,
+): Promise<{ requiresAck: boolean } | null> {
+  const { rows } = await q.query<{ requiresAck: boolean }>(
+    `select p.requires_ack as "requiresAck" from posts p
+      where p.id = $1 and ${postVisibleSql('p', '$2', '$3')}
+      for share`,
+    [id, now, viewer.departmentId],
+  );
+  return rows[0] ?? null;
+}
+
+/** Records the acknowledgement once and returns its time, the first one when it already existed. */
+export async function acknowledgePost(
+  q: Queryable,
+  postId: string,
+  userId: string,
+  now: Date,
+): Promise<Date> {
+  await q.query(
+    `insert into post_acknowledgements (post_id, user_id, acknowledged_at) values ($1, $2, $3)
+     on conflict (org_id, post_id, user_id) do nothing`,
+    [postId, userId, now],
+  );
+  const { rows } = await q.query<{ at: Date }>(
+    `select acknowledged_at as at from post_acknowledgements where post_id = $1 and user_id = $2`,
+    [postId, userId],
+  );
+  const at = rows[0]?.at;
+  if (!at) throw new Error('The acknowledgement was not recorded');
+  return at;
+}
+
+export interface SummaryRow {
+  id: string;
+  fullName: string;
+  jobTitle: string;
+  avatarKey: string | null;
+}
+
+/** The active users a post with this department (null = everyone) reaches today, by name. */
+export async function listAudience(
+  q: Queryable,
+  departmentId: string | null,
+): Promise<SummaryRow[]> {
+  const { rows } = await q.query<SummaryRow>(
+    `select id, full_name as "fullName", job_title as "jobTitle", avatar_key as "avatarKey"
+       from users
+      where is_active and ($1::uuid is null or department_id = $1)
+      order by full_name, id`,
+    [departmentId],
+  );
+  return rows;
+}
+
+/** Every acknowledgement of the post, oldest first, including people since deactivated. */
+export async function listAcknowledgements(
+  q: Queryable,
+  postId: string,
+): Promise<(SummaryRow & { acknowledgedAt: Date })[]> {
+  const { rows } = await q.query<SummaryRow & { acknowledgedAt: Date }>(
+    `select u.id, u.full_name as "fullName", u.job_title as "jobTitle", u.avatar_key as "avatarKey",
+            a.acknowledged_at as "acknowledgedAt"
+       from post_acknowledgements a
+       join users u on u.id = a.user_id
+      where a.post_id = $1
+      order by a.acknowledged_at, u.full_name, u.id`,
+    [postId],
+  );
+  return rows;
+}

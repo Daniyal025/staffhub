@@ -1,7 +1,7 @@
 import type { Clock } from '../../lib/clock';
 import type { FileStorage } from '../../lib/storage';
 import { presentUserSummary, type UserSummary } from '../users/user-presenter';
-import type { PostRow } from './posts.repository';
+import type { FeedRow, PostRow } from './posts.repository';
 import type { PostKind, PostStatus } from './posts.schemas';
 
 export const COVER_URL_TTL_SECONDS = 86_400;
@@ -82,4 +82,43 @@ export function presentAdminPostListItem(deps: PresenterDeps, row: PostRow): Adm
 
 export function presentAdminPost(deps: PresenterDeps, row: PostRow): AdminPost {
   return { ...presentAdminPostListItem(deps, row), bodyMd: row.bodyMd };
+}
+
+export interface FeedPost {
+  id: string;
+  kind: PostKind;
+  title: string;
+  summary: string;
+  coverUrl: string | null;
+  department: PostDepartment | null;
+  isPinned: boolean;
+  requiresAck: boolean;
+  publishedAt: string;
+  author: UserSummary | null;
+  acknowledgedAt: string | null;
+}
+
+export interface FeedPostDetail extends FeedPost {
+  bodyMd: string;
+}
+
+export function presentFeedPost(deps: PresenterDeps, row: FeedRow): FeedPost {
+  return {
+    id: row.id,
+    kind: row.kind,
+    title: row.title,
+    summary: row.summary,
+    coverUrl: coverUrlOf(deps, row.coverKey),
+    department: departmentOf(row),
+    isPinned: row.isPinned,
+    requiresAck: row.requiresAck,
+    // A visible post is always published, so it always has a time.
+    publishedAt: (row.publishedAt ?? row.createdAt).toISOString(),
+    author: authorOf(deps, row),
+    acknowledgedAt: row.myAcknowledgedAt ? row.myAcknowledgedAt.toISOString() : null,
+  };
+}
+
+export function presentFeedPostDetail(deps: PresenterDeps, row: FeedRow): FeedPostDetail {
+  return { ...presentFeedPost(deps, row), bodyMd: row.bodyMd };
 }

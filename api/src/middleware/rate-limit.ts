@@ -84,3 +84,23 @@ export function createSandboxIpRateLimiter(
     'Too many demo workspaces from this address; try again in an hour',
   );
 }
+
+const OPERATOR_LOGIN_LIMIT = 5;
+const OPERATOR_LOGIN_WINDOW_MS = 15 * MINUTE_MS;
+
+/**
+ * Operator sign-in: 5 attempts per 15 minutes per client IP, and 5 per email across all IPs. Fixed
+ * rather than configurable: there are only a handful of operators, and each one guards every workspace.
+ */
+export function createOperatorLoginRateLimiters(): RequestHandler[] {
+  const detail = 'Too many sign-in attempts; wait 15 minutes and try again';
+  return [
+    limiter(OPERATOR_LOGIN_LIMIT, ipKey, OPERATOR_LOGIN_WINDOW_MS, detail),
+    limiter(
+      OPERATOR_LOGIN_LIMIT,
+      (req) => `operator:${field(req.body, 'email')}`,
+      OPERATOR_LOGIN_WINDOW_MS,
+      detail,
+    ),
+  ];
+}

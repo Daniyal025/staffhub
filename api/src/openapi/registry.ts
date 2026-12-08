@@ -58,3 +58,14 @@ export function problemResponses(...statuses: number[]): Record<number, Response
 
 /** Security requirement for routes behind requireAuth. */
 export const bearerSecurity = [{ [bearerAuth.name]: [] }];
+
+export const operatorAuth = registry.registerComponent('securitySchemes', 'operatorAuth', {
+  type: 'http',
+  scheme: 'bearer',
+  bearerFormat: 'JWT',
+  description:
+    'Operator token from operator sign-in. A workspace token is refused, and the reverse.',
+});
+
+/** Security requirement for routes behind requireOperator. */
+export const operatorSecurity = [{ [operatorAuth.name]: [] }];

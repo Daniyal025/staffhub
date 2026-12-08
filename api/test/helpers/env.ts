@@ -16,6 +16,7 @@ export const testEnv: Env = loadEnv({
     'postgres://staffhub_app:ci-app-password@localhost:5432/staffhub_test',
   PLATFORM_DATABASE_URL: testPlatformUrl,
   JWT_ACCESS_SECRET: 'test-secret-'.padEnd(48, 'x'),
+  OPERATOR_JWT_SECRET: 'test-operator-secret-'.padEnd(48, 'z'),
   APP_WEB_URL: 'http://localhost:5173',
   MAIL_FROM: 'StaffHub <no-reply@staffhub.test>',
   PUBLIC_API_URL: 'http://localhost:4000',

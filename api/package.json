@@ -21,7 +21,8 @@
     "db:roles": "tsx scripts/db-roles.ts",
     "db:roles:test": "tsx scripts/db-roles.ts --test",
     "db:seed": "tsx db/seed/seed.ts",
-    "openapi:export": "tsx scripts/export-openapi.ts"
+    "openapi:export": "tsx scripts/export-openapi.ts",
+    "operator:create": "tsx scripts/create-operator.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

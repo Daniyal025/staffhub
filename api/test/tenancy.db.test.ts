@@ -22,7 +22,7 @@ const PLATFORM_TABLES = ['email_outbox'];
  * Tables outside every organisation, with no org_id: only the platform role may touch them, through
  * forced RLS and a single platform_access policy. The app role holds no privilege on them.
  */
-const PLATFORM_ONLY_TABLES = ['platform_audit_log'];
+const PLATFORM_ONLY_TABLES = ['platform_audit_log', 'platform_operators'];
 
 // The policy expression exactly as Postgres stores it (pg_policies.qual and with_check).
 const TENANT_EXPRESSION = '(org_id = ( SELECT app_current_org() AS app_current_org))';
@@ -306,6 +306,21 @@ describe('tenancy', () => {
     expect(rows).toEqual([
       { role: 'staffhub_app', privileges: [] },
       { role: 'staffhub_platform', privileges: ['INSERT', 'SELECT'] },
+    ]);
+  });
+
+  it('platform_operators is platform-only', async () => {
+    const { rows } = await owner.query<{ role: string; privileges: string[] }>(
+      `select r.role,
+              array(select p.priv from unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) as p(priv)
+                     where has_table_privilege(r.role, 'public.platform_operators', p.priv)
+                     order by p.priv) as privileges
+         from (values ('staffhub_app'), ('staffhub_platform')) as r(role)
+        order by r.role`,
+    );
+    expect(rows).toEqual([
+      { role: 'staffhub_app', privileges: [] },
+      { role: 'staffhub_platform', privileges: ['INSERT', 'SELECT', 'UPDATE'] },
     ]);
   });
 

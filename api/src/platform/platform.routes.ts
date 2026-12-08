@@ -17,6 +17,8 @@ import { webSessionBody } from '../modules/auth/auth.routes';
 import { createAuthService } from '../modules/auth/auth.service';
 import { createPasswordTokenService } from '../modules/password-tokens/password-tokens.service';
 import { seedWorkspace } from './demo-data/seed-workspace';
+import { createRequireOperator } from './operator/operator-auth';
+import { createOperatorAuthRouter } from './operator/operator-auth.routes';
 import type { PlatformDb } from './platform-db';
 import { createSandboxService, randomSandboxSlug } from './sandboxes/sandboxes.service';
 import { checkWorkspaceAvailability } from './signup/availability';
@@ -126,6 +128,15 @@ export function createPlatformRouter(deps: PlatformRouterDeps): Router {
       res.status(201).json({ ...webSessionBody(res, env, session), workspace });
     },
   );
+
+  // Operator routes exist only when the deployment has an operator secret.
+  if (env.OPERATOR_JWT_SECRET) {
+    const requireOperator = createRequireOperator({ env, platform, clock });
+    router.use(
+      '/operator/auth',
+      createOperatorAuthRouter({ env, platform, clock, requireOperator }),
+    );
+  }
 
   return router;
 }

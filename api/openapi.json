@@ -23,6 +23,12 @@
         "in": "cookie",
         "name": "staffhub_rt",
         "description": "httpOnly refresh token cookie used by the web portal."
+      },
+      "operatorAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Operator token from operator sign-in. A workspace token is refused, and the reverse."
       }
     },
     "schemas": {
@@ -1431,6 +1437,61 @@
         },
         "required": [
           "turnstileToken"
+        ]
+      },
+      "OperatorSession": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string"
+          },
+          "expiresIn": {
+            "type": "integer",
+            "description": "Seconds until the token expires"
+          }
+        },
+        "required": [
+          "accessToken",
+          "expiresIn"
+        ]
+      },
+      "OperatorLoginRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "totp": {
+            "type": "string",
+            "maxLength": 16,
+            "description": "The 6-digit code from the authenticator app"
+          }
+        },
+        "required": [
+          "email",
+          "password",
+          "totp"
+        ]
+      },
+      "OperatorProfile": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email"
         ]
       }
     },
@@ -4406,6 +4467,102 @@
           },
           "503": {
             "description": "Temporarily unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/operator/auth/login": {
+      "post": {
+        "tags": [
+          "Operator"
+        ],
+        "summary": "Sign in as a platform operator",
+        "description": "Needs the email, the password and a current 6-digit code from the authenticator app. Each code works once: a replay, or a second sign-in racing with the same code, fails. Every failure answers 401 INVALID_CREDENTIALS. Answers with a 30-minute operator token and no refresh token. Limited to 5 attempts per 15 minutes per IP and per email. Present only when the deployment sets OPERATOR_JWT_SECRET.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OperatorLoginRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated or session invalid",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/operator/auth/me": {
+      "get": {
+        "tags": [
+          "Operator"
+        ],
+        "summary": "The signed-in operator",
+        "description": "Needs an operator token; a workspace token answers 401 UNAUTHENTICATED, as does the token of a deactivated operator.",
+        "security": [
+          {
+            "operatorAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The operator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated or session invalid",
             "content": {
               "application/problem+json": {
                 "schema": {

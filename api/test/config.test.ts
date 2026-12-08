@@ -46,6 +46,22 @@ describe('loadEnv', () => {
     );
   });
 
+  it('operator sign-in is off without OPERATOR_JWT_SECRET, which must be long and its own', () => {
+    const env = loadEnv(valid);
+    expect(env.OPERATOR_JWT_SECRET).toBeUndefined();
+    expect(env.OPERATOR_TOKEN_TTL_SECONDS).toBe(1800);
+    expect(loadEnv({ ...valid, OPERATOR_JWT_SECRET: '' }).OPERATOR_JWT_SECRET).toBeUndefined();
+    expect(loadEnv({ ...valid, OPERATOR_JWT_SECRET: 'o'.repeat(32) }).OPERATOR_JWT_SECRET).toBe(
+      'o'.repeat(32),
+    );
+    expect(() => loadEnv({ ...valid, OPERATOR_JWT_SECRET: 'o'.repeat(31) })).toThrow(
+      /OPERATOR_JWT_SECRET/,
+    );
+    expect(() => loadEnv({ ...valid, OPERATOR_JWT_SECRET: valid.JWT_ACCESS_SECRET })).toThrow(
+      /OPERATOR_JWT_SECRET: must differ from JWT_ACCESS_SECRET/,
+    );
+  });
+
   it('refuses MAIL_LOG_FULL_TEXT in production, which would log live links', () => {
     expect(loadEnv({ ...valid, MAIL_LOG_FULL_TEXT: 'true' }).MAIL_LOG_FULL_TEXT).toBe(true);
     expect(() => loadEnv({ ...prod, MAIL_LOG_FULL_TEXT: 'true' })).toThrow(

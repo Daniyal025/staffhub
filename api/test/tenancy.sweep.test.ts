@@ -12,7 +12,13 @@ import { buildTestApp } from './helpers/app';
 import { bearerFor } from './helpers/auth';
 import { createOrg, getPlatformTestDb, getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
 import { createUser } from './helpers/factories';
-import { documentedRoutes, fillPath, PUBLIC_PATHS, type DocumentedRoute } from './helpers/routes';
+import {
+  documentedRoutes,
+  fillPath,
+  OPERATOR_PREFIX,
+  PUBLIC_PATHS,
+  type DocumentedRoute,
+} from './helpers/routes';
 
 const db = getTestDb();
 const platform = getPlatformTestDb();
@@ -300,7 +306,10 @@ function combinations(names: string[], candidates: string[]): Record<string, str
 
 const sweptRoutes = (): DocumentedRoute[] =>
   documentedRoutes().filter(
-    (r) => r.template.startsWith('/api/v1/') && !PUBLIC_PATHS.has(r.template),
+    (r) =>
+      r.template.startsWith('/api/v1/') &&
+      !r.template.startsWith(OPERATOR_PREFIX) &&
+      !PUBLIC_PATHS.has(r.template),
   );
 
 beforeAll(async () => {
@@ -498,11 +507,17 @@ describe("cross-organisation sweep: A's owner against B", () => {
   });
 
   it('every route is either in PUBLIC_PATHS without bearer auth, or requires bearer auth', () => {
+    // Operator routes take the operator scheme; every other route takes the workspace one.
     const wrong: string[] = [];
     const publicSeen = new Set<string>();
     for (const route of documentedRoutes()) {
       const operation = buildOpenApiDocument().paths?.[route.template]?.[route.method];
-      const needsBearer = JSON.stringify(operation?.security ?? []).includes('bearerAuth');
+      const scheme = route.template.startsWith(OPERATOR_PREFIX) ? 'operatorAuth' : 'bearerAuth';
+      const security = JSON.stringify(operation?.security ?? []);
+      const needsBearer = security.includes(scheme);
+      if (security.includes(scheme === 'bearerAuth' ? 'operatorAuth' : 'bearerAuth')) {
+        wrong.push(route.key);
+      }
       const isPublic = PUBLIC_PATHS.has(route.template);
       if (isPublic) publicSeen.add(route.template);
       if (isPublic === needsBearer) wrong.push(route.key);

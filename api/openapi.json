@@ -1493,6 +1493,373 @@
           "id",
           "email"
         ]
+      },
+      "OperatorOverview": {
+        "type": "object",
+        "properties": {
+          "workspaces": {
+            "type": "object",
+            "properties": {
+              "active": {
+                "type": "integer"
+              },
+              "pendingVerification": {
+                "type": "integer"
+              },
+              "suspended": {
+                "type": "integer"
+              },
+              "pendingDeletion": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "active",
+              "pendingVerification",
+              "suspended",
+              "pendingDeletion"
+            ]
+          },
+          "sandboxes": {
+            "type": "object",
+            "properties": {
+              "live": {
+                "type": "integer"
+              },
+              "cap": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "live",
+              "cap"
+            ]
+          },
+          "mail": {
+            "type": "object",
+            "properties": {
+              "sentToday": {
+                "type": "integer",
+                "description": "Sent since UTC midnight"
+              },
+              "globalCap": {
+                "type": "integer"
+              },
+              "queued": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "sentToday",
+              "globalCap",
+              "queued"
+            ]
+          },
+          "abuseReports": {
+            "type": "object",
+            "properties": {
+              "open": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "open"
+            ]
+          }
+        },
+        "required": [
+          "workspaces",
+          "sandboxes",
+          "mail",
+          "abuseReports"
+        ]
+      },
+      "OperatorWorkspacePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OperatorWorkspace"
+            }
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ]
+      },
+      "OperatorWorkspace": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "template": {
+            "type": "string",
+            "enum": [
+              "company",
+              "healthcare",
+              "education",
+              "other"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending_verification",
+              "active",
+              "suspended",
+              "pending_deletion"
+            ]
+          },
+          "isSandbox": {
+            "type": "boolean"
+          },
+          "userCount": {
+            "type": "integer",
+            "description": "Active users"
+          },
+          "maxUsers": {
+            "type": "integer"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastActiveAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "deletionRequestedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "inactivityWarnedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "template",
+          "status",
+          "isSandbox",
+          "userCount",
+          "maxUsers",
+          "createdAt",
+          "lastActiveAt",
+          "deletionRequestedAt",
+          "inactivityWarnedAt"
+        ]
+      },
+      "OperatorWorkspaceDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "template": {
+            "type": "string",
+            "enum": [
+              "company",
+              "healthcare",
+              "education",
+              "other"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending_verification",
+              "active",
+              "suspended",
+              "pending_deletion"
+            ]
+          },
+          "isSandbox": {
+            "type": "boolean"
+          },
+          "userCount": {
+            "type": "integer",
+            "description": "Active users"
+          },
+          "maxUsers": {
+            "type": "integer"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastActiveAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "deletionRequestedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "inactivityWarnedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "storageUsedBytes": {
+            "type": "integer"
+          },
+          "storageQuotaBytes": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "template",
+          "status",
+          "isSandbox",
+          "userCount",
+          "maxUsers",
+          "createdAt",
+          "lastActiveAt",
+          "deletionRequestedAt",
+          "inactivityWarnedAt",
+          "storageUsedBytes",
+          "storageQuotaBytes"
+        ]
+      },
+      "SuspendWorkspaceRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "PlatformAuditLogPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformAuditEntry"
+            }
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ]
+      },
+      "PlatformAuditEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "operatorId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Null for the clean-up jobs"
+          },
+          "action": {
+            "type": "string"
+          },
+          "targetType": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "targetId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "operatorId",
+          "action",
+          "targetType",
+          "targetId",
+          "details",
+          "createdAt"
+        ]
       }
     },
     "parameters": {}
@@ -4557,6 +4924,446 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OperatorProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated or session invalid",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/operator/overview": {
+      "get": {
+        "tags": [
+          "Operator"
+        ],
+        "security": [
+          {
+            "operatorAuth": []
+          }
+        ],
+        "summary": "Counts across the deployment",
+        "description": "Workspaces by status (sandboxes excluded), live sandboxes against SANDBOX_MAX_LIVE, mail sent since UTC midnight against MAIL_DAILY_CAP_GLOBAL, queued mail, and open abuse reports.",
+        "responses": {
+          "200": {
+            "description": "The counts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorOverview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated or session invalid",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/operator/workspaces": {
+      "get": {
+        "tags": [
+          "Operator"
+        ],
+        "security": [
+          {
+            "operatorAuth": []
+          }
+        ],
+        "summary": "List workspaces",
+        "description": "Newest first. q matches the slug or the name, ignoring case. Sandboxes are left out unless includeSandboxes=true. Metadata only: no member names or emails.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "required": false,
+            "name": "pageSize",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending_verification",
+                "active",
+                "suspended",
+                "pending_deletion"
+              ]
+            },
+            "required": false,
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "required": false,
+            "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "default": false
+            },
+            "required": false,
+            "name": "includeSandboxes",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of workspaces",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorWorkspacePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated or session invalid",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/operator/workspaces/{id}": {
+      "get": {
+        "tags": [
+          "Operator"
+        ],
+        "security": [
+          {
+            "operatorAuth": []
+          }
+        ],
+        "summary": "One workspace, with storage used",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorWorkspaceDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated or session invalid",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/operator/workspaces/{id}/suspend": {
+      "post": {
+        "tags": [
+          "Operator"
+        ],
+        "security": [
+          {
+            "operatorAuth": []
+          }
+        ],
+        "summary": "Suspend an active workspace",
+        "description": "Only an active workspace can be suspended; any other status answers 409 WORKSPACE_STATE_CONFLICT. Its members can no longer sign in or use their sessions (403 WORKSPACE_SUSPENDED) and its mail is held back. Recorded in the audit log with the reason.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuspendWorkspaceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Suspended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorWorkspace"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated or session invalid",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/operator/workspaces/{id}/reactivate": {
+      "post": {
+        "tags": [
+          "Operator"
+        ],
+        "security": [
+          {
+            "operatorAuth": []
+          }
+        ],
+        "summary": "Reactivate a suspended workspace",
+        "description": "Only a suspended workspace can be reactivated; any other status answers 409 WORKSPACE_STATE_CONFLICT. Existing sessions work again. Recorded in the audit log.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorWorkspace"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated or session invalid",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/operator/audit-log": {
+      "get": {
+        "tags": [
+          "Operator"
+        ],
+        "security": [
+          {
+            "operatorAuth": []
+          }
+        ],
+        "summary": "The platform audit log",
+        "description": "Newest first: operator sign-ins, suspensions, reactivations, abuse-report decisions and clean-up purges. Reads are not recorded.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "required": false,
+            "name": "pageSize",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of entries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformAuditLogPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }

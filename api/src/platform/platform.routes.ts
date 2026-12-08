@@ -19,6 +19,7 @@ import { createPasswordTokenService } from '../modules/password-tokens/password-
 import { seedWorkspace } from './demo-data/seed-workspace';
 import { createRequireOperator } from './operator/operator-auth';
 import { createOperatorAuthRouter } from './operator/operator-auth.routes';
+import { createConsoleRouter } from './operator/console.routes';
 import type { PlatformDb } from './platform-db';
 import { createSandboxService, randomSandboxSlug } from './sandboxes/sandboxes.service';
 import { checkWorkspaceAvailability } from './signup/availability';
@@ -135,6 +136,10 @@ export function createPlatformRouter(deps: PlatformRouterDeps): Router {
     router.use(
       '/operator/auth',
       createOperatorAuthRouter({ env, platform, clock, requireOperator }),
+    );
+    router.use(
+      '/operator',
+      createConsoleRouter({ env, platform, storage, clock, requireOperator }),
     );
   }
 

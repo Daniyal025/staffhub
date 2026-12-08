@@ -1,7 +1,13 @@
 import type { Queryable } from '../../db/db';
 
 export type RevokedReason =
-  'rotated' | 'logout' | 'logout_all' | 'reuse_detected' | 'deactivated' | 'password_changed';
+  | 'rotated'
+  | 'logout'
+  | 'logout_all'
+  | 'reuse_detected'
+  | 'deactivated'
+  | 'password_changed'
+  | 'account_deleted';
 
 export interface RefreshTokenRow {
   id: string;

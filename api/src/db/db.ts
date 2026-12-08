@@ -25,6 +25,8 @@ export interface WorkspaceRef {
   slug: string;
   name: string;
   status: OrgStatus;
+  isSandbox: boolean;
+  expiresAt: Date | null;
 }
 
 export interface Db {
@@ -109,9 +111,22 @@ export function createDb(connectionString: string, options: DbOptions = {}): Db 
         slug: string;
         name: string;
         status: OrgStatus;
-      }>('select id, slug, name, status from app_resolve_workspace($1)', [slug]);
+        is_sandbox: boolean;
+        expires_at: Date | null;
+      }>('select id, slug, name, status, is_sandbox, expires_at from app_resolve_workspace($1)', [
+        slug,
+      ]);
       const row = rows[0];
-      return row ? { orgId: row.id, slug: row.slug, name: row.name, status: row.status } : null;
+      return row
+        ? {
+            orgId: row.id,
+            slug: row.slug,
+            name: row.name,
+            status: row.status,
+            isSandbox: row.is_sandbox,
+            expiresAt: row.expires_at,
+          }
+        : null;
     },
 
     async workspacesForEmail(email: string): Promise<{ slug: string; name: string }[]> {

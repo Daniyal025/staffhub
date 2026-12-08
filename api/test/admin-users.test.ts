@@ -138,6 +138,19 @@ describe('GET /api/v1/admin/users/:id', () => {
 });
 
 describe('POST /api/v1/admin/users', () => {
+  it('refuses a name with a link in it, on invite and on edit', async () => {
+    const invite = await adminPost(BASE, {
+      email: 'prize@staffhub.test',
+      fullName: 'Claim your prize at evil.example',
+    }).expect(400);
+    expect(invite.body.code).toBe('VALIDATION_FAILED');
+    expect((invite.body as { errors: { path: string }[] }).errors.map((e) => e.path)).toEqual([
+      'fullName',
+    ]);
+    await adminPatch(`${BASE}/${employee.id}`, { fullName: 'www.evil' }).expect(400);
+    await adminPatch(`${BASE}/${employee.id}`, { fullName: 'Dr. J. Khan' }).expect(200);
+  });
+
   it('creates a user and emails an invite link', async () => {
     const res = await adminPost(BASE, {
       email: 'new@staffhub.test',

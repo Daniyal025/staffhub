@@ -14,7 +14,11 @@ import {
   lockUser,
   updatePasswordHash,
 } from '../users/users.repository';
-import { resolveActiveWorkspace, sessionWorkspaceError } from '../workspaces/resolve-workspace';
+import {
+  pendingDeletion,
+  resolveActiveWorkspace,
+  sessionWorkspaceError,
+} from '../workspaces/resolve-workspace';
 import { createUserPresenter } from '../users/user-presenter';
 import type { PublicUser, UserRow } from '../users/users.types';
 import {
@@ -176,7 +180,10 @@ export function createAuthService({ db, clock, env, storage }: Deps): AuthServic
         return new AppError(401, 'ACCOUNT_DISABLED', 'This account has been deactivated');
       }
       // The tokens are kept: a suspended workspace may be restored.
-      const closed = sessionWorkspaceError(user, now);
+      const closed = sessionWorkspaceError(user, now, {
+        role: user.role,
+        allowOwnerDuringDeletion: true,
+      });
       if (closed) return closed;
 
       const issued = await issueSession(tx, orgId, user, row.familyId, userAgent);
@@ -188,7 +195,9 @@ export function createAuthService({ db, clock, env, storage }: Deps): AuthServic
 
   return {
     async login({ workspace, email, password, userAgent }) {
-      const ref = await resolveActiveWorkspace(db, workspace, clock.now());
+      const ref = await resolveActiveWorkspace(db, workspace, clock.now(), {
+        admitPendingDeletion: true,
+      });
       const scoped = db.forOrg(ref.orgId);
       const user = await findUserByEmail(scoped, email.trim());
       if (!user) {
@@ -199,6 +208,8 @@ export function createAuthService({ db, clock, env, storage }: Deps): AuthServic
       if (!user.isActive) {
         throw new AppError(403, 'ACCOUNT_DISABLED', 'This account has been deactivated');
       }
+      // Checked after the password, so the deletion is never revealed to someone without it.
+      if (ref.status === 'pending_deletion' && user.role !== 'owner') throw pendingDeletion();
       return scoped.withTransaction(async (tx) => {
         const result = await startSession(tx, ref.orgId, user, userAgent);
         await touchLastActive(tx, clock.now());

@@ -1,7 +1,12 @@
 import { z } from 'zod';
 import { directoryProfileSchema } from '../directory/directory.schemas';
 import { bearerSecurity, problemResponses, registry } from '../../openapi/registry';
-import { avatarResponseSchema, avatarUploadBody, updateProfileBody } from './me.schemas';
+import {
+  avatarResponseSchema,
+  avatarUploadBody,
+  deleteAccountBody,
+  updateProfileBody,
+} from './me.schemas';
 
 const json = <T extends z.ZodType>(schema: T) => ({ content: { 'application/json': { schema } } });
 const security = bearerSecurity;
@@ -52,5 +57,20 @@ registry.registerPath({
   responses: {
     204: { description: 'Removed' },
     ...problemResponses(401),
+  },
+});
+
+registry.registerPath({
+  method: 'delete',
+  path: '/api/v1/me',
+  tags,
+  summary: 'Delete your own account',
+  description:
+    'Re-enter your password. Your name, email, contact details and avatar are removed and replaced with "Deleted user", every session ends and you can no longer sign in. Your organisation\'s records (tickets, leave, audit) stay, pointing at the deleted account. The owner must transfer ownership first (409 OWNER_MUST_TRANSFER).',
+  security,
+  request: { body: json(deleteAccountBody) },
+  responses: {
+    204: { description: 'The account is deleted' },
+    ...problemResponses(400, 401, 409),
   },
 });

@@ -44,7 +44,7 @@ interface DueRow {
   subject: string;
   body: string;
   attempts: number;
-  /** The row's workspace is a sandbox or suspended: it sends no mail. */
+  /** The row's workspace is a sandbox, suspended, or being deleted (all but reset mail): not sent. */
   suppress: boolean;
   /** The link in the mail has died (expires_at has passed): it would arrive useless. */
   expired: boolean;
@@ -106,7 +106,9 @@ export function createEmailDispatcher(deps: {
       // out in the order they were queued.
       const { rows } = await tx.query<DueRow>(
         `select o.id, o.org_id, o.kind, o.to_address, o.subject, o.body, o.attempts,
-                coalesce(org.is_sandbox or org.status = 'suspended', false) as suppress,
+                coalesce(org.is_sandbox or org.status = 'suspended'
+                         or (org.status = 'pending_deletion' and o.kind <> 'reset'), false)
+                  as suppress,
                 coalesce(o.expires_at <= $1, false) as expired
            from email_outbox o
            left join organizations org on org.id = o.org_id

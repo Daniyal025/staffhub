@@ -29,6 +29,19 @@ describe('import boundaries', () => {
     expect(errors).toEqual(['no-restricted-imports']);
   });
 
+  it.each([
+    ['../platform/lifecycle/purge', 'purgeDueWorkspaces'],
+    ['../platform/operator/operator-auth', 'createRequireOperator'],
+  ])('forbids request code from importing %s', (path, name) => {
+    const errors = lint(
+      `import { ${name} } from '${path}';
+export const x = ${name};
+`,
+      'src/modules/x.ts',
+    );
+    expect(errors).toEqual(['no-restricted-imports']);
+  });
+
   it('forbids request code from importing pg', () => {
     const errors = lint(`import { Pool } from 'pg';\nexport const x = Pool;\n`, 'src/modules/x.ts');
     expect(errors).toEqual(['no-restricted-imports']);

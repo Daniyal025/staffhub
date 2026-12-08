@@ -1,5 +1,5 @@
 import type { Queryable } from '../../db/db';
-import type { OrgTemplate } from '../../lib/organization-types';
+import type { OrgStatus, OrgTemplate } from '../../lib/organization-types';
 
 /** The organisation as its members see it. */
 export interface OrganizationRecord {
@@ -7,9 +7,12 @@ export interface OrganizationRecord {
   slug: string;
   name: string;
   template: OrgTemplate;
+  status: OrgStatus;
   isSandbox: boolean;
   /** When a sandbox closes; always null for a real workspace. */
   expiresAt: Date | null;
+  /** When the owner asked for the workspace to be deleted; null unless pending deletion. */
+  deletionRequestedAt: Date | null;
 }
 
 /** The organisation, if it is the one the transaction is scoped to (row-level security hides others). */
@@ -18,8 +21,9 @@ export async function findOrganization(
   id: string,
 ): Promise<OrganizationRecord | null> {
   const { rows } = await q.query<OrganizationRecord>(
-    `select id, slug::text as slug, name, template, is_sandbox as "isSandbox",
-            case when is_sandbox then expires_at end as "expiresAt"
+    `select id, slug::text as slug, name, template, status, is_sandbox as "isSandbox",
+            case when is_sandbox then expires_at end as "expiresAt",
+            deletion_requested_at as "deletionRequestedAt"
        from organizations where id = $1`,
     [id],
   );
@@ -37,4 +41,23 @@ export async function touchLastActive(q: Queryable, at: Date): Promise<void> {
         and (last_active_at is null or last_active_at < $1::timestamptz - interval '1 hour')`,
     [at],
   );
+}
+
+/**
+ * Schedules deletion of the organisation the transaction is serving: active -> pending_deletion.
+ * Returns when deletion was requested (the first request, if it was already pending), or null when
+ * the workspace is in any other state.
+ */
+export async function requestWorkspaceDeletion(q: Queryable, at: Date): Promise<Date | null> {
+  const { rows } = await q.query<{ at: Date | null }>(
+    'select app_request_workspace_deletion($1) as at',
+    [at],
+  );
+  return rows[0]?.at ?? null;
+}
+
+/** Cancels a scheduled deletion: pending_deletion -> active. False when nothing was pending. */
+export async function cancelWorkspaceDeletion(q: Queryable): Promise<boolean> {
+  const { rows } = await q.query<{ ok: boolean }>('select app_cancel_workspace_deletion() as ok');
+  return rows[0]?.ok ?? false;
 }

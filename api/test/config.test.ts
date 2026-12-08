@@ -34,6 +34,34 @@ describe('loadEnv', () => {
     expect(env.MAIL_LOG_FULL_TEXT).toBe(false);
   });
 
+  it('runs the clean-up jobs hourly by default and refuses an interval under a minute', () => {
+    const env = loadEnv(valid);
+    expect(env.LIFECYCLE_JOBS_ENABLED).toBe(true);
+    expect(env.LIFECYCLE_JOB_INTERVAL_MS).toBe(3_600_000);
+    expect(loadEnv({ ...valid, LIFECYCLE_JOBS_ENABLED: 'false' }).LIFECYCLE_JOBS_ENABLED).toBe(
+      false,
+    );
+    expect(() => loadEnv({ ...valid, LIFECYCLE_JOB_INTERVAL_MS: '59999' })).toThrow(
+      /LIFECYCLE_JOB_INTERVAL_MS/,
+    );
+  });
+
+  it('operator sign-in is off without OPERATOR_JWT_SECRET, which must be long and its own', () => {
+    const env = loadEnv(valid);
+    expect(env.OPERATOR_JWT_SECRET).toBeUndefined();
+    expect(env.OPERATOR_TOKEN_TTL_SECONDS).toBe(1800);
+    expect(loadEnv({ ...valid, OPERATOR_JWT_SECRET: '' }).OPERATOR_JWT_SECRET).toBeUndefined();
+    expect(loadEnv({ ...valid, OPERATOR_JWT_SECRET: 'o'.repeat(32) }).OPERATOR_JWT_SECRET).toBe(
+      'o'.repeat(32),
+    );
+    expect(() => loadEnv({ ...valid, OPERATOR_JWT_SECRET: 'o'.repeat(31) })).toThrow(
+      /OPERATOR_JWT_SECRET/,
+    );
+    expect(() => loadEnv({ ...valid, OPERATOR_JWT_SECRET: valid.JWT_ACCESS_SECRET })).toThrow(
+      /OPERATOR_JWT_SECRET: must differ from JWT_ACCESS_SECRET/,
+    );
+  });
+
   it('refuses MAIL_LOG_FULL_TEXT in production, which would log live links', () => {
     expect(loadEnv({ ...valid, MAIL_LOG_FULL_TEXT: 'true' }).MAIL_LOG_FULL_TEXT).toBe(true);
     expect(() => loadEnv({ ...prod, MAIL_LOG_FULL_TEXT: 'true' })).toThrow(

@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { FixedClock } from '../src/lib/clock';
 import { setUserActive } from '../src/modules/users/users.repository';
+import { insertSandboxOrganization } from '../src/platform/organizations.repository';
 import { buildTestApp } from './helpers/app';
 import { createOrg, getPlatformTestDb, getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
 import { createUser, DEFAULT_PASSWORD } from './helpers/factories';
@@ -177,7 +178,7 @@ describe('workspace status checks', () => {
     expect(refresh.body.code).toBe('ACCOUNT_DISABLED');
   });
 
-  it('a workspace pending deletion mid-session answers 401 ACCOUNT_DISABLED', async () => {
+  it('a workspace pending deletion mid-session answers 403 WORKSPACE_PENDING_DELETION to a member', async () => {
     await createUser(db, { email: creds.email });
     const session = await signIn();
     await setOrgStatus(TEST_ORG_ID, 'pending_deletion');
@@ -185,15 +186,15 @@ describe('workspace status checks', () => {
     const me = await request(app)
       .get('/api/v1/auth/me')
       .set('Authorization', `Bearer ${session.accessToken}`)
-      .expect(401);
-    expect(me.body.code).toBe('ACCOUNT_DISABLED');
+      .expect(403);
+    expect(me.body.code).toBe('WORKSPACE_PENDING_DELETION');
 
     const refresh = await request(app)
       .post('/api/v1/auth/refresh')
       .set('X-Client-Type', 'mobile')
       .send({ refreshToken: session.refreshToken })
-      .expect(401);
-    expect(refresh.body.code).toBe('ACCOUNT_DISABLED');
+      .expect(403);
+    expect(refresh.body.code).toBe('WORKSPACE_PENDING_DELETION');
   });
 
   it('login and refresh set last_active_at, at most once an hour', async () => {
@@ -228,5 +229,31 @@ describe('workspace status checks', () => {
     clock.advance(31 * MINUTE_MS);
     await refresh(second);
     expect(await lastActive()).toBe('2026-12-02T10:01:00.000Z');
+  });
+});
+
+describe('workspace resolution', () => {
+  it('app_resolve_workspace returns the sandbox flag and expiry', async () => {
+    const { rows } = await db
+      .forOrg(TEST_ORG_ID)
+      .query<{ is_sandbox: boolean; expires_at: Date | null }>(
+        `select is_sandbox, expires_at from app_resolve_workspace('test-org')`,
+      );
+    expect(rows).toEqual([{ is_sandbox: false, expires_at: null }]);
+  });
+
+  it('an expired sandbox slug answers 404 to the lookup and to sign-in', async () => {
+    await insertSandboxOrganization(getPlatformTestDb(), {
+      slug: 'demo-expired',
+      name: 'Old demo',
+      expiresAt: new Date('2026-12-01T00:00:00.000Z'),
+      maxUsers: 60,
+    });
+    const lookup = await request(app).get('/api/v1/workspaces/demo-expired');
+    expect([lookup.status, lookup.body.code]).toEqual([404, 'WORKSPACE_NOT_FOUND']);
+    const login = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ workspace: 'demo-expired', email: 'a@b.test', password: DEFAULT_PASSWORD });
+    expect([login.status, login.body.code]).toEqual([404, 'WORKSPACE_NOT_FOUND']);
   });
 });

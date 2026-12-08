@@ -33,6 +33,7 @@ import {
   activateOrganization,
   deleteOrganization,
   findOrganizationBySlug,
+  findStalePendingConflicts,
   hasPendingWorkspaceOwnedBy,
   insertPendingOrganization,
   type OrganizationRow,
@@ -129,6 +130,23 @@ export function createSignupService(deps: SignupDeps): SignupService {
       if (isReservedWorkspaceName(input.workspace)) {
         throw new AppError(422, 'WORKSPACE_RESERVED', 'This workspace name is reserved');
       }
+      // A pending workspace whose links have all expired can never be verified; it no longer holds
+      // its name or its owner's address. The clean-up job would remove it within a week anyway.
+      await platform.withTransaction(async (tx) => {
+        const stale = await findStalePendingConflicts(
+          tx,
+          input.email,
+          input.workspace,
+          clock.now(),
+        );
+        if (stale.length > 0) {
+          await tx.query(
+            `delete from organizations where id = any($1::uuid[]) and status = 'pending_verification'`,
+            [stale],
+          );
+          logger.info({ orgIds: stale }, 'Removed stale pending workspaces for a new sign-up');
+        }
+      });
       if (await hasPendingWorkspaceOwnedBy(platform, input.email)) {
         // Someone else may have used this address, so the copy never points at the mailed link.
         throw new AppError(

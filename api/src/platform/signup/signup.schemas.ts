@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { withoutLinks } from '../../lib/names';
 import { ORG_TEMPLATES } from '../../lib/organization-types';
 import { enteredPassword } from '../../modules/auth/auth.schemas';
 import { fullName } from '../../modules/users/admin-users.schemas';
@@ -13,7 +14,7 @@ const turnstileToken = z
 
 export const signupBody = z
   .object({
-    organizationName: z.string().trim().min(2).max(100),
+    organizationName: withoutLinks(z.string().trim().min(2).max(100)),
     workspace: workspaceSlug.meta({
       description:
         'The workspace name to claim. Reserved names and the demo- prefix answer 422 WORKSPACE_RESERVED.',

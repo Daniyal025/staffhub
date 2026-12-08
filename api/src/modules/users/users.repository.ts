@@ -5,7 +5,7 @@ import type { UserRow } from './users.types';
 
 export const USER_COLUMNS = `id, org_id, email, password_hash, full_name, job_title, phone, extension, location,
   avatar_key, department_id, manager_id, role, is_active, hired_on,
-  created_at, updated_at`;
+  created_at, updated_at, deleted_at`;
 
 export interface UserRecord {
   id: string;
@@ -25,6 +25,7 @@ export interface UserRecord {
   hired_on: string | null;
   created_at: Date;
   updated_at: Date;
+  deleted_at: Date | null;
 }
 
 export function mapUserRow(r: UserRecord): UserRow {
@@ -46,6 +47,7 @@ export function mapUserRow(r: UserRecord): UserRow {
     hiredOn: r.hired_on,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
+    deletedAt: r.deleted_at,
   };
 }
 
@@ -181,4 +183,72 @@ export async function findAvatarKey(q: Queryable, id: string): Promise<string | 
 
 export async function setAvatarKey(q: Queryable, id: string, key: string | null): Promise<void> {
   await q.query(`update users set avatar_key = $2 where id = $1`, [id, key]);
+}
+
+/** What a deleted account keeps in place of each personal field (spec §6.5). */
+export const DELETED_USER_NAME = 'Deleted user';
+
+/**
+ * Anonymises a member who deleted their own account. Every personal field is cleared or replaced;
+ * the role, department and manager links stay, so the organisation's records keep their shape. The
+ * email becomes a unique, undeliverable address, freeing the real one for a later invitation.
+ * passwordHash must be a hash of a secret nobody holds. Returns the avatar key it cleared.
+ */
+export async function anonymiseUser(
+  q: Queryable,
+  userId: string,
+  passwordHash: string,
+  at: Date,
+): Promise<{ avatarKey: string | null }> {
+  const { rows } = await q.query<{ avatar_key: string | null }>(
+    `update users u
+        set full_name = $2,
+            email = 'deleted+' || u.id || '@deleted.invalid',
+            job_title = '',
+            phone = null,
+            extension = null,
+            location = null,
+            avatar_key = null,
+            hired_on = null,
+            password_hash = $3,
+            is_active = false,
+            deleted_at = $4
+       from (select id, avatar_key from users where id = $1) old
+      where u.id = old.id
+      returning old.avatar_key`,
+    [userId, DELETED_USER_NAME, passwordHash, at],
+  );
+  return { avatarKey: rows[0]?.avatar_key ?? null };
+}
+
+/** The audit-change keys that hold a person's own details. */
+const PERSONAL_AUDIT_KEYS = [
+  'email',
+  'fullName',
+  'jobTitle',
+  'phone',
+  'extension',
+  'location',
+  'hiredOn',
+  'avatarKey',
+];
+
+/**
+ * Removes a person's details from the changes of every audit entry about them, at the top level and
+ * inside before/after. The entries themselves stay, so the organisation's history still shows what
+ * happened, to "Deleted user".
+ */
+export async function scrubUserAuditChanges(q: Queryable, userId: string): Promise<void> {
+  await q.query(
+    `update audit_log
+        set changes = (changes - $2::text[])
+          || case when jsonb_typeof(changes -> 'before') = 'object'
+                  then jsonb_build_object('before', (changes -> 'before') - $2::text[])
+                  else '{}'::jsonb end
+          || case when jsonb_typeof(changes -> 'after') = 'object'
+                  then jsonb_build_object('after', (changes -> 'after') - $2::text[])
+                  else '{}'::jsonb end
+      where entity_type = 'user' and entity_id = $1`,
+    [userId, PERSONAL_AUDIT_KEYS],
+  );
 }

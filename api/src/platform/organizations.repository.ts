@@ -135,6 +135,37 @@ export async function hasPendingWorkspaceOwnedBy(q: Queryable, email: string): P
   return (rowCount ?? 0) > 0;
 }
 
+/**
+ * Pending workspaces that collide with a new sign-up (same owner email or same name) and can no
+ * longer be verified: they were sent at least one verify_email link and none is still unused and
+ * unexpired. A workspace with no link at all is still being created by another sign-up and is never
+ * stale. Locks them for the caller's transaction, which deletes them.
+ */
+export async function findStalePendingConflicts(
+  q: Queryable,
+  email: string,
+  slug: string,
+  now: Date,
+): Promise<string[]> {
+  const { rows } = await q.query<{ id: string }>(
+    `select o.id
+       from organizations o
+      where o.status = 'pending_verification'
+        and not o.is_sandbox
+        and (o.slug = $2::citext
+             or exists (select 1 from users u
+                         where u.org_id = o.id and u.role = 'owner' and u.email = $1::citext))
+        and exists (select 1 from password_tokens t
+                     where t.org_id = o.id and t.purpose = 'verify_email')
+        and not exists (select 1 from password_tokens t
+                         where t.org_id = o.id and t.purpose = 'verify_email'
+                           and t.used_at is null and t.expires_at > $3)
+      for update of o`,
+    [email, slug, now],
+  );
+  return rows.map((row) => row.id);
+}
+
 /** Serialises sandbox creation, so the live count and the insert that follows it cannot interleave. */
 export const SANDBOX_CAPACITY_LOCK = 7_020_100;
 

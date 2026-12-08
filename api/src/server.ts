@@ -8,6 +8,8 @@ import { createLogger } from './lib/logger';
 import { createLocalStorage } from './lib/local-storage';
 import { createConsoleMailer } from './lib/mailer';
 import { createEmailDispatcher } from './platform/email-dispatcher';
+import { createJobRunner } from './platform/lifecycle/job-runner';
+import { createLifecycleJobs } from './platform/lifecycle/jobs';
 import { createPlatformDb } from './platform/platform-db';
 import { createPlatformRouter } from './platform/platform.routes';
 
@@ -63,14 +65,24 @@ const dispatcher = createEmailDispatcher({
 });
 dispatcher.start();
 
+const lifecycle = env.LIFECYCLE_JOBS_ENABLED
+  ? createJobRunner({
+      clock: systemClock,
+      logger,
+      intervalMs: env.LIFECYCLE_JOB_INTERVAL_MS,
+      jobs: createLifecycleJobs({ platform, storage, logger, env }),
+    })
+  : null;
+lifecycle?.start();
+
 function shutdown(signal: string): void {
   logger.info({ signal }, 'Shutting down');
   server.close(() => {
-    void dispatcher
-      .stop()
+    void Promise.all([dispatcher.stop(), lifecycle?.stop()])
       .then(() => Promise.all([db.close(), platform.close()]))
       .then(() => process.exit(0));
   });
+  // A clean-up pass cut off here rolls back the workspace it was on; the next start finishes it.
   // A dispatcher pass can outlast this (up to 20 sends of MAIL_SEND_TIMEOUT_MS each). Cut off
   // mid-send, its transaction rolls back and those rows stay pending, so a message already handed
   // to the mailer may go out again: delivery is at least once.

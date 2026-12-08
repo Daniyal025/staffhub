@@ -23,10 +23,12 @@ function limiter(
   key: (req: Request) => string,
   windowMs = MINUTE_MS,
   detail = 'Too many attempts; wait a minute and try again',
+  options: { skipFailedRequests?: boolean } = {},
 ): RequestHandler {
   return rateLimit({
     windowMs,
     limit,
+    skipFailedRequests: options.skipFailedRequests ?? false,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     keyGenerator: key,
@@ -61,7 +63,10 @@ export function createUserRateLimiter(env: LimitEnv): RequestHandler {
   return limiter(env.LOGIN_RATE_LIMIT_PER_MINUTE, (req) => `user:${req.auth?.userId ?? ''}`);
 }
 
-/** Workspace sign-ups per client IP in a 24-hour window, counted whatever the outcome. */
+/**
+ * Workspace sign-ups per client IP in a 24-hour window. Only sign-ups that succeed count, so a
+ * person who picks a taken name a few times is not locked out for the day.
+ */
 export function createSignupIpRateLimiter(
   env: Pick<Env, 'SIGNUP_IP_LIMIT_PER_DAY'>,
 ): RequestHandler {
@@ -70,6 +75,7 @@ export function createSignupIpRateLimiter(
     ipKey,
     DAY_MS,
     'Too many sign-ups from this address; try again tomorrow',
+    { skipFailedRequests: true },
   );
 }
 
@@ -83,4 +89,29 @@ export function createSandboxIpRateLimiter(
     HOUR_MS,
     'Too many demo workspaces from this address; try again in an hour',
   );
+}
+
+const OPERATOR_LOGIN_LIMIT = 5;
+const OPERATOR_LOGIN_WINDOW_MS = 15 * MINUTE_MS;
+
+/**
+ * Operator sign-in: 5 attempts per 15 minutes per client IP, and 5 per email across all IPs. Fixed
+ * rather than configurable: there are only a handful of operators, and each one guards every workspace.
+ */
+export function createOperatorLoginRateLimiters(): RequestHandler[] {
+  const detail = 'Too many sign-in attempts; wait 15 minutes and try again';
+  return [
+    limiter(OPERATOR_LOGIN_LIMIT, ipKey, OPERATOR_LOGIN_WINDOW_MS, detail),
+    limiter(
+      OPERATOR_LOGIN_LIMIT,
+      (req) => `operator:${field(req.body, 'email')}`,
+      OPERATOR_LOGIN_WINDOW_MS,
+      detail,
+    ),
+  ];
+}
+
+/** Abuse reports per client IP: 5 in one hour, counted whatever the outcome. */
+export function createAbuseReportIpRateLimiter(): RequestHandler {
+  return limiter(5, ipKey, HOUR_MS, 'Too many reports from this address; try again in an hour');
 }

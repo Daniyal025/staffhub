@@ -7,6 +7,8 @@ declare global {
       validatedQuery?: unknown;
       /** The authenticated caller, set by requireAuth. */
       auth?: { orgId: string; userId: string; role: Role; departmentId: string | null };
+      /** The signed-in operator, set by requireOperator. */
+      operator?: { id: string };
     }
   }
 }

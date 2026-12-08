@@ -12,6 +12,12 @@ const envSchema = z
     /** staffhub_platform: the mail dispatcher and other work across organisations. */
     PLATFORM_DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
     JWT_ACCESS_SECRET: z.string().min(32, 'must be at least 32 characters'),
+    /** Signs operator tokens. Unset turns the operator routes off. */
+    OPERATOR_JWT_SECRET: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.string().min(32, 'must be at least 32 characters').optional(),
+    ),
+    OPERATOR_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(1800),
     ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(900),
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(7),
     CORS_ORIGINS: z
@@ -64,11 +70,19 @@ const envSchema = z
     SANDBOX_MAX_LIVE: z.coerce.number().int().positive().default(200),
     /** How long a sandbox lives, in hours. */
     SANDBOX_TTL_HOURS: z.coerce.number().int().positive().default(24),
+    /** Run the clean-up jobs (expired sandboxes, unverified, deleted and idle workspaces, old mail). */
+    LIFECYCLE_JOBS_ENABLED: booleanString.default(true),
+    /** How often the clean-up jobs run. */
+    LIFECYCLE_JOB_INTERVAL_MS: z.coerce.number().int().min(60_000).default(3_600_000),
     /** Cloudflare Turnstile secret for the sign-up and sandbox bot check. */
     TURNSTILE_SECRET_KEY: z.preprocess(
       (value) => (value === '' ? undefined : value),
       z.string().optional(),
     ),
+  })
+  .refine((env) => env.OPERATOR_JWT_SECRET !== env.JWT_ACCESS_SECRET, {
+    path: ['OPERATOR_JWT_SECRET'],
+    error: 'must differ from JWT_ACCESS_SECRET',
   })
   .refine((env) => env.NODE_ENV !== 'production' || env.TURNSTILE_SECRET_KEY !== undefined, {
     path: ['TURNSTILE_SECRET_KEY'],

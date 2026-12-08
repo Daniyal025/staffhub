@@ -15,7 +15,12 @@ export const PUBLIC_PATHS = new Set([
   '/api/v1/signup/verify',
   '/api/v1/signup/resend',
   '/api/v1/sandboxes',
+  '/api/v1/operator/auth/login',
+  '/api/v1/abuse-reports',
 ]);
+
+/** Operator routes act outside every organisation; they take an operator token, never a workspace one. */
+export const OPERATOR_PREFIX = '/api/v1/operator/';
 
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;
 export type Method = (typeof METHODS)[number];

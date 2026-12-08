@@ -16,7 +16,21 @@ const TENANT_TABLES = [
  * Tables with org_id that are not tenant tables. The outbox holds mail queued by every organisation
  * and the dispatcher reads it across them: the app role may only insert, for its own organisation.
  */
-const PLATFORM_MAIL_TABLES = ['email_outbox'];
+const PLATFORM_TABLES = ['email_outbox'];
+
+/**
+ * Tables outside every organisation, with no org_id: only the platform role may touch them, through
+ * forced RLS and a single platform_access policy. The app role holds no privilege on them.
+ */
+const PLATFORM_ONLY_TABLES = [
+  'abuse_reports',
+  'platform_audit_log',
+  'platform_operators',
+  'storage_purge_queue',
+];
+
+/** Platform-only tables that point at an organisation (nullable, set null when it is purged). */
+const PLATFORM_ONLY_WITH_ORG_ID = ['abuse_reports'];
 
 // The policy expression exactly as Postgres stores it (pg_policies.qual and with_check).
 const TENANT_EXPRESSION = '(org_id = ( SELECT app_current_org() AS app_current_org))';
@@ -109,12 +123,23 @@ describe('tenancy', () => {
     );
     const byName = new Map(rows.map((row) => [row.table, row]));
     expect([...byName.keys()].sort()).toEqual(
-      [...TENANT_TABLES, ...PLATFORM_MAIL_TABLES, 'organizations', 'schema_migrations'].sort(),
+      [
+        ...TENANT_TABLES,
+        ...PLATFORM_TABLES,
+        ...PLATFORM_ONLY_TABLES,
+        'organizations',
+        'schema_migrations',
+      ].sort(),
     );
     // Every table with org_id is a tenant table, except the platform mail tables.
     expect(
       rows
-        .filter((row) => row.hasOrgId && !PLATFORM_MAIL_TABLES.includes(row.table))
+        .filter(
+          (row) =>
+            row.hasOrgId &&
+            !PLATFORM_TABLES.includes(row.table) &&
+            !PLATFORM_ONLY_WITH_ORG_ID.includes(row.table),
+        )
         .map((row) => row.table)
         .sort(),
     ).toEqual([...TENANT_TABLES].sort());
@@ -134,6 +159,15 @@ describe('tenancy', () => {
       hasOrgId: true,
       policies: ['platform_access:staffhub_platform', 'tenant_enqueue:staffhub_app'],
     });
+    for (const table of PLATFORM_ONLY_TABLES) {
+      expect({ table, ...byName.get(table) }).toEqual({
+        table,
+        rls: true,
+        forced: true,
+        hasOrgId: PLATFORM_ONLY_WITH_ORG_ID.includes(table),
+        policies: ['platform_access:staffhub_platform'],
+      });
+    }
     expect(byName.get('organizations')).toMatchObject({
       rls: true,
       forced: true,
@@ -206,7 +240,7 @@ describe('tenancy', () => {
     );
   });
 
-  it('the outbox lets the app role only insert for its own organisation and the platform role read and update it', async () => {
+  it('the outbox lets the app role only insert for its own organisation and the platform role read, update and prune it', async () => {
     const { rows } = await owner.query<{
       policy: string;
       permissive: string;
@@ -250,7 +284,7 @@ describe('tenancy', () => {
     );
     expect(grants.rows).toEqual([
       { role: 'staffhub_app', privileges: ['INSERT'] },
-      { role: 'staffhub_platform', privileges: ['INSERT', 'SELECT', 'UPDATE'] },
+      { role: 'staffhub_platform', privileges: ['DELETE', 'INSERT', 'SELECT', 'UPDATE'] },
     ]);
   });
 
@@ -271,6 +305,64 @@ describe('tenancy', () => {
               has_schema_privilege('staffhub_platform', 'public', 'CREATE') as platform`,
     );
     expect(rows).toEqual([{ app: false, platform: false }]);
+  });
+
+  it('platform_audit_log is platform-only and append-only', async () => {
+    const { rows } = await owner.query<{ role: string; privileges: string[] }>(
+      `select r.role,
+              array(select p.priv from unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) as p(priv)
+                     where has_table_privilege(r.role, 'public.platform_audit_log', p.priv)
+                     order by p.priv) as privileges
+         from (values ('staffhub_app'), ('staffhub_platform')) as r(role)
+        order by r.role`,
+    );
+    expect(rows).toEqual([
+      { role: 'staffhub_app', privileges: [] },
+      { role: 'staffhub_platform', privileges: ['INSERT', 'SELECT'] },
+    ]);
+  });
+
+  it('abuse_reports is platform-only', async () => {
+    const { rows } = await owner.query<{ role: string; privileges: string[] }>(
+      `select r.role,
+              array(select p.priv from unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) as p(priv)
+                     where has_table_privilege(r.role, 'public.abuse_reports', p.priv)
+                     order by p.priv) as privileges
+         from (values ('staffhub_app'), ('staffhub_platform')) as r(role)
+        order by r.role`,
+    );
+    expect(rows).toEqual([
+      { role: 'staffhub_app', privileges: [] },
+      { role: 'staffhub_platform', privileges: ['INSERT', 'SELECT', 'UPDATE'] },
+    ]);
+  });
+
+  it('platform_operators is platform-only', async () => {
+    const { rows } = await owner.query<{ role: string; privileges: string[] }>(
+      `select r.role,
+              array(select p.priv from unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) as p(priv)
+                     where has_table_privilege(r.role, 'public.platform_operators', p.priv)
+                     order by p.priv) as privileges
+         from (values ('staffhub_app'), ('staffhub_platform')) as r(role)
+        order by r.role`,
+    );
+    expect(rows).toEqual([
+      { role: 'staffhub_app', privileges: [] },
+      { role: 'staffhub_platform', privileges: ['INSERT', 'SELECT', 'UPDATE'] },
+    ]);
+  });
+
+  it('organization id and slug cannot change', async () => {
+    const platform = getPlatformTestDb();
+    await expect(
+      platform.query(`update organizations set slug = 'other-name' where id = $1`, [a.orgId]),
+    ).rejects.toMatchObject({ code: '23514' });
+    await expect(
+      platform.query(`update organizations set id = gen_random_uuid() where id = $1`, [a.orgId]),
+    ).rejects.toMatchObject({ code: '23514' });
+    await expect(
+      platform.query(`update organizations set name = 'Renamed' where id = $1`, [a.orgId]),
+    ).resolves.toMatchObject({ rowCount: 1 });
   });
 
   it('the app role may set only last_active_at, and only on the organisation it is serving', async () => {

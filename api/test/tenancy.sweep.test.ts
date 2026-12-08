@@ -6,17 +6,24 @@
  * mutating route fails the guard test until it gets a VALID_BODIES or a SKIP entry.
  */
 import request from 'supertest';
+import { orgPrefix } from '../src/lib/storage';
 import { buildOpenApiDocument } from '../src/openapi/document';
 import { enqueueEmail } from '../src/modules/mail/outbox.repository';
 import { buildTestApp } from './helpers/app';
 import { bearerFor } from './helpers/auth';
 import { createOrg, getPlatformTestDb, getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
-import { createUser } from './helpers/factories';
-import { documentedRoutes, fillPath, PUBLIC_PATHS, type DocumentedRoute } from './helpers/routes';
+import { createUser, DEFAULT_PASSWORD } from './helpers/factories';
+import {
+  documentedRoutes,
+  fillPath,
+  OPERATOR_PREFIX,
+  PUBLIC_PATHS,
+  type DocumentedRoute,
+} from './helpers/routes';
 
 const db = getTestDb();
 const platform = getPlatformTestDb();
-const { app } = buildTestApp();
+const { app, deps } = buildTestApp();
 
 const B_SLUG = 'bravo-org';
 const B_DEPARTMENT_SLUG = 'bravo-ops';
@@ -62,7 +69,16 @@ const SKIP = new Map<string, string>([
   ['PATCH /api/v1/me/profile', "edits only the caller's own contact details; takes no ids"],
   ['PUT /api/v1/me/avatar', "replaces only the caller's own avatar; takes no ids"],
   ['DELETE /api/v1/me/avatar', "removes only the caller's own avatar; takes no ids"],
+  ['DELETE /api/v1/me', "deletes only the caller's own account; takes no ids"],
   ['POST /api/v1/sandbox/persona', 'self-scoped, takes no ids'],
+  [
+    'POST /api/v1/admin/organization/deletion',
+    "schedules deletion of only the caller's own workspace; takes no ids",
+  ],
+  [
+    'DELETE /api/v1/admin/organization/deletion',
+    "cancels deletion of only the caller's own workspace; takes no ids",
+  ],
 ]);
 
 /** Extra query strings for GET routes without path parameters: searches and filters aimed at B. */
@@ -94,6 +110,7 @@ const LIST_MARKERS: Record<string, string> = {
 
 /** The rows seedBravo creates in each table with org_id, so the side-effect snapshot is not vacuous. */
 const BRAVO_ROW_COUNTS: Record<string, number> = {
+  abuse_reports: 1,
   audit_log: 1,
   department_links: 1,
   departments: 1,
@@ -291,7 +308,10 @@ function combinations(names: string[], candidates: string[]): Record<string, str
 
 const sweptRoutes = (): DocumentedRoute[] =>
   documentedRoutes().filter(
-    (r) => r.template.startsWith('/api/v1/') && !PUBLIC_PATHS.has(r.template),
+    (r) =>
+      r.template.startsWith('/api/v1/') &&
+      !r.template.startsWith(OPERATOR_PREFIX) &&
+      !PUBLIC_PATHS.has(r.template),
   );
 
 beforeAll(async () => {
@@ -309,6 +329,12 @@ beforeAll(async () => {
   });
   ownerAuth = bearerFor(owner);
   b = await seedBravo();
+  // An abuse report about B lives outside every organisation; no workspace route may touch it.
+  await platform.query(
+    `insert into abuse_reports (org_id, workspace_slug, category, details)
+     values ($1, 'bravo', 'spam', 'Seeded report')`,
+    [b.orgId],
+  );
   bUserIds = [b.adminId, b.managerId, b.reportId];
   bIds = [b.orgId, b.departmentId, b.linkId, ...bUserIds, b.passwordTokenId, b.refreshTokenId];
   before = await snapshotBravo();
@@ -489,11 +515,17 @@ describe("cross-organisation sweep: A's owner against B", () => {
   });
 
   it('every route is either in PUBLIC_PATHS without bearer auth, or requires bearer auth', () => {
+    // Operator routes take the operator scheme; every other route takes the workspace one.
     const wrong: string[] = [];
     const publicSeen = new Set<string>();
     for (const route of documentedRoutes()) {
       const operation = buildOpenApiDocument().paths?.[route.template]?.[route.method];
-      const needsBearer = JSON.stringify(operation?.security ?? []).includes('bearerAuth');
+      const scheme = route.template.startsWith(OPERATOR_PREFIX) ? 'operatorAuth' : 'bearerAuth';
+      const security = JSON.stringify(operation?.security ?? []);
+      const needsBearer = security.includes(scheme);
+      if (security.includes(scheme === 'bearerAuth' ? 'operatorAuth' : 'bearerAuth')) {
+        wrong.push(route.key);
+      }
       const isPublic = PUBLIC_PATHS.has(route.template);
       if (isPublic) publicSeen.add(route.template);
       if (isPublic === needsBearer) wrong.push(route.key);
@@ -521,5 +553,47 @@ describe("cross-organisation sweep: A's owner against B", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ status: 'pending', sent_at: null });
     expect((before.email_outbox as { id: string }[]).map((r) => r.id)).toEqual([rows[0]!.id]);
+  });
+});
+
+describe('self-scoped lifecycle routes and operator routes: A against B', () => {
+  it("A's account deletion and A's workspace deletion and cancellation leave B's status, users and files alone", async () => {
+    const bFile = `${orgPrefix(b.orgId)}avatars/bravo.png`;
+    await deps.storage.put(bFile, Buffer.from('bravo file'), 'image/png');
+    const bUsage = await deps.storage.usage(orgPrefix(b.orgId));
+    const snapshot = await snapshotBravo();
+
+    const { user: leaver } = await createUser(db, { email: 'leaver@alpha.test' });
+    await request(app)
+      .delete('/api/v1/me')
+      .set(bearerFor(leaver))
+      .send({ password: DEFAULT_PASSWORD })
+      .expect(204);
+    await request(app)
+      .post('/api/v1/admin/organization/deletion')
+      .set(ownerAuth)
+      .send({ password: DEFAULT_PASSWORD, confirmSlug: 'test-org' })
+      .expect(200);
+    await request(app).delete('/api/v1/admin/organization/deletion').set(ownerAuth).expect(200);
+
+    expect(await snapshotBravo()).toEqual(snapshot);
+    expect(await deps.storage.usage(orgPrefix(b.orgId))).toBe(bUsage);
+    expect(bUsage).toBeGreaterThan(0);
+  });
+
+  it("every /api/v1/operator route answers 401 to a workspace owner's access token", async () => {
+    const operatorRoutes = documentedRoutes().filter(
+      (r) => r.template.startsWith(OPERATOR_PREFIX) && !PUBLIC_PATHS.has(r.template),
+    );
+    expect(operatorRoutes.length).toBeGreaterThanOrEqual(8);
+    const wrong: string[] = [];
+    for (const route of operatorRoutes) {
+      const url = fillPath(route.template, () => b.orgId);
+      const req = request(app)[route.method](url).set(ownerAuth);
+      const res =
+        route.method === 'get' ? await req : await req.send({ reason: 'x', status: 'resolved' });
+      if (res.status !== 401) wrong.push(`${route.key} -> ${String(res.status)}`);
+    }
+    expect(wrong).toEqual([]);
   });
 });

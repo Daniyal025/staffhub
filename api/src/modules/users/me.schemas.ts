@@ -23,3 +23,9 @@ export const avatarResponseSchema = z
   .meta({ id: 'AvatarResponse' });
 
 export type UpdateProfileBody = z.infer<typeof updateProfileBody>;
+
+export const deleteAccountBody = z
+  .object({ password: z.string().min(1).max(200) })
+  .meta({ id: 'DeleteAccountRequest' });
+
+export type DeleteAccountBody = z.infer<typeof deleteAccountBody>;

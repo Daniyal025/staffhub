@@ -56,13 +56,47 @@ Without `TURNSTILE_SECRET_KEY`, sign-up and demo sandboxes use an allow-all bot 
 All routes are under `/api/v1` and documented in full at `/docs`.
 
 - `auth`: login, refresh, logout, logout-all, me, change-password, forgot-password, reset-password, and `password-tokens/{token}` to check an invite or reset link.
-- `signup`: check a workspace name (`/signup/workspace-availability`), create a workspace (`POST /signup`), verify it from the emailed link together with the password chosen at sign-up (`/signup/verify`), and resend the link (`/signup/resend`, at most 5 links per workspace in all).
+- `signup`: check a workspace name (`/signup/workspace-availability`), create a workspace (`POST /signup`), verify it from the emailed link together with the password chosen at sign-up (`/signup/verify`), and resend the link (`/signup/resend`, 5 links per workspace in all by default, set by `SIGNUP_VERIFY_MAILS_MAX`).
 - `sandboxes`: open a 24-hour demo workspace (`POST /sandboxes`) and switch persona inside it (`POST /sandbox/persona`). Sandboxes send no mail.
 - `departments`: list and read departments with their head and links (any signed-in user).
 - `directory`: search staff and read a profile with manager and direct reports.
-- `me`: edit your own contact details (`PATCH /me/profile`) and upload or remove your avatar (`/me/avatar`).
+- `me`: edit your own contact details (`PATCH /me/profile`), upload or remove your avatar (`/me/avatar`), and delete your own account (`DELETE /me`, with your password). A deleted account is anonymised: the name becomes "Deleted user", the contact details and avatar go, and the organisation's records (audit entries, documents, tickets) stay. The owner must transfer ownership first.
 - `admin/users` (admin only): list, invite, edit, deactivate, reactivate, reset a password, and export CSV (`/admin/users/export.csv`).
 - `admin/departments` (admin only): create, edit and delete departments and manage their links.
+- `admin/organization/deletion` (owner only): schedule the workspace for deletion (`POST`, with the password and the workspace name typed again) or cancel (`DELETE`). For 7 days only the owner can sign in, to cancel; then the workspace and all its files are removed.
+- `abuse-reports`: anyone can report a workspace (`POST /abuse-reports`, with a Turnstile token; 5 per IP per hour).
+- `operator`: the deployment operator's console, with its own sign-in (`/operator/auth/login`, email, password and an authenticator code) and its own token. It shows counts and workspace metadata (never members' names or emails), suspends and reactivates workspaces, resolves abuse reports, and reads the platform audit log. Every operator action is recorded. A workspace token never opens an operator route, and the reverse.
+
+### Operator setup
+
+Set `OPERATOR_JWT_SECRET` in `api/.env` (at least 32 random characters, different from `JWT_ACCESS_SECRET`); without it the operator routes are off. Then create an operator:
+
+```bash
+npm run operator:create -w api -- --email you@example.com
+```
+
+It prints the password and the authenticator secret and `otpauth://` URI once. Add the URI to an authenticator app (most can read it from a QR code). Each 6-digit code works once. Operator tokens last `OPERATOR_TOKEN_TTL_SECONDS` (30 minutes) and are not refreshed. Sign-in allows 5 attempts per 15 minutes per IP and per email.
+
+### Workspace lifecycle
+
+Clean-up jobs run with the API every `LIFECYCLE_JOB_INTERVAL_MS` (hourly by default; set `LIFECYCLE_JOBS_ENABLED=false` to turn them off, for example on all but one instance). Each removal leaves a `workspace.purged` entry in the platform audit log and then deletes the workspace's files. If the file store fails, the files are queued and a later pass removes them.
+
+| What                                                                    | When it is removed                                                                        |
+| ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Demo sandbox                                                            | At its expiry (24 hours)                                                                  |
+| Workspace never verified                                                | 7 days after sign-up                                                                      |
+| Workspace scheduled for deletion                                        | 7 days after the request, unless the owner cancels                                        |
+| Workspace with no sign-in                                               | Warned by email after 180 days, removed 30 days after the warning unless someone signs in |
+| Mail no longer waiting to be sent (sent, failed, suppressed or expired) | 30 days after it was queued                                                               |
+
+A suspended workspace is never removed for inactivity; it waits for the operator.
+
+### Still to come in the web plans
+
+- The public account-deletion page: it signs the person in, then calls `DELETE /api/v1/me`.
+- The privacy policy, stating the data-retention and lifecycle rules above.
+- The operator console UI.
+- The abuse report form, which needs a Turnstile token.
 
 ## Tests and checks
 

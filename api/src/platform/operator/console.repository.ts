@@ -110,6 +110,17 @@ export async function setWorkspaceStatus(
   await q.query('update organizations set status = $2 where id = $1', [id, status]);
 }
 
+/**
+ * Reactivation restarts the idle clock: time spent suspended is not inactivity, and an old warning
+ * (whose mail was held back while suspended) must not lead to a purge within the hour.
+ */
+export async function resetInactivity(q: Queryable, id: string, now: Date): Promise<void> {
+  await q.query(
+    'update organizations set inactivity_warned_at = null, last_active_at = $2 where id = $1',
+    [id, now],
+  );
+}
+
 export interface AuditEntry {
   id: string;
   operatorId: string | null;

@@ -3,6 +3,8 @@ import type { Express } from 'express';
 import { FixedClock } from '../src/lib/clock';
 import type { OrgStatus } from '../src/lib/organization-types';
 import { orgPrefix, type FileStorage } from '../src/lib/storage';
+import { createLogger } from '../src/lib/logger';
+import { createLifecycleJobs } from '../src/platform/lifecycle/jobs';
 import { createOperator } from '../src/platform/operator/create-operator';
 import { signOperatorToken } from '../src/platform/operator/operator-auth';
 import { insertSandboxOrganization } from '../src/platform/organizations.repository';
@@ -227,6 +229,34 @@ describe('operator console', () => {
         details: { slug: 'test-org', reason: 'Spam reports' },
       }),
     ]);
+  });
+
+  it('a warned workspace that is suspended and later reactivated is not purged for inactivity', async () => {
+    const DAY_MS = 24 * HOUR_MS;
+    const id = await workspace('quiet');
+    const warnedAt = new Date(clock.now().getTime() - 60 * DAY_MS);
+    await ownerDb.query(
+      `update organizations set last_active_at = $2, inactivity_warned_at = $3 where id = $1`,
+      [id, new Date(warnedAt.getTime() - 200 * DAY_MS), warnedAt],
+    );
+    await ownerDb.query(`update organizations set status = 'suspended' where id = $1`, [id]);
+
+    await post(`/workspaces/${id}/reactivate`).expect(200);
+
+    const { rows } = await ownerDb.query<{ warned: Date | null; active: Date | null }>(
+      'select inactivity_warned_at as warned, last_active_at as active from organizations where id = $1',
+      [id],
+    );
+    expect(rows).toEqual([{ warned: null, active: clock.now() }]);
+    const jobs = createLifecycleJobs({
+      platform,
+      storage,
+      logger: createLogger(testEnv),
+      env: testEnv,
+    });
+    for (const job of jobs) await job.run(clock.now());
+    const left = await ownerDb.query('select status from organizations where id = $1', [id]);
+    expect(left.rows).toEqual([{ status: 'active' }]);
   });
 
   it('suspend needs a reason of 1 to 500 characters', async () => {

@@ -14,6 +14,7 @@ import {
   findWorkspace,
   listAuditLog,
   listWorkspaces,
+  resetInactivity,
   setWorkspaceStatus,
   type AuditEntry,
   type WorkspaceRecord,
@@ -56,6 +57,7 @@ export function createConsoleService(deps: {
         );
       }
       await setWorkspaceStatus(tx, id, change.to);
+      if (change.to === 'active') await resetInactivity(tx, id, clock.now());
       await recordPlatformAudit(tx, {
         operatorId: actor.operatorId,
         action: change.action,
@@ -69,7 +71,9 @@ export function createConsoleService(deps: {
         at: clock.now(),
       });
       const { storageQuotaBytes: _quota, ...summary } = workspace;
-      return { ...summary, status: change.to };
+      return change.to === 'active'
+        ? { ...summary, status: change.to, inactivityWarnedAt: null, lastActiveAt: clock.now() }
+        : { ...summary, status: change.to };
     });
   }
 

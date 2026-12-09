@@ -28,6 +28,10 @@ import { createPostsAdminRouter } from './modules/posts/posts.admin.routes';
 import { createAdminPostService } from './modules/posts/posts.admin.service';
 import { createPostFeedService } from './modules/posts/posts.feed.service';
 import { createPostsRouter } from './modules/posts/posts.routes';
+import { createLeaveAdminRouter } from './modules/leave/leave.admin.routes';
+import { createLeaveAdminService } from './modules/leave/leave.admin.service';
+import { createLeaveRouter } from './modules/leave/leave.routes';
+import { createLeaveService } from './modules/leave/leave.service';
 import { createOrganizationService } from './modules/organization/organization.service';
 import { createPasswordTokensRouter } from './modules/password-tokens/password-tokens.routes';
 import { createPasswordTokenService } from './modules/password-tokens/password-tokens.service';
@@ -149,6 +153,15 @@ export function createApp(deps: AppDeps): Express {
   app.use(
     '/api/v1/notifications',
     createNotificationsRouter({ env, db, clock: deps.clock, service: notifications }),
+  );
+
+  const leave = createLeaveService({ db, clock: deps.clock, storage: deps.storage });
+  app.use('/api/v1/leave', createLeaveRouter({ env, db, clock: deps.clock, service: leave }));
+
+  const leaveAdmin = createLeaveAdminService({ db, clock: deps.clock, storage: deps.storage });
+  app.use(
+    '/api/v1/admin/leave',
+    createLeaveAdminRouter({ env, db, clock: deps.clock, service: leaveAdmin }),
   );
 
   app.use(

@@ -26,8 +26,11 @@ export function createJobRunner(deps: {
   logger: Logger;
   jobs: LifecycleJob[];
   intervalMs: number;
+  /** Names the runner in its log lines. Defaults to 'clean-up'. */
+  name?: string;
 }): JobRunner {
   const { clock, logger, jobs, intervalMs } = deps;
+  const name = deps.name ?? 'clean-up';
   let running: Promise<Record<string, number>> | null = null;
   let timer: NodeJS.Timeout | null = null;
 
@@ -38,11 +41,14 @@ export function createJobRunner(deps: {
       try {
         report[job.name] = await job.run(now);
       } catch (err) {
-        logger.error({ err, job: job.name }, 'Clean-up job failed');
+        logger.error({ err, job: job.name }, `${name} job failed`);
         report[job.name] = -1;
       }
     }
-    logger.info({ report }, 'Clean-up pass finished');
+    // A pass that changed nothing is routine; log it at debug so idle timers stay quiet.
+    const changed = Object.values(report).some((n) => n !== 0);
+    if (changed) logger.info({ report }, `${name} pass finished`);
+    else logger.debug({ report }, `${name} pass finished`);
     return report;
   }
 

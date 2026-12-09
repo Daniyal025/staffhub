@@ -34,11 +34,13 @@ const B_EMAIL_DOMAIN = '@bravo.test';
 const B_REF = '<b-id>';
 
 /** Body fields that hold ids, and the kind of B row each one must point at. */
-const ID_FIELDS: Record<string, 'user' | 'department'> = {
+type IdKind = 'user' | 'department' | 'leaveType';
+const ID_FIELDS: Record<string, IdKind> = {
   departmentId: 'department',
   managerId: 'user',
   headUserId: 'user',
   userId: 'user',
+  leaveTypeId: 'leaveType',
 };
 
 /** Minimal valid bodies, by `METHOD template`. null means the route takes no body. */
@@ -75,6 +77,25 @@ const VALID_BODIES: Record<string, Record<string, unknown> | null> = {
   'POST /api/v1/posts/{id}/acknowledge': null,
   // Sent as JSON, without a file: the route looks the post up before asking for one.
   'PUT /api/v1/admin/posts/{id}/cover': {},
+  'PATCH /api/v1/admin/leave/types/{id}': { name: 'Changed by the sweep' },
+  'DELETE /api/v1/admin/leave/types/{id}': null,
+  'PATCH /api/v1/admin/leave/holidays/{id}': { name: 'Changed by the sweep' },
+  'DELETE /api/v1/admin/leave/holidays/{id}': null,
+  'PUT /api/v1/admin/leave/entitlements': {
+    userId: B_REF,
+    leaveTypeId: B_REF,
+    year: 2026,
+    days: 5,
+  },
+  'DELETE /api/v1/admin/leave/entitlements/{id}': null,
+  'POST /api/v1/leave/requests': {
+    leaveTypeId: B_REF,
+    startDate: '2026-12-14',
+    endDate: '2026-12-14',
+  },
+  'POST /api/v1/leave/requests/{id}/cancel': null,
+  'POST /api/v1/leave/requests/{id}/approve': {},
+  'POST /api/v1/leave/requests/{id}/reject': { note: 'Sweep' },
 };
 
 /** Mutating routes the sweep does not call, with the reason. */
@@ -86,6 +107,11 @@ const SKIP = new Map<string, string>([
   ['DELETE /api/v1/me/avatar', "removes only the caller's own avatar; takes no ids"],
   ['DELETE /api/v1/me', "deletes only the caller's own account; takes no ids"],
   ['POST /api/v1/sandbox/persona', 'self-scoped, takes no ids'],
+  ['POST /api/v1/admin/leave/types', "creates a type in the caller's own workspace; takes no ids"],
+  [
+    'POST /api/v1/admin/leave/holidays',
+    "creates a holiday in the caller's own workspace; takes no ids",
+  ],
   [
     'POST /api/v1/notifications/read-all',
     "marks only the caller's own notifications; takes no ids",
@@ -120,6 +146,22 @@ function queryVariants(key: string): Record<string, string>[] {
         byDepartment,
         { status: 'published' },
       ];
+    case 'GET /api/v1/admin/leave/requests':
+    case 'GET /api/v1/admin/leave/requests/export.csv':
+      return [
+        {},
+        byDepartment,
+        { userId: b.reportId },
+        { leaveTypeId: b.leaveTypeId },
+        { status: 'pending' },
+      ];
+    case 'GET /api/v1/admin/leave/balances':
+      // userId is required; a B user answers 404, which the admin leave tests cover.
+      return [{ userId: aRefs.user }];
+    case 'GET /api/v1/leave/calendar':
+      return [{}, byDepartment, { from: '2026-12-01', to: '2026-12-31' }];
+    case 'GET /api/v1/leave/working-days':
+      return [{ startDate: '2026-12-07', endDate: '2026-12-08' }];
     default:
       return [{}];
   }
@@ -131,6 +173,9 @@ function queryVariants(key: string): Record<string, string>[] {
  */
 const A_OWNER_NAME = 'Alpha Owner';
 const A_DEPARTMENT_NAME = 'Alpha Front Office';
+const A_LEAVE_TYPE_NAME = 'Alpha Leave';
+const A_HOLIDAY_NAME = 'Alpha Day';
+const A_REQUESTER_NAME = 'Alpha Requester';
 const A_POST_TITLE = 'Alpha Notice';
 const A_NOTIFICATION_TITLE = 'Alpha notice';
 const LIST_MARKERS: Record<string, string> = {
@@ -141,6 +186,17 @@ const LIST_MARKERS: Record<string, string> = {
   'GET /api/v1/admin/users/export.csv': A_OWNER_NAME,
   'GET /api/v1/directory': A_OWNER_NAME,
   'GET /api/v1/departments': A_DEPARTMENT_NAME,
+  'GET /api/v1/leave/types': A_LEAVE_TYPE_NAME,
+  'GET /api/v1/admin/leave/types': A_LEAVE_TYPE_NAME,
+  'GET /api/v1/leave/balances': A_LEAVE_TYPE_NAME,
+  'GET /api/v1/leave/holidays': A_HOLIDAY_NAME,
+  'GET /api/v1/admin/leave/holidays': A_HOLIDAY_NAME,
+  'GET /api/v1/leave/requests': A_OWNER_NAME,
+  'GET /api/v1/leave/calendar': A_OWNER_NAME,
+  'GET /api/v1/leave/approvals': A_REQUESTER_NAME,
+  'GET /api/v1/admin/leave/requests': A_REQUESTER_NAME,
+  'GET /api/v1/admin/leave/entitlements': A_LEAVE_TYPE_NAME,
+  'GET /api/v1/admin/leave/requests/export.csv': A_REQUESTER_NAME,
 };
 
 /** The rows seedBravo creates in each table with org_id, so the side-effect snapshot is not vacuous. */
@@ -150,10 +206,14 @@ const BRAVO_ROW_COUNTS: Record<string, number> = {
   department_links: 1,
   departments: 1,
   email_outbox: 1,
+  leave_entitlements: 1,
+  leave_requests: 1,
+  leave_types: 1,
   notifications: 1,
   password_tokens: 1,
   post_acknowledgements: 1,
   posts: 1,
+  public_holidays: 1,
   refresh_tokens: 1,
   users: 3,
 };
@@ -176,9 +236,15 @@ interface Bravo {
   postId: string;
   acknowledgementId: string;
   notificationId: string;
+  leaveTypeId: string;
+  entitlementId: string;
+  holidayId: string;
+  leaveRequestId: string;
 }
 
 let b: Bravo;
+/** A valid A id of each kind, for the id fields a body variant does not aim at B. */
+let aRefs: Record<IdKind, string>;
 let bIds: string[];
 let bUserIds: string[];
 let ownerAuth: { Authorization: string };
@@ -261,6 +327,22 @@ async function seedBravo(): Promise<Bravo> {
        values ($1, 'announcement.published', 'Bravo notice', $2, '2026-12-01T08:00:00Z') returning id`,
       [report.user.id, `/posts/${post.rows[0]!.id}`],
     );
+    const leaveType = await tx.query<{ id: string }>(
+      `insert into leave_types (name, default_days) values ('Bravo Leave', 20) returning id`,
+    );
+    const entitlement = await tx.query<{ id: string }>(
+      `insert into leave_entitlements (user_id, leave_type_id, year, days)
+       values ($1, $2, 2026, 22) returning id`,
+      [report.user.id, leaveType.rows[0]!.id],
+    );
+    const holiday = await tx.query<{ id: string }>(
+      `insert into public_holidays (date, name) values ('2026-12-28', 'Bravo Day') returning id`,
+    );
+    const leaveRequest = await tx.query<{ id: string }>(
+      `insert into leave_requests (user_id, leave_type_id, start_date, end_date, working_days, reason)
+       values ($1, $2, '2026-12-14', '2026-12-15', 2, 'Bravo trip') returning id`,
+      [report.user.id, leaveType.rows[0]!.id],
+    );
     await enqueueEmail(
       tx,
       {
@@ -284,6 +366,10 @@ async function seedBravo(): Promise<Bravo> {
       postId: post.rows[0]!.id,
       acknowledgementId: acknowledgement.rows[0]!.id,
       notificationId: notification.rows[0]!.id,
+      leaveTypeId: leaveType.rows[0]!.id,
+      entitlementId: entitlement.rows[0]!.id,
+      holidayId: holiday.rows[0]!.id,
+      leaveRequestId: leaveRequest.rows[0]!.id,
     };
   });
 }
@@ -339,15 +425,23 @@ async function call(
   return body ? req.send(body) : req;
 }
 
-/** Every way of filling the id fields of a body with B ids: each field alone, then all together. */
+/**
+ * Every way of filling the id fields of a body with B ids: each field alone (the other id fields
+ * holding valid A ids, so a required field is never missing), then all together.
+ */
 function bodiesWithBravoIds(body: Record<string, unknown>): Record<string, unknown>[] {
   const fields = Object.keys(body).filter((f) => f in ID_FIELDS);
-  const idsOf = (field: string): string[] =>
-    ID_FIELDS[field] === 'department' ? [b.departmentId] : bUserIds;
+  const idsOf = (field: string): string[] => {
+    const kind = ID_FIELDS[field];
+    if (kind === 'department') return [b.departmentId];
+    if (kind === 'leaveType') return [b.leaveTypeId];
+    return bUserIds;
+  };
   const without = Object.fromEntries(Object.entries(body).filter(([f]) => !(f in ID_FIELDS)));
+  const alpha = Object.fromEntries(fields.map((f) => [f, aRefs[ID_FIELDS[f]!]]));
   const variants: Record<string, unknown>[] = [];
   for (const field of fields) {
-    for (const id of idsOf(field)) variants.push({ ...without, [field]: id });
+    for (const id of idsOf(field)) variants.push({ ...without, ...alpha, [field]: id });
   }
   if (fields.length > 1) {
     variants.push({ ...without, ...Object.fromEntries(fields.map((f) => [f, idsOf(f)[0]])) });
@@ -400,6 +494,38 @@ beforeAll(async () => {
      values ($1, 'announcement.published', $2, $3, '2026-12-01T08:00:00Z')`,
     [owner.id, A_NOTIFICATION_TITLE, `/posts/${aPosts[0]!.id}`],
   );
+  // A's own leave: a type, a holiday, an entitlement and an approved request for the owner, and a
+  // pending request from another person, so every leave list has something of A's to show.
+  const { rows: aLeaveTypes } = await db
+    .forOrg(TEST_ORG_ID)
+    .query<{ id: string }>(`insert into leave_types (name) values ($1) returning id`, [
+      A_LEAVE_TYPE_NAME,
+    ]);
+  const aLeaveTypeId = aLeaveTypes[0]!.id;
+  const { user: requester } = await createUser(db, { fullName: A_REQUESTER_NAME });
+  await db.forOrg(TEST_ORG_ID).withTransaction(async (tx) => {
+    await tx.query(`insert into public_holidays (date, name) values ('2026-12-31', $1)`, [
+      A_HOLIDAY_NAME,
+    ]);
+    await tx.query(
+      `insert into leave_entitlements (user_id, leave_type_id, year, days) values ($1, $2, 2026, 12)`,
+      [owner.id, aLeaveTypeId],
+    );
+    await tx.query(
+      `insert into leave_requests
+         (user_id, leave_type_id, start_date, end_date, working_days, reason, status,
+          decided_by, decided_at)
+       values ($1, $2, '2026-12-03', '2026-12-04', 2, 'Alpha break', 'approved', $1,
+               '2026-12-01T10:00:00Z')`,
+      [owner.id, aLeaveTypeId],
+    );
+    await tx.query(
+      `insert into leave_requests (user_id, leave_type_id, start_date, end_date, working_days, reason)
+       values ($1, $2, '2026-12-21', '2026-12-22', 2, 'Alpha trip')`,
+      [requester.id, aLeaveTypeId],
+    );
+  });
+  aRefs = { user: owner.id, department: aDepts[0]!.id, leaveType: aLeaveTypeId };
   b = await seedBravo();
   // An abuse report about B lives outside every organisation; no workspace route may touch it.
   await platform.query(
@@ -418,6 +544,10 @@ beforeAll(async () => {
     b.postId,
     b.acknowledgementId,
     b.notificationId,
+    b.leaveTypeId,
+    b.entitlementId,
+    b.holidayId,
+    b.leaveRequestId,
   ];
   before = await snapshotBravo();
   const { organizations, ...tables } = before;

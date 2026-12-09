@@ -1,3 +1,4 @@
+import { pino } from 'pino';
 import { FixedClock } from '../src/lib/clock';
 import { createLogger } from '../src/lib/logger';
 import { orgPrefix, type FileStorage } from '../src/lib/storage';
@@ -319,6 +320,47 @@ describe('job runner', () => {
     });
     expect(await jobs.runOnce()).toEqual({ broken: -1, after: 2 });
     expect(seen).toEqual([new Date(NOW)]);
+  });
+
+  it('a named runner logs its name, and a pass that changed nothing logs at debug', async () => {
+    const lines: { level: number; msg: string; report?: unknown }[] = [];
+    const captured = pino(
+      { level: 'debug' },
+      { write: (line: string) => lines.push(JSON.parse(line) as (typeof lines)[number]) },
+    );
+    let count = 0;
+    const jobs = createJobRunner({
+      clock,
+      logger: captured,
+      intervalMs: HOUR,
+      name: 'scheduled-announcements',
+      jobs: [
+        { name: 'deliver', run: () => Promise.resolve(count) },
+        { name: 'broken', run: () => Promise.reject(new Error('boom')) },
+      ],
+    });
+    await jobs.runOnce();
+    count = 2;
+    await jobs.runOnce();
+    const DEBUG = 20;
+    const INFO = 30;
+    const ERROR = 50;
+    expect(lines.map((l) => [l.level, l.msg])).toEqual([
+      [ERROR, 'scheduled-announcements job failed'],
+      [INFO, 'scheduled-announcements pass finished'],
+      [ERROR, 'scheduled-announcements job failed'],
+      [INFO, 'scheduled-announcements pass finished'],
+    ]);
+
+    lines.length = 0;
+    const quiet = createJobRunner({
+      clock,
+      logger: captured,
+      intervalMs: HOUR,
+      jobs: [{ name: 'idle', run: () => Promise.resolve(0) }],
+    });
+    await quiet.runOnce();
+    expect(lines.map((l) => [l.level, l.msg])).toEqual([[DEBUG, 'clean-up pass finished']]);
   });
 
   it('start runs a pass at once and stop waits for it', async () => {

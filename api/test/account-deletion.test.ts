@@ -65,7 +65,45 @@ function avatarFiles(userId: string): string[] {
   }
 }
 
+/** A leave type and one pending and one approved request for `userId`; returns the request ids. */
+async function seedLeave(userId: string): Promise<{ pending: string; approved: string }> {
+  return db.forOrg(TEST_ORG_ID).withTransaction(async (tx) => {
+    const type = await tx.query<{ id: string }>(
+      `insert into leave_types (name, default_days) values ('Annual', 20) returning id`,
+    );
+    const { rows } = await tx.query<{ id: string; status: string }>(
+      `insert into leave_requests
+         (user_id, leave_type_id, start_date, end_date, working_days, status, decided_at)
+       values ($1, $2, '2026-12-14', '2026-12-14', 1, 'pending', null),
+              ($1, $2, '2026-12-21', '2026-12-21', 1, 'approved', now())
+       returning id, status`,
+      [userId, type.rows[0]!.id],
+    );
+    const idOf = (status: string): string => rows.find((r) => r.status === status)!.id;
+    return { pending: idOf('pending'), approved: idOf('approved') };
+  });
+}
+
+async function leaveStatuses(ids: string[]): Promise<Record<string, string>> {
+  const { rows } = await db
+    .forOrg(TEST_ORG_ID)
+    .query<{ id: string; status: string }>(
+      'select id, status from leave_requests where id = any($1)',
+      [ids],
+    );
+  return Object.fromEntries(rows.map((r) => [r.id, r.status]));
+}
+
 describe('DELETE /api/v1/me', () => {
+  it('deleting your account cancels your pending leave', async () => {
+    const leave = await seedLeave(employee.id);
+    await deleteAccount(employee).expect(204);
+    expect(await leaveStatuses([leave.pending, leave.approved])).toEqual({
+      [leave.pending]: 'cancelled',
+      [leave.approved]: 'approved',
+    });
+  });
+
   it('an employee deletes their account', async () => {
     await ownerDb.query(
       `update users set phone = '0300 1234567', extension = '42', location = 'Block A',

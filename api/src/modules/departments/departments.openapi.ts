@@ -77,7 +77,7 @@ registry.registerPath({
   method: 'delete',
   path: '/api/v1/admin/departments/{id}',
   tags: adminTags,
-  summary: 'Delete a department with no members',
+  summary: 'Delete a department with no members and no posts',
   security,
   request: { params: id },
   responses: {

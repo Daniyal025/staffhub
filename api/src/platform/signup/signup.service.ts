@@ -11,6 +11,7 @@ import { departmentSlug, TEMPLATES } from '../../lib/templates';
 import { parseOrgToken, sha256Hex } from '../../lib/tokens';
 import type { AuthResult, AuthService } from '../../modules/auth/auth.service';
 import { insertDepartment } from '../../modules/departments/departments.repository';
+import { insertLeaveType } from '../../modules/leave/leave.repository';
 import { touchLastActive } from '../../modules/organization/organization.repository';
 import {
   countTokens,
@@ -53,7 +54,7 @@ export interface SignupInput {
 }
 
 export interface SignupService {
-  /** Creates a pending workspace with its owner and departments, and mails a verification link. */
+  /** Creates a pending workspace with its owner, departments and leave types, and mails a verification link. */
   signup(input: SignupInput, context?: { ip?: string | null }): Promise<{ workspace: string }>;
   /**
    * Spends a verification token: activates the workspace and signs its owner in. The password
@@ -174,6 +175,9 @@ export function createSignupService(deps: SignupDeps): SignupService {
               description: '',
               headUserId: null,
             });
+          }
+          for (const { name, ...leaveType } of TEMPLATES[input.template].leaveTypes) {
+            await insertLeaveType(tx, { name, ...leaveType });
           }
           await passwordTokens.issue(tx, org.id, owner, 'verify_email');
           await recordAudit(tx, {

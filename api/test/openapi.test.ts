@@ -158,4 +158,56 @@ describe('OpenAPI', () => {
       expect(operation?.security).toEqual([{ bearerAuth: [] }]);
     }
   });
+
+  it('documents every Plan 07 route with the statuses it can answer', () => {
+    const paths = buildOpenApiDocument().paths as Record<
+      string,
+      Record<string, { responses: Record<string, unknown>; security?: unknown }>
+    >;
+    const admin = '/api/v1/admin/leave';
+    const leave = '/api/v1/leave';
+    const expected: [method: string, path: string, statuses: string[]][] = [
+      ['get', `${admin}/types`, ['200', '401', '403']],
+      ['post', `${admin}/types`, ['201', '400', '401', '403', '409']],
+      ['patch', `${admin}/types/{id}`, ['200', '400', '401', '403', '404', '409']],
+      ['delete', `${admin}/types/{id}`, ['204', '400', '401', '403', '404', '409']],
+      ['get', `${admin}/holidays`, ['200', '400', '401', '403']],
+      ['post', `${admin}/holidays`, ['201', '400', '401', '403', '409']],
+      ['patch', `${admin}/holidays/{id}`, ['200', '400', '401', '403', '404', '409']],
+      ['delete', `${admin}/holidays/{id}`, ['204', '400', '401', '403', '404']],
+      ['get', `${admin}/entitlements`, ['200', '400', '401', '403']],
+      ['put', `${admin}/entitlements`, ['200', '400', '401', '403', '422']],
+      ['delete', `${admin}/entitlements/{id}`, ['204', '400', '401', '403', '404']],
+      ['get', `${admin}/requests`, ['200', '400', '401', '403']],
+      ['get', `${admin}/requests/export.csv`, ['200', '400', '401', '403']],
+      ['get', `${admin}/balances`, ['200', '400', '401', '403', '404']],
+      ['get', `${leave}/types`, ['200', '401']],
+      ['get', `${leave}/working-days`, ['200', '400', '401', '422']],
+      ['get', `${leave}/balances`, ['200', '400', '401']],
+      ['get', `${leave}/requests`, ['200', '400', '401']],
+      ['post', `${leave}/requests`, ['201', '400', '401', '409', '422']],
+      ['get', `${leave}/requests/{id}`, ['200', '400', '401', '404']],
+      ['post', `${leave}/requests/{id}/cancel`, ['200', '400', '401', '404', '409']],
+      ['get', `${leave}/approvals`, ['200', '400', '401']],
+      ['post', `${leave}/requests/{id}/approve`, ['200', '400', '401', '403', '404', '409', '422']],
+      ['post', `${leave}/requests/{id}/reject`, ['200', '400', '401', '403', '404', '409']],
+      ['get', `${leave}/calendar`, ['200', '400', '401', '422']],
+      ['get', `${leave}/holidays`, ['200', '400', '401']],
+    ];
+    for (const [method, path, statuses] of expected) {
+      const operation = paths[path]?.[method];
+      expect([method, path, Object.keys(operation?.responses ?? {}).sort()]).toEqual([
+        method,
+        path,
+        statuses,
+      ]);
+      expect(operation?.security).toEqual([{ bearerAuth: [] }]);
+    }
+    const documented = Object.entries(paths).flatMap(([path, ops]) =>
+      path.startsWith(admin) || path.startsWith(leave)
+        ? Object.keys(ops).map((m) => `${m} ${path}`)
+        : [],
+    );
+    expect(documented.sort()).toEqual(expected.map(([m, p]) => `${m} ${p}`).sort());
+  });
 });

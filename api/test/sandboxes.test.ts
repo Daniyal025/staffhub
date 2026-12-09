@@ -190,7 +190,21 @@ describe('POST /api/v1/sandboxes', () => {
         where n.org_id = $1 and u.email = $2`,
       [session.orgId, DEMO_EMPLOYEE_EMAIL],
     );
-    expect(notes[0]?.n).toBe(3);
+    expect(notes[0]?.n).toBe(4);
+  });
+
+  it('a new sandbox has leave types, holidays and leave requests', async () => {
+    const session = sessionOf(await createSandbox().expect(201));
+    const count = async (table: string): Promise<number> => {
+      const { rows } = await platform.query<{ n: number }>(
+        `select count(*)::int as n from ${table} where org_id = $1`,
+        [session.orgId],
+      );
+      return rows[0]?.n ?? 0;
+    };
+    expect(await count('leave_types')).toBe(5);
+    expect(await count('public_holidays')).toBe(8);
+    expect(await count('leave_requests')).toBeGreaterThan(20);
   });
 
   it('sandbox creation finishes in under 3 seconds', async () => {

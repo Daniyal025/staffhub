@@ -66,6 +66,8 @@ All routes are under `/api/v1` and documented in full at `/docs`.
 - `posts`: the news and announcements feed (`GET /posts`, with `kind`, `q` and paging), one post with its body (`GET /posts/{id}`), and acknowledging an announcement that asks for it (`POST /posts/{id}/acknowledge`, idempotent). The feed shows published posts whose time has come, for everyone or for your department; pinned posts come first.
 - `admin/posts` (admin only): write news and announcements as drafts, edit them, publish now or schedule up to a year ahead (`/publish`), unpublish, archive, delete, set or remove a cover image (`/cover`), and see who has acknowledged an announcement (`/acknowledgements`). Every change is in the audit log.
 - `notifications`: your in-app notifications (`GET /notifications`, optionally only unread), the unread count (`/notifications/unread-count`), and marking one or all as read. An announcement's audience is notified once, when it goes live.
+- `leave`: active leave types, a working-day count for a date range (`/leave/working-days`), your balances for a year (`/leave/balances`), your requests (list, submit, read, `/cancel`), the requests you may decide (`/leave/approvals`, with `/approve` and `/reject`), public holidays (`/leave/holidays`), and the team calendar of who is away (`/leave/calendar`, at most 62 days, which never shows the leave type or reason). Working days skip Saturdays, Sundays and public holidays; a request cannot overlap another of yours or exceed your balance. A request is decided by the requester's line manager, or by any admin; with no active manager, an admin decides. Nobody decides their own request; an admin or owner whom nobody else could decide for (for example the owner of a new workspace) is approved at once, and the audit log records it. Approvers and the requester get notifications.
+- `admin/leave` (admin only): leave types (`/types`; a type with requests cannot be deleted, 409 `LEAVE_TYPE_IN_USE`), public holidays (`/holidays`), per-person entitlements that override a type's default days (`/entitlements`), every request with filters (`/requests`) and as CSV (`/requests/export.csv`, at most 5,000 rows, audited), and anyone's balances (`/balances`). Every change is in the audit log.
 - `admin/organization/deletion` (owner only): schedule the workspace for deletion (`POST`, with the password and the workspace name typed again) or cancel (`DELETE`). For 7 days only the owner can sign in, to cancel; then the workspace and all its files are removed.
 - `abuse-reports`: anyone can report a workspace (`POST /abuse-reports`, with a Turnstile token; 5 per IP per hour).
 - `operator`: the deployment operator's console, with its own sign-in (`/operator/auth/login`, email, password and an authenticator code) and its own token. It shows counts and workspace metadata (never members' names or emails), suspends and reactivates workspaces, resolves abuse reports, and reads the platform audit log. Every operator action is recorded. A workspace token never opens an operator route, and the reverse.
@@ -105,6 +107,7 @@ An announcement published now notifies its audience at once. A scheduled one is 
 - The operator console UI.
 - The abuse report form, which needs a Turnstile token.
 - The news feed, the post editor and the notification bell.
+- The leave pages and approvals.
 
 ## Tests and checks
 

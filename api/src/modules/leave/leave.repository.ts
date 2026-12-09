@@ -598,3 +598,27 @@ export async function approverIdsFor(
   );
   return rows.map((r) => r.id);
 }
+
+/**
+ * Pending requests the viewer may decide, oldest first: every one but their own for an admin,
+ * their direct reports' for anyone else.
+ */
+export async function listApprovals(
+  q: Queryable,
+  viewer: { userId: string; isAdmin: boolean },
+  page: PageQuery,
+): Promise<{ rows: LeaveRequestRow[]; total: number }> {
+  const where = `
+    where r.status = 'pending' and r.user_id <> $1
+      and ($2::boolean or u.manager_id = $1)`;
+  const params = [viewer.userId, viewer.isAdmin];
+  const { rows } = await q.query<LeaveRequestRecord>(
+    `${REQUEST_SELECT} ${where} order by r.created_at, r.id limit $3 offset $4`,
+    [...params, page.pageSize, offsetOf(page)],
+  );
+  const { rows: counted } = await q.query<{ total: number }>(
+    `select count(*)::int as total from leave_requests r join users u on u.id = r.user_id ${where}`,
+    params,
+  );
+  return { rows: rows.map(mapRequest), total: counted[0]?.total ?? 0 };
+}

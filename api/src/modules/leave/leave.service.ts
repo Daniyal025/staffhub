@@ -1,4 +1,5 @@
 import type { Db, Queryable } from '../../db/db';
+import { recordAudit } from '../../lib/audit';
 import type { Clock } from '../../lib/clock';
 import { AppError } from '../../lib/errors';
 import type { Page } from '../../lib/pagination';
@@ -6,7 +7,7 @@ import type { FileStorage } from '../../lib/storage';
 import type { Role } from '../../lib/tokens';
 import { addDays, countWorkingDays, utcToday, yearOf } from '../../lib/working-days';
 import { lockUser } from '../users/users.repository';
-import { notifyApprovers } from './leave-notifications';
+import { notifyApprovers, notifyDecision } from './leave-notifications';
 import {
   leaveTypeRef,
   presentBalance,
@@ -17,6 +18,7 @@ import {
 } from './leave.presenter';
 import * as repo from './leave.repository';
 import type {
+  ApprovalsQuery,
   BalancesQuery,
   OwnRequestsQuery,
   SubmitLeaveBody,
@@ -109,7 +111,12 @@ export async function availableDays(
     : { entitled: 0, approved: 0, available: 0 };
 }
 
-/** Employee leave: requests, balances and the preview (spec §7.4). */
+/** Who is deciding a request, for the audit row. */
+export interface Decider extends Viewer {
+  ip: string | null;
+}
+
+/** Employee leave: requests, balances, the preview and approvals (spec §7.4, §6.2). */
 export function createLeaveService({ db, clock, storage }: Deps) {
   const presenter = { storage, clock };
 
@@ -129,8 +136,91 @@ export function createLeaveService({ db, clock, storage }: Deps) {
     return view(viewer, row);
   }
 
+  /**
+   * Approves or rejects a pending request. Locks the requester, then the request (the order every
+   * leave write uses), and re-reads both, so a manager change or a second decision is seen.
+   */
+  async function decide(
+    decider: Decider,
+    id: string,
+    decision: { status: 'approved' | 'rejected'; note: string },
+  ): Promise<LeaveRequestView> {
+    return db.forOrg(decider.orgId).withTransaction(async (tx) => {
+      const found = await repo.findRequest(tx, id);
+      if (!found || !canSee(decider, found)) throw requestNotFound();
+      await lockUser(tx, found.userId, 'update');
+      await repo.lockRequest(tx, id);
+      const row = await repo.findRequest(tx, id);
+      if (!row || !canSee(decider, row)) throw requestNotFound();
+      if (!canDecide(decider, row)) {
+        throw new AppError(403, 'FORBIDDEN', 'You cannot decide your own request');
+      }
+      const verb = decision.status === 'approved' ? 'approved' : 'rejected';
+      if (row.status !== 'pending') throw invalidTransition(row.status, verb);
+      if (decision.status === 'approved' && row.leaveType.tracksBalance) {
+        const { entitled, approved } = await availableDays(
+          tx,
+          row.userId,
+          row.leaveType.id,
+          yearOf(row.startDate),
+        );
+        // Other pending requests do not block an approval; each is checked when it is approved.
+        if (entitled - approved - row.workingDays < 0) throw insufficientBalance();
+      }
+      const now = clock.now();
+      await repo.setRequestStatus(tx, id, {
+        status: decision.status,
+        decidedBy: decider.userId,
+        note: decision.note,
+        at: now,
+      });
+      await recordAudit(tx, {
+        actorId: decider.userId,
+        action: `leave_request.${decision.status}`,
+        entityType: 'leave_request',
+        entityId: id,
+        changes: {
+          before: { status: 'pending' },
+          after: { status: decision.status, note: decision.note },
+        },
+        ip: decider.ip,
+        at: now,
+      });
+      const decided = await repo.findRequest(tx, id);
+      if (!decided) throw requestNotFound();
+      await notifyDecision(tx, decided, now);
+      return view(decider, decided);
+    });
+  }
+
   return {
     view,
+
+    async listApprovals(viewer: Viewer, query: ApprovalsQuery): Promise<Page<LeaveRequestView>> {
+      const { rows, total } = await repo.listApprovals(
+        db.forOrg(viewer.orgId),
+        { userId: viewer.userId, isAdmin: isAdmin(viewer.role) },
+        { page: query.page, pageSize: query.pageSize },
+      );
+      return {
+        items: rows.map((row) => view(viewer, row)),
+        page: query.page,
+        pageSize: query.pageSize,
+        total,
+      };
+    },
+
+    async approve(
+      decider: Decider,
+      id: string,
+      note: string | undefined,
+    ): Promise<LeaveRequestView> {
+      return decide(decider, id, { status: 'approved', note: note ?? '' });
+    },
+
+    async reject(decider: Decider, id: string, note: string): Promise<LeaveRequestView> {
+      return decide(decider, id, { status: 'rejected', note });
+    },
 
     async listTypes(orgId: string): Promise<{ items: LeaveTypeRef[] }> {
       const rows = await repo.listLeaveTypes(db.forOrg(orgId), { activeOnly: true });

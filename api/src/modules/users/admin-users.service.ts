@@ -1,3 +1,4 @@
+import { cancelPendingForUser } from '../leave/leave.repository';
 import type { Db, Queryable } from '../../db/db';
 import type { Actor } from '../../lib/actor';
 import { diffFields, recordAudit } from '../../lib/audit';
@@ -329,6 +330,7 @@ export function createAdminUserService({
         }
         const now = clock.now();
         await setUserActive(tx, id, false);
+        await cancelPendingForUser(tx, id, now);
         await revokeAllForUser(tx, id, 'deactivated', now);
         await passwordTokens.revokeOpenTokens(tx, id, now);
         await recordAudit(tx, {

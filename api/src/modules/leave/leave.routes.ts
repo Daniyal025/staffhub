@@ -4,8 +4,14 @@ import type { Db } from '../../db/db';
 import type { Clock } from '../../lib/clock';
 import { authOf, createRequireAuth } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
-import type { LeaveService, Viewer } from './leave.service';
+import type { Decider, LeaveService, Viewer } from './leave.service';
 import {
+  approvalsQuery,
+  approveLeaveBody,
+  rejectLeaveBody,
+  type ApprovalsQuery,
+  type ApproveLeaveBody,
+  type RejectLeaveBody,
   balancesQuery,
   idParams,
   ownRequestsQuery,
@@ -28,6 +34,8 @@ const viewerOf = (req: Request): Viewer => {
   const auth = authOf(req);
   return { orgId: auth.orgId, userId: auth.userId, role: auth.role };
 };
+
+const deciderOf = (req: Request): Decider => ({ ...viewerOf(req), ip: req.ip ?? null });
 
 const idOf = (params: unknown): string => (params as { id: string }).id;
 
@@ -59,6 +67,28 @@ export function createLeaveRouter({ env, db, clock, service }: Deps): Router {
   router.get('/requests/:id', validate({ params: idParams }), async (req, res) => {
     res.json(await service.get(viewerOf(req), idOf(req.params)));
   });
+
+  router.get('/approvals', validate({ query: approvalsQuery }), async (req, res) => {
+    res.json(await service.listApprovals(viewerOf(req), req.validatedQuery as ApprovalsQuery));
+  });
+
+  router.post(
+    '/requests/:id/approve',
+    validate({ params: idParams, body: approveLeaveBody }),
+    async (req, res) => {
+      const body = req.body as ApproveLeaveBody;
+      res.json(await service.approve(deciderOf(req), idOf(req.params), body?.note));
+    },
+  );
+
+  router.post(
+    '/requests/:id/reject',
+    validate({ params: idParams, body: rejectLeaveBody }),
+    async (req, res) => {
+      const body = req.body as RejectLeaveBody;
+      res.json(await service.reject(deciderOf(req), idOf(req.params), body.note));
+    },
+  );
 
   router.post('/requests/:id/cancel', validate({ params: idParams }), async (req, res) => {
     res.json(await service.cancel(viewerOf(req), idOf(req.params)));

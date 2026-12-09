@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { cancelPendingForUser } from '../leave/leave.repository';
 import type { Db } from '../../db/db';
 import { diffFields, recordAudit } from '../../lib/audit';
 import type { Clock } from '../../lib/clock';
@@ -166,6 +167,7 @@ export function createMeService({ db, clock, storage, logger, directory }: Deps)
         const result = await anonymiseUser(tx, self.id, unusableHash, now);
         await scrubUserAuditChanges(tx, self.id);
         await deleteNotificationsForUser(tx, self.id);
+        await cancelPendingForUser(tx, self.id, now);
         await revokeAllForUser(tx, self.id, 'account_deleted', now);
         await invalidateAllOpenTokens(tx, self.id, now);
         // No changes recorded: the audit row must not keep the personal data just removed.

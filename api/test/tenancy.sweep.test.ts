@@ -94,6 +94,8 @@ const VALID_BODIES: Record<string, Record<string, unknown> | null> = {
     endDate: '2026-12-14',
   },
   'POST /api/v1/leave/requests/{id}/cancel': null,
+  'POST /api/v1/leave/requests/{id}/approve': {},
+  'POST /api/v1/leave/requests/{id}/reject': { note: 'Sweep' },
 };
 
 /** Mutating routes the sweep does not call, with the reason. */

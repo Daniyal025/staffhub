@@ -198,3 +198,17 @@ export type SubmitLeaveBody = z.infer<typeof submitLeaveBody>;
 export type WorkingDaysQuery = z.infer<typeof workingDaysQuery>;
 export type BalancesQuery = z.infer<typeof balancesQuery>;
 export type OwnRequestsQuery = z.infer<typeof ownRequestsQuery>;
+
+export const approvalsQuery = pageQuery;
+
+export const approveLeaveBody = z
+  .object({ note: z.string().trim().max(500).optional() })
+  .optional();
+
+export const rejectLeaveBody = z.object({
+  note: z.string().trim().min(1).max(500).meta({ description: 'Why: the requester sees it' }),
+});
+
+export type ApprovalsQuery = z.infer<typeof approvalsQuery>;
+export type ApproveLeaveBody = z.infer<typeof approveLeaveBody>;
+export type RejectLeaveBody = z.infer<typeof rejectLeaveBody>;

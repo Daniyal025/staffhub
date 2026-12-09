@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { bearerSecurity, problemResponses, registry } from '../../openapi/registry';
 import {
+  approvalsQuery,
+  approveLeaveBody,
+  rejectLeaveBody,
   balancesQuery,
   leaveBalancesSchema,
   leaveRequestPageSchema,
@@ -288,5 +291,51 @@ registry.registerPath({
   responses: {
     200: { description: 'The cancelled request', ...json(leaveRequestSchema) },
     ...problemResponses(400, 401, 404, 409),
+  },
+});
+
+const DECIDERS =
+  "The requester's current line manager, any admin and the owner may decide; nobody may decide their own request (403). Anyone else gets 404.";
+
+registry.registerPath({
+  method: 'get',
+  path: `${LEAVE}/approvals`,
+  tags,
+  summary: 'Pending requests the caller may decide, oldest first',
+  description:
+    "Admins and the owner see every pending request except their own; anyone else sees their direct reports'. Everyone else gets an empty page.",
+  security,
+  request: { query: approvalsQuery },
+  responses: {
+    200: { description: 'A page of pending requests', ...json(leaveRequestPageSchema) },
+    ...problemResponses(400, 401),
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: `${LEAVE}/requests/{id}/approve`,
+  tags,
+  summary: 'Approve a pending leave request',
+  description: `${DECIDERS} For a type that tracks a balance, approving more days than are left after approved leave answers 422 LEAVE_INSUFFICIENT_BALANCE. A request that is not pending answers 409 LEAVE_INVALID_TRANSITION. The requester is notified.`,
+  security,
+  request: { params: idParams, body: body(approveLeaveBody) },
+  responses: {
+    200: { description: 'The approved request', ...json(leaveRequestSchema) },
+    ...problemResponses(400, 401, 403, 404, 409, 422),
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: `${LEAVE}/requests/{id}/reject`,
+  tags,
+  summary: 'Reject a pending leave request',
+  description: `${DECIDERS} A note is required and reaches the requester. A request that is not pending answers 409 LEAVE_INVALID_TRANSITION.`,
+  security,
+  request: { params: idParams, body: body(rejectLeaveBody) },
+  responses: {
+    200: { description: 'The rejected request', ...json(leaveRequestSchema) },
+    ...problemResponses(400, 401, 403, 404, 409),
   },
 });

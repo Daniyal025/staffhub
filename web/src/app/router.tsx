@@ -13,6 +13,11 @@ import { DirectoryPage } from '@/features/directory/DirectoryPage';
 import { ProfilePage } from '@/features/directory/ProfilePage';
 import { DepartmentsPage } from '@/features/departments/DepartmentsPage';
 import { DepartmentPage } from '@/features/departments/DepartmentPage';
+import { LeavePage } from '@/features/leave/LeavePage';
+import { RequestLeavePage } from '@/features/leave/RequestLeavePage';
+import { RequestPage } from '@/features/leave/RequestPage';
+import { ApprovalsPage } from '@/features/leave/ApprovalsPage';
+import { CalendarPage } from '@/features/leave/CalendarPage';
 import { HomePage } from '@/features/home/HomePage';
 import { GetStartedPage } from '@/features/get-started/GetStartedPage';
 import { NotificationsPage } from '@/features/notifications/NotificationsPage';
@@ -73,11 +78,11 @@ export const routes: RouteObject[] = [
                   { path: 'directory/:userId', element: <ProfilePage /> },
                   { path: 'departments', element: <DepartmentsPage /> },
                   { path: 'departments/:deptSlug', element: <DepartmentPage /> },
-                  page('leave', 'Leave'),
-                  page('leave/new', 'Request leave'),
-                  page('leave/requests/:requestId', 'Leave request'),
-                  page('leave/approvals', 'Approvals'),
-                  page('leave/calendar', 'Team calendar'),
+                  { path: 'leave', element: <LeavePage /> },
+                  { path: 'leave/new', element: <RequestLeavePage /> },
+                  { path: 'leave/requests/:requestId', element: <RequestPage /> },
+                  { path: 'leave/approvals', element: <ApprovalsPage /> },
+                  { path: 'leave/calendar', element: <CalendarPage /> },
                   page('helpdesk', 'Helpdesk'),
                   page('helpdesk/new', 'Raise a ticket'),
                   page('helpdesk/tickets/:ticketId', 'Ticket'),

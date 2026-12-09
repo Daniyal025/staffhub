@@ -88,6 +88,12 @@ const VALID_BODIES: Record<string, Record<string, unknown> | null> = {
     days: 5,
   },
   'DELETE /api/v1/admin/leave/entitlements/{id}': null,
+  'POST /api/v1/leave/requests': {
+    leaveTypeId: B_REF,
+    startDate: '2026-12-14',
+    endDate: '2026-12-14',
+  },
+  'POST /api/v1/leave/requests/{id}/cancel': null,
 };
 
 /** Mutating routes the sweep does not call, with the reason. */
@@ -138,6 +144,8 @@ function queryVariants(key: string): Record<string, string>[] {
         byDepartment,
         { status: 'published' },
       ];
+    case 'GET /api/v1/leave/working-days':
+      return [{ startDate: '2026-12-07', endDate: '2026-12-08' }];
     default:
       return [{}];
   }

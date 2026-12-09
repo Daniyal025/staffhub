@@ -1,4 +1,5 @@
 import type { Queryable } from '../../db/db';
+import { AppError } from '../../lib/errors';
 import { offsetOf, type PageQuery } from '../../lib/pagination';
 import type { UserSummarySource } from '../users/user-presenter';
 
@@ -272,4 +273,328 @@ export async function deleteEntitlement(q: Queryable, id: string): Promise<void>
 export async function userExists(q: Queryable, id: string): Promise<boolean> {
   const { rows } = await q.query(`select 1 from users where id = $1`, [id]);
   return rows.length > 0;
+}
+
+export type LeaveStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
+
+/** A request with its requester (and their current manager and department), type and decider. */
+export interface LeaveRequestRow {
+  id: string;
+  userId: string;
+  managerId: string | null;
+  user: UserSummarySource;
+  email: string;
+  userIsActive: boolean;
+  department: { id: string; name: string; slug: string } | null;
+  leaveType: Pick<LeaveTypeRow, 'id' | 'name' | 'colour' | 'isPaid' | 'tracksBalance'>;
+  startDate: string;
+  endDate: string;
+  halfDay: boolean;
+  workingDays: number;
+  reason: string;
+  status: LeaveStatus;
+  decidedBy: UserSummarySource | null;
+  decidedAt: Date | null;
+  decisionNote: string;
+  createdAt: Date;
+}
+
+interface LeaveRequestRecord {
+  id: string;
+  userId: string;
+  managerId: string | null;
+  fullName: string;
+  jobTitle: string;
+  avatarKey: string | null;
+  email: string;
+  userIsActive: boolean;
+  departmentId: string | null;
+  departmentName: string | null;
+  departmentSlug: string | null;
+  leaveTypeId: string;
+  typeName: string;
+  typeColour: string;
+  typeIsPaid: boolean;
+  typeTracksBalance: boolean;
+  startDate: string;
+  endDate: string;
+  halfDay: boolean;
+  workingDays: number;
+  reason: string;
+  status: LeaveStatus;
+  decidedById: string | null;
+  deciderFullName: string | null;
+  deciderJobTitle: string | null;
+  deciderAvatarKey: string | null;
+  decidedAt: Date | null;
+  decisionNote: string;
+  createdAt: Date;
+}
+
+export const REQUEST_SELECT = `
+  select r.id, r.user_id as "userId", u.manager_id as "managerId", u.full_name as "fullName",
+         u.job_title as "jobTitle", u.avatar_key as "avatarKey", u.email::text as email,
+         u.is_active as "userIsActive", dep.id as "departmentId", dep.name as "departmentName",
+         dep.slug as "departmentSlug", r.leave_type_id as "leaveTypeId", t.name as "typeName",
+         t.colour as "typeColour", t.is_paid as "typeIsPaid", t.tracks_balance as "typeTracksBalance",
+         r.start_date::text as "startDate", r.end_date::text as "endDate", r.half_day as "halfDay",
+         r.working_days::float8 as "workingDays", r.reason, r.status,
+         r.decided_by as "decidedById", dec.full_name as "deciderFullName",
+         dec.job_title as "deciderJobTitle", dec.avatar_key as "deciderAvatarKey",
+         r.decided_at as "decidedAt", r.decision_note as "decisionNote", r.created_at as "createdAt"
+    from leave_requests r
+    join users u on u.id = r.user_id
+    join leave_types t on t.id = r.leave_type_id
+    left join departments dep on dep.id = u.department_id
+    left join users dec on dec.id = r.decided_by`;
+
+export function mapRequest(r: LeaveRequestRecord): LeaveRequestRow {
+  return {
+    id: r.id,
+    userId: r.userId,
+    managerId: r.managerId,
+    user: { id: r.userId, fullName: r.fullName, jobTitle: r.jobTitle, avatarKey: r.avatarKey },
+    email: r.email,
+    userIsActive: r.userIsActive,
+    department:
+      r.departmentId && r.departmentName && r.departmentSlug
+        ? { id: r.departmentId, name: r.departmentName, slug: r.departmentSlug }
+        : null,
+    leaveType: {
+      id: r.leaveTypeId,
+      name: r.typeName,
+      colour: r.typeColour,
+      isPaid: r.typeIsPaid,
+      tracksBalance: r.typeTracksBalance,
+    },
+    startDate: r.startDate,
+    endDate: r.endDate,
+    halfDay: r.halfDay,
+    workingDays: r.workingDays,
+    reason: r.reason,
+    status: r.status,
+    decidedBy:
+      r.decidedById && r.deciderFullName !== null
+        ? {
+            id: r.decidedById,
+            fullName: r.deciderFullName,
+            jobTitle: r.deciderJobTitle ?? '',
+            avatarKey: r.deciderAvatarKey,
+          }
+        : null,
+    decidedAt: r.decidedAt,
+    decisionNote: r.decisionNote,
+    createdAt: r.createdAt,
+  };
+}
+
+export async function findRequest(q: Queryable, id: string): Promise<LeaveRequestRow | null> {
+  const { rows } = await q.query<LeaveRequestRecord>(`${REQUEST_SELECT} where r.id = $1`, [id]);
+  return rows[0] ? mapRequest(rows[0]) : null;
+}
+
+/** Locks the request row for the rest of the transaction. Returns false when there is none. */
+export async function lockRequest(q: Queryable, id: string): Promise<boolean> {
+  const { rows } = await q.query(`select 1 from leave_requests where id = $1 for update`, [id]);
+  return rows.length > 0;
+}
+
+export interface OwnRequestFilter {
+  userId: string;
+  status?: LeaveStatus | undefined;
+  year?: number | undefined;
+}
+
+/** One person's requests, newest start date first. */
+export async function listOwnRequests(
+  q: Queryable,
+  filter: OwnRequestFilter,
+  page: PageQuery,
+): Promise<{ rows: LeaveRequestRow[]; total: number }> {
+  const where = `
+    where r.user_id = $1
+      and ($2::text is null or r.status = $2)
+      and ($3::int is null or extract(year from r.start_date) = $3)`;
+  const params = [filter.userId, filter.status ?? null, filter.year ?? null];
+  const { rows } = await q.query<LeaveRequestRecord>(
+    `${REQUEST_SELECT} ${where} order by r.start_date desc, r.created_at desc, r.id
+      limit $4 offset $5`,
+    [...params, page.pageSize, offsetOf(page)],
+  );
+  const { rows: counted } = await q.query<{ total: number }>(
+    `select count(*)::int as total from leave_requests r ${where}`,
+    params,
+  );
+  return { rows: rows.map(mapRequest), total: counted[0]?.total ?? 0 };
+}
+
+/** Whether the person has a pending or approved request overlapping the range. */
+export async function hasOverlap(
+  q: Queryable,
+  userId: string,
+  start: string,
+  end: string,
+): Promise<boolean> {
+  const { rows } = await q.query(
+    `select 1 from leave_requests
+      where user_id = $1 and status in ('pending', 'approved')
+        and period && daterange($2::date, $3::date, '[]')
+      limit 1`,
+    [userId, start, end],
+  );
+  return rows.length > 0;
+}
+
+export interface NewLeaveRequest {
+  userId: string;
+  leaveTypeId: string;
+  startDate: string;
+  endDate: string;
+  halfDay: boolean;
+  workingDays: number;
+  reason: string;
+  createdAt: Date;
+}
+
+/** Inserts a pending request. The overlap exclusion (a race past the check) answers 409. */
+export async function insertRequest(q: Queryable, input: NewLeaveRequest): Promise<string> {
+  try {
+    const { rows } = await q.query<{ id: string }>(
+      `insert into leave_requests
+         (user_id, leave_type_id, start_date, end_date, half_day, working_days, reason, created_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
+      [
+        input.userId,
+        input.leaveTypeId,
+        input.startDate,
+        input.endDate,
+        input.halfDay,
+        input.workingDays,
+        input.reason,
+        input.createdAt,
+      ],
+    );
+    const row = rows[0];
+    if (!row) throw new Error('insertRequest returned no row');
+    return row.id;
+  } catch (error) {
+    const pgError = error as { code?: string; constraint?: string };
+    if (pgError.code === '23P01' && pgError.constraint === 'leave_requests_no_overlap') {
+      throw new AppError(409, 'LEAVE_OVERLAP', 'You already have leave booked on these dates');
+    }
+    throw error;
+  }
+}
+
+export type StatusChange =
+  | { status: 'approved' | 'rejected'; decidedBy: string; note: string; at: Date }
+  | { status: 'cancelled'; at: Date };
+
+export async function setRequestStatus(
+  q: Queryable,
+  id: string,
+  change: StatusChange,
+): Promise<void> {
+  if (change.status === 'cancelled') {
+    await q.query(
+      `update leave_requests set status = 'cancelled', cancelled_at = $2 where id = $1`,
+      [id, change.at],
+    );
+    return;
+  }
+  await q.query(
+    `update leave_requests
+        set status = $2, decided_by = $3, decided_at = $4, decision_note = $5
+      where id = $1`,
+    [id, change.status, change.decidedBy, change.at, change.note],
+  );
+}
+
+/** Cancels every pending request of one person; returns how many. */
+export async function cancelPendingForUser(
+  q: Queryable,
+  userId: string,
+  now: Date,
+): Promise<number> {
+  const { rowCount } = await q.query(
+    `update leave_requests set status = 'cancelled', cancelled_at = $2
+      where user_id = $1 and status = 'pending'`,
+    [userId, now],
+  );
+  return rowCount ?? 0;
+}
+
+export interface BalanceRow {
+  leaveType: Pick<LeaveTypeRow, 'id' | 'name' | 'colour' | 'isPaid' | 'tracksBalance'>;
+  year: number;
+  entitled: number;
+  approved: number;
+  pending: number;
+  available: number;
+}
+
+interface BalanceRecord {
+  leaveTypeId: string;
+  name: string;
+  colour: string;
+  isPaid: boolean;
+  tracksBalance: boolean;
+  year: number;
+  entitled: number;
+  approved: number;
+  pending: number;
+  available: number;
+}
+
+/** One person's balances for a year: active types, plus inactive ones with days that year. */
+export async function balancesFor(
+  q: Queryable,
+  userId: string,
+  year: number,
+): Promise<BalanceRow[]> {
+  const { rows } = await q.query<BalanceRecord>(
+    `select t.id as "leaveTypeId", t.name, t.colour, t.is_paid as "isPaid",
+            t.tracks_balance as "tracksBalance", b.year, b.entitled::float8 as entitled,
+            b.approved::float8 as approved, b.pending::float8 as pending,
+            b.available::float8 as available
+       from leave_balances($2) b
+       join leave_types t on t.id = b.leave_type_id
+      where b.user_id = $1 and (t.is_active or b.approved > 0 or b.pending > 0)
+      order by t.is_active desc, lower(t.name), t.id`,
+    [userId, year],
+  );
+  return rows.map((r) => ({
+    leaveType: {
+      id: r.leaveTypeId,
+      name: r.name,
+      colour: r.colour,
+      isPaid: r.isPaid,
+      tracksBalance: r.tracksBalance,
+    },
+    year: r.year,
+    entitled: r.entitled,
+    approved: r.approved,
+    pending: r.pending,
+    available: r.available,
+  }));
+}
+
+/** Who is told about a new request: the active manager, else active admins and the owner. */
+export async function approverIdsFor(
+  q: Queryable,
+  requesterId: string,
+  managerId: string | null,
+): Promise<string[]> {
+  if (managerId) {
+    const { rows } = await q.query<{ id: string }>(
+      `select id from users where id = $1 and is_active and id <> $2`,
+      [managerId, requesterId],
+    );
+    if (rows.length > 0) return rows.map((r) => r.id);
+  }
+  const { rows } = await q.query<{ id: string }>(
+    `select id from users where is_active and role in ('admin', 'owner') and id <> $1 order by id`,
+    [requesterId],
+  );
+  return rows.map((r) => r.id);
 }

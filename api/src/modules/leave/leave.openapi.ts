@@ -1,6 +1,15 @@
 import { z } from 'zod';
 import { bearerSecurity, problemResponses, registry } from '../../openapi/registry';
 import {
+  balancesQuery,
+  leaveBalancesSchema,
+  leaveRequestPageSchema,
+  leaveRequestSchema,
+  leaveTypeRefListSchema,
+  ownRequestsQuery,
+  submitLeaveBody,
+  workingDaysQuery,
+  workingDaysSchema,
   createHolidayBody,
   createLeaveTypeBody,
   entitlementPageSchema,
@@ -176,5 +185,108 @@ registry.registerPath({
   responses: {
     204: { description: 'Deleted' },
     ...problemResponses(400, 401, 403, 404),
+  },
+});
+
+const tags = ['Leave'];
+const LEAVE = '/api/v1/leave';
+const RULES =
+  'Dates are YYYY-MM-DD. A request starts at most 30 days ago, ends at most 365 days ahead, stays within one calendar year, and a half day is a single date. A range with no working days answers 422.';
+
+registry.registerPath({
+  method: 'get',
+  path: `${LEAVE}/types`,
+  tags,
+  summary: 'Active leave types, to choose from when requesting leave',
+  security,
+  responses: {
+    200: { description: 'The active leave types', ...json(leaveTypeRefListSchema) },
+    ...problemResponses(401),
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: `${LEAVE}/working-days`,
+  tags,
+  summary: 'How many working days a date range counts',
+  description: `Monday to Friday, less public holidays. The same rules as a request apart from the balance and overlap. ${RULES}`,
+  security,
+  request: { query: workingDaysQuery },
+  responses: {
+    200: { description: 'The working days', ...json(workingDaysSchema) },
+    ...problemResponses(400, 401, 422),
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: `${LEAVE}/balances`,
+  tags,
+  summary: "The caller's leave balances for one year",
+  description:
+    'Active types, plus inactive ones with days that year. `available` counts pending requests and is null for a type that does not track a balance.',
+  security,
+  request: { query: balancesQuery },
+  responses: {
+    200: { description: 'The balances', ...json(leaveBalancesSchema) },
+    ...problemResponses(400, 401),
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: `${LEAVE}/requests`,
+  tags,
+  summary: "The caller's own leave requests, newest start date first",
+  security,
+  request: { query: ownRequestsQuery },
+  responses: {
+    200: { description: 'A page of requests', ...json(leaveRequestPageSchema) },
+    ...problemResponses(400, 401),
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: `${LEAVE}/requests`,
+  tags,
+  summary: 'Request leave',
+  description: `The request is pending and its approvers are notified: the line manager, or the admins and owner when there is no active manager. ${RULES} Overlapping your own pending or approved leave answers 409 LEAVE_OVERLAP; for a type that tracks a balance, more days than are available (counting pending) answers 422 LEAVE_INSUFFICIENT_BALANCE.`,
+  security,
+  request: { body: body(submitLeaveBody) },
+  responses: {
+    201: { description: 'The pending request', ...json(leaveRequestSchema) },
+    ...problemResponses(400, 401, 409, 422),
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: `${LEAVE}/requests/{id}`,
+  tags,
+  summary: 'One leave request',
+  description:
+    'Visible to the requester, their current manager, admins and the owner; anyone else gets 404.',
+  security,
+  request: { params: idParams },
+  responses: {
+    200: { description: 'The request', ...json(leaveRequestSchema) },
+    ...problemResponses(400, 401, 404),
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: `${LEAVE}/requests/{id}/cancel`,
+  tags,
+  summary: 'Cancel your own leave request',
+  description:
+    "Allowed while pending, or while approved and not yet started; otherwise 409 LEAVE_INVALID_TRANSITION. Another person's request answers 404.",
+  security,
+  request: { params: idParams },
+  responses: {
+    200: { description: 'The cancelled request', ...json(leaveRequestSchema) },
+    ...problemResponses(400, 401, 404, 409),
   },
 });

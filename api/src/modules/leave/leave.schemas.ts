@@ -113,3 +113,88 @@ export type CreateHolidayBody = z.infer<typeof createHolidayBody>;
 export type UpdateHolidayBody = z.infer<typeof updateHolidayBody>;
 export type EntitlementsQuery = z.infer<typeof entitlementsQuery>;
 export type PutEntitlementBody = z.infer<typeof putEntitlementBody>;
+
+export const LEAVE_STATUSES = ['pending', 'approved', 'rejected', 'cancelled'] as const;
+
+const halfDayQuery = z
+  .enum(['true', 'false'])
+  .optional()
+  .meta({ description: 'A half day: startDate and endDate must be the same date' });
+
+export const submitLeaveBody = z.object({
+  leaveTypeId: z.uuid(),
+  startDate: z.iso.date(),
+  endDate: z.iso.date(),
+  halfDay: z.boolean().optional(),
+  reason: z.string().trim().max(500).optional(),
+});
+
+export const workingDaysQuery = z.object({
+  startDate: z.iso.date(),
+  endDate: z.iso.date(),
+  halfDay: halfDayQuery,
+});
+
+export const balancesQuery = z.object({
+  year: year.optional().meta({ description: 'Defaults to the current year' }),
+});
+
+export const ownRequestsQuery = pageQuery.extend({
+  status: z.enum(LEAVE_STATUSES).optional(),
+  year: year.optional().meta({ description: 'The year the request starts in' }),
+});
+
+export const leaveRequestSchema = z
+  .object({
+    id: z.uuid(),
+    user: userSummarySchema,
+    leaveType: leaveTypeRefSchema,
+    startDate: z.iso.date(),
+    endDate: z.iso.date(),
+    halfDay: z.boolean(),
+    workingDays: z.number().meta({
+      description: 'Counted when submitted: Monday to Friday, less public holidays',
+    }),
+    reason: z.string(),
+    status: z.enum(LEAVE_STATUSES),
+    decidedBy: z.union([userSummarySchema, z.null()]),
+    decidedAt: z.iso.datetime().nullable(),
+    decisionNote: z.string(),
+    createdAt: z.iso.datetime(),
+    canDecide: z.boolean().meta({ description: 'Whether the caller may approve or reject it now' }),
+    canCancel: z.boolean().meta({ description: 'Whether the caller may cancel it now' }),
+  })
+  .meta({ id: 'LeaveRequest' });
+
+export const leaveRequestPageSchema = pageSchema(leaveRequestSchema).meta({
+  id: 'LeaveRequestPage',
+});
+
+export const leaveBalanceSchema = z
+  .object({
+    leaveType: leaveTypeRefSchema.extend({ tracksBalance: z.boolean() }),
+    year: z.number().int(),
+    entitled: z.number(),
+    approved: z.number(),
+    pending: z.number(),
+    available: z
+      .number()
+      .nullable()
+      .meta({ description: 'entitled − approved − pending; null when the type is not tracked' }),
+  })
+  .meta({ id: 'LeaveBalance' });
+
+export const leaveBalancesSchema = z
+  .object({ year: z.number().int(), items: z.array(leaveBalanceSchema) })
+  .meta({ id: 'LeaveBalances' });
+
+export const leaveTypeRefListSchema = z
+  .object({ items: z.array(leaveTypeRefSchema) })
+  .meta({ id: 'LeaveTypeRefList' });
+
+export const workingDaysSchema = z.object({ workingDays: z.number() }).meta({ id: 'WorkingDays' });
+
+export type SubmitLeaveBody = z.infer<typeof submitLeaveBody>;
+export type WorkingDaysQuery = z.infer<typeof workingDaysQuery>;
+export type BalancesQuery = z.infer<typeof balancesQuery>;
+export type OwnRequestsQuery = z.infer<typeof ownRequestsQuery>;

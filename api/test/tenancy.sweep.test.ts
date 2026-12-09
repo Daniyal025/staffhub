@@ -103,6 +103,10 @@ const VALID_BODIES: Record<string, Record<string, unknown> | null> = {
   'POST /api/v1/admin/documents/folders': { name: 'Sweep', parentId: B_REF },
   'PATCH /api/v1/admin/documents/folders/{id}': { name: 'Sweep' },
   'DELETE /api/v1/admin/documents/folders/{id}': null,
+  'POST /api/v1/admin/documents': { title: 'Sweep', folderId: B_REF },
+  'PATCH /api/v1/admin/documents/{id}': { title: 'Sweep' },
+  'DELETE /api/v1/admin/documents/{id}': null,
+  'POST /api/v1/admin/documents/{id}/versions': null,
   'POST /api/v1/helpdesk/tickets/{id}/comments': { body: 'Sweep' },
   'POST /api/v1/helpdesk/tickets/{id}/attachments': null,
   'POST /api/v1/helpdesk/tickets/{id}/reopen': null,
@@ -190,6 +194,8 @@ function queryVariants(key: string): Record<string, string>[] {
       ];
     case 'GET /api/v1/helpdesk/tickets':
       return [{}, { status: 'open' }];
+    case 'GET /api/v1/documents':
+      return [{}, { folderId: b.folderId }, { q: 'Bravo' }, { q: 'bravo' }];
     case 'GET /api/v1/leave/working-days':
       return [{ startDate: '2026-12-07', endDate: '2026-12-08' }];
     default:

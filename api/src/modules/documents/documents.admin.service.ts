@@ -1,14 +1,38 @@
+import { randomUUID } from 'node:crypto';
 import type { Db, Queryable } from '../../db/db';
 import type { Actor } from '../../lib/actor';
-import { recordAudit } from '../../lib/audit';
+import { diffFields, recordAudit } from '../../lib/audit';
 import type { Clock } from '../../lib/clock';
 import { AppError } from '../../lib/errors';
+import { detectFileType, FILE_TYPES, safeFileName } from '../../lib/file-type';
 import type { Logger } from '../../lib/logger';
 import type { FileStorage } from '../../lib/storage';
+import { checkUploadSize, reserveStorage } from '../files/storage-quota';
 import { pgErrorOf } from '../leave/leave.admin.service';
-import { presentFolder, type FolderView } from './documents.presenter';
+import {
+  presentDocument,
+  presentFolder,
+  type DocumentView,
+  type FolderView,
+} from './documents.presenter';
 import * as repo from './documents.repository';
-import type { CreateFolderBody, UpdateFolderBody } from './documents.schemas';
+import type {
+  CreateDocumentFields,
+  CreateFolderBody,
+  UpdateDocumentBody,
+  UpdateFolderBody,
+} from './documents.schemas';
+import { documentNotFound } from './documents.service';
+
+export interface UploadedFile {
+  buffer: Buffer;
+  originalname?: string;
+}
+
+const missingFile = (): AppError =>
+  new AppError(400, 'VALIDATION_FAILED', 'The request is invalid', [
+    { path: 'file', message: 'Send one file in the "file" form field' },
+  ]);
 
 interface Deps {
   db: Db;
@@ -42,8 +66,205 @@ async function reloadFolder(tx: Queryable, id: string): Promise<FolderView> {
 }
 
 /** The document library for admins: folders, documents and versions. */
-export function createDocumentsAdminService({ db, clock }: Deps) {
+export function createDocumentsAdminService({ db, clock, storage, logger }: Deps) {
+  const deps = { storage, clock };
+
+  async function deleteQuietly(key: string): Promise<void> {
+    try {
+      await storage.delete(key);
+    } catch (error) {
+      logger.warn({ err: error, key }, 'Could not delete a stored document file');
+    }
+  }
+
+  async function reloadDocument(tx: Queryable, id: string): Promise<DocumentView> {
+    const row = await repo.findDocument(tx, id);
+    if (!row) throw documentNotFound();
+    return presentDocument(deps, row, await repo.listVersions(tx, id));
+  }
+
+  /** Checks a file's size and type and stores it; the caller records it or deletes it. */
+  async function storeFile(
+    orgId: string,
+    documentId: string,
+    file: UploadedFile,
+  ): Promise<{ key: string; fileName: string; mime: string; sizeBytes: number }> {
+    await checkUploadSize(db.forOrg(orgId), orgId, file.buffer.length);
+    const type = detectFileType(file.buffer);
+    if (!type) {
+      throw new AppError(
+        415,
+        'UNSUPPORTED_FILE_TYPE',
+        'Upload a PDF, Word, Excel, PowerPoint, PNG, JPEG or WebP file',
+      );
+    }
+    const { extension, contentType } = FILE_TYPES[type];
+    const key = `orgs/${orgId}/documents/${documentId}/${randomUUID()}.${extension}`;
+    await storage.put(key, file.buffer, contentType);
+    return {
+      key,
+      fileName: safeFileName(file.originalname, type),
+      mime: contentType,
+      sizeBytes: file.buffer.length,
+    };
+  }
+
+  /** The department a document in this folder gets; 422 for a folder that is not there. */
+  async function folderDepartment(tx: Queryable, folderId: string | null): Promise<string | null> {
+    if (!folderId) return null;
+    const folder = await repo.shareLockFolder(tx, folderId);
+    if (!folder) throw invalid('folderId', 'Must be a folder in this workspace');
+    return folder.departmentId;
+  }
+
   return {
+    async createDocument(
+      actor: Actor,
+      fields: CreateDocumentFields,
+      file: UploadedFile | null,
+    ): Promise<DocumentView> {
+      const scoped = db.forOrg(actor.orgId);
+      if (fields.folderId && !(await repo.findFolder(scoped, fields.folderId))) {
+        throw invalid('folderId', 'Must be a folder in this workspace');
+      }
+      if (!file) throw missingFile();
+      const documentId = randomUUID();
+      const stored = await storeFile(actor.orgId, documentId, file);
+      const now = clock.now();
+      try {
+        return await scoped.withTransaction(async (tx) => {
+          const departmentId = await folderDepartment(tx, fields.folderId ?? null);
+          await reserveStorage(tx, actor.orgId, stored.sizeBytes);
+          await repo.insertDocument(tx, {
+            id: documentId,
+            folderId: fields.folderId ?? null,
+            departmentId,
+            title: fields.title,
+            description: fields.description ?? '',
+            createdBy: actor.id,
+            at: now,
+          });
+          await repo.insertVersion(tx, {
+            documentId,
+            versionNo: 1,
+            storageKey: stored.key,
+            fileName: stored.fileName,
+            mime: stored.mime,
+            sizeBytes: stored.sizeBytes,
+            uploadedBy: actor.id,
+            at: now,
+          });
+          await recordAudit(tx, {
+            actorId: actor.id,
+            action: 'document.created',
+            entityType: 'document',
+            entityId: documentId,
+            changes: {
+              title: fields.title,
+              folderId: fields.folderId ?? null,
+              fileName: stored.fileName,
+            },
+            ip: actor.ip,
+            at: now,
+          });
+          return reloadDocument(tx, documentId);
+        });
+      } catch (error) {
+        await deleteQuietly(stored.key);
+        throw error;
+      }
+    },
+
+    async addVersion(actor: Actor, id: string, file: UploadedFile | null): Promise<DocumentView> {
+      const scoped = db.forOrg(actor.orgId);
+      // An unknown document answers 404 whatever was sent.
+      if (!(await repo.findDocument(scoped, id))) throw documentNotFound();
+      if (!file) throw missingFile();
+      const stored = await storeFile(actor.orgId, id, file);
+      const now = clock.now();
+      try {
+        return await scoped.withTransaction(async (tx) => {
+          if (!(await repo.lockDocument(tx, id))) throw documentNotFound();
+          await reserveStorage(tx, actor.orgId, stored.sizeBytes);
+          const versionNo = await repo.nextVersionNo(tx, id);
+          await repo.insertVersion(tx, {
+            documentId: id,
+            versionNo,
+            storageKey: stored.key,
+            fileName: stored.fileName,
+            mime: stored.mime,
+            sizeBytes: stored.sizeBytes,
+            uploadedBy: actor.id,
+            at: now,
+          });
+          await repo.touchDocument(tx, id);
+          await recordAudit(tx, {
+            actorId: actor.id,
+            action: 'document.version_added',
+            entityType: 'document',
+            entityId: id,
+            changes: { versionNo, fileName: stored.fileName },
+            ip: actor.ip,
+            at: now,
+          });
+          return reloadDocument(tx, id);
+        });
+      } catch (error) {
+        await deleteQuietly(stored.key);
+        throw error;
+      }
+    },
+
+    async updateDocument(
+      actor: Actor,
+      id: string,
+      input: UpdateDocumentBody,
+    ): Promise<DocumentView> {
+      return db.forOrg(actor.orgId).withTransaction(async (tx) => {
+        const before = await repo.lockDocument(tx, id);
+        if (!before) throw documentNotFound();
+        const after: repo.LockedDocument = {
+          id,
+          title: input.title ?? before.title,
+          description: input.description ?? before.description,
+          folderId: input.folderId === undefined ? before.folderId : input.folderId,
+        };
+        const changes = diffFields(before, after, ['title', 'description', 'folderId']);
+        if (!changes) return reloadDocument(tx, id);
+        const departmentId = await folderDepartment(tx, after.folderId);
+        await repo.updateDocument(tx, id, { ...after, departmentId });
+        await recordAudit(tx, {
+          actorId: actor.id,
+          action: 'document.updated',
+          entityType: 'document',
+          entityId: id,
+          changes,
+          ip: actor.ip,
+          at: clock.now(),
+        });
+        return reloadDocument(tx, id);
+      });
+    },
+
+    async removeDocument(actor: Actor, id: string): Promise<void> {
+      const keys = await db.forOrg(actor.orgId).withTransaction(async (tx) => {
+        const row = await repo.lockDocument(tx, id);
+        if (!row) throw documentNotFound();
+        const removed = await repo.deleteDocument(tx, id);
+        await recordAudit(tx, {
+          actorId: actor.id,
+          action: 'document.deleted',
+          entityType: 'document',
+          entityId: id,
+          changes: { title: row.title },
+          ip: actor.ip,
+          at: clock.now(),
+        });
+        return removed;
+      });
+      // The rows are gone; a file that cannot be deleted now only wastes space.
+      for (const key of keys) await deleteQuietly(key);
+    },
     async createFolder(actor: Actor, input: CreateFolderBody): Promise<FolderView> {
       return guardUnique(() =>
         db.forOrg(actor.orgId).withTransaction(async (tx) => {

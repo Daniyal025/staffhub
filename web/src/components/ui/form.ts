@@ -4,4 +4,3 @@ import type { FieldError } from 'react-hook-form';
 export function invalidProps(id: string, error: FieldError | string | undefined) {
   return error ? { 'aria-invalid': true as const, 'aria-describedby': `${id}-error` } : {};
 }
-

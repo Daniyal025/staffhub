@@ -4283,7 +4283,7 @@
         "tags": [
           "Admin: Departments"
         ],
-        "summary": "Delete a department with no members",
+        "summary": "Delete a department with no members and no posts",
         "security": [
           {
             "bearerAuth": []

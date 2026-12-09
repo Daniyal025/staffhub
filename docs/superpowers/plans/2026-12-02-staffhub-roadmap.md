@@ -16,6 +16,8 @@
 > 7 Dec 2026: Plan 04 (sign-up and sandboxes) is built: any organisation can create and verify its own workspace, 24-hour demo sandboxes are available, and all mail goes through a capped outbox.
 >
 > 8 Dec 2026: Plan 05 (lifecycle and operator) is merged. Plan 06 (posts and notifications) is built: each workspace has news and announcements with scheduling, acknowledgements and read statistics, and in-app notifications; demo and sample workspaces come with posts.
+>
+> 9 Dec 2026: Plan 06 is merged. Plan 07 (leave) is built: each workspace has its own leave types, entitlements and public holidays; people request and cancel leave with a live working-day count; line managers or admins approve or reject it; admins list, export and see balances; everyone sees a team calendar of who is away. Demo and sample workspaces come with three months of leave.
 
 The spec covers four subsystems, so it ships as eleven plans. Each plan ends in working, tested software on `main`. Only Plan 01 is written in full now. Each later plan is written in detail when the one before it is merged, so it can use the real interfaces rather than guessed ones. The outlines below fix each plan's scope, its exit criteria and the skills that govern it.
 

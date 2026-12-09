@@ -173,6 +173,9 @@ function queryVariants(key: string): Record<string, string>[] {
  */
 const A_OWNER_NAME = 'Alpha Owner';
 const A_DEPARTMENT_NAME = 'Alpha Front Office';
+const A_LEAVE_TYPE_NAME = 'Alpha Leave';
+const A_HOLIDAY_NAME = 'Alpha Day';
+const A_REQUESTER_NAME = 'Alpha Requester';
 const A_POST_TITLE = 'Alpha Notice';
 const A_NOTIFICATION_TITLE = 'Alpha notice';
 const LIST_MARKERS: Record<string, string> = {
@@ -183,6 +186,17 @@ const LIST_MARKERS: Record<string, string> = {
   'GET /api/v1/admin/users/export.csv': A_OWNER_NAME,
   'GET /api/v1/directory': A_OWNER_NAME,
   'GET /api/v1/departments': A_DEPARTMENT_NAME,
+  'GET /api/v1/leave/types': A_LEAVE_TYPE_NAME,
+  'GET /api/v1/admin/leave/types': A_LEAVE_TYPE_NAME,
+  'GET /api/v1/leave/balances': A_LEAVE_TYPE_NAME,
+  'GET /api/v1/leave/holidays': A_HOLIDAY_NAME,
+  'GET /api/v1/admin/leave/holidays': A_HOLIDAY_NAME,
+  'GET /api/v1/leave/requests': A_OWNER_NAME,
+  'GET /api/v1/leave/calendar': A_OWNER_NAME,
+  'GET /api/v1/leave/approvals': A_REQUESTER_NAME,
+  'GET /api/v1/admin/leave/requests': A_REQUESTER_NAME,
+  'GET /api/v1/admin/leave/entitlements': A_LEAVE_TYPE_NAME,
+  'GET /api/v1/admin/leave/requests/export.csv': A_REQUESTER_NAME,
 };
 
 /** The rows seedBravo creates in each table with org_id, so the side-effect snapshot is not vacuous. */
@@ -480,10 +494,38 @@ beforeAll(async () => {
      values ($1, 'announcement.published', $2, $3, '2026-12-01T08:00:00Z')`,
     [owner.id, A_NOTIFICATION_TITLE, `/posts/${aPosts[0]!.id}`],
   );
+  // A's own leave: a type, a holiday, an entitlement and an approved request for the owner, and a
+  // pending request from another person, so every leave list has something of A's to show.
   const { rows: aLeaveTypes } = await db
     .forOrg(TEST_ORG_ID)
-    .query<{ id: string }>(`insert into leave_types (name) values ('Alpha Leave') returning id`);
-  aRefs = { user: owner.id, department: aDepts[0]!.id, leaveType: aLeaveTypes[0]!.id };
+    .query<{ id: string }>(`insert into leave_types (name) values ($1) returning id`, [
+      A_LEAVE_TYPE_NAME,
+    ]);
+  const aLeaveTypeId = aLeaveTypes[0]!.id;
+  const { user: requester } = await createUser(db, { fullName: A_REQUESTER_NAME });
+  await db.forOrg(TEST_ORG_ID).withTransaction(async (tx) => {
+    await tx.query(`insert into public_holidays (date, name) values ('2026-12-31', $1)`, [
+      A_HOLIDAY_NAME,
+    ]);
+    await tx.query(
+      `insert into leave_entitlements (user_id, leave_type_id, year, days) values ($1, $2, 2026, 12)`,
+      [owner.id, aLeaveTypeId],
+    );
+    await tx.query(
+      `insert into leave_requests
+         (user_id, leave_type_id, start_date, end_date, working_days, reason, status,
+          decided_by, decided_at)
+       values ($1, $2, '2026-12-03', '2026-12-04', 2, 'Alpha break', 'approved', $1,
+               '2026-12-01T10:00:00Z')`,
+      [owner.id, aLeaveTypeId],
+    );
+    await tx.query(
+      `insert into leave_requests (user_id, leave_type_id, start_date, end_date, working_days, reason)
+       values ($1, $2, '2026-12-21', '2026-12-22', 2, 'Alpha trip')`,
+      [requester.id, aLeaveTypeId],
+    );
+  });
+  aRefs = { user: owner.id, department: aDepts[0]!.id, leaveType: aLeaveTypeId };
   b = await seedBravo();
   // An abuse report about B lives outside every organisation; no workspace route may touch it.
   await platform.query(

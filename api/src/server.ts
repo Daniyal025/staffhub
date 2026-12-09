@@ -81,6 +81,7 @@ const announcements = env.LIFECYCLE_JOBS_ENABLED
       clock: systemClock,
       logger,
       intervalMs: env.SCHEDULED_POSTS_INTERVAL_MS,
+      name: 'scheduled-announcements',
       jobs: createScheduledAnnouncementJobs({ platform, db, logger }),
     })
   : null;

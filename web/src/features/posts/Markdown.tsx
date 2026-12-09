@@ -1,39 +1,10 @@
 import ReactMarkdown, { type Components } from 'react-markdown';
-
-const SAFE_PROTOCOLS = new Set(['http:', 'https:', 'mailto:']);
-
-/** Keeps http, https, mailto and in-site links; anything else (javascript:, data:…) becomes no link. */
-export function safeUrl(url: string): string {
-  const trimmed = url.trim();
-  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(trimmed);
-  if (!scheme) return trimmed;
-  return SAFE_PROTOCOLS.has(`${(scheme[1] ?? '').toLowerCase()}:`) ? trimmed : '';
-}
-
-const isExternal = (href: string) => {
-  if (!/^https?:/i.test(href)) return false;
-  try {
-    return new URL(href).origin !== window.location.origin;
-  } catch {
-    return true;
-  }
-};
+import { SafeLink } from '@/components/safe-link';
+import { safeUrl } from '@/lib/safe-url';
 
 const components: Components = {
-  a: ({ href, children }) => {
-    if (!href) return <span>{children}</span>;
-    const external = isExternal(href);
-    return (
-      <a
-        href={href}
-        className="font-semibold text-primary underline"
-        {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-      >
-        {children}
-        {external ? <span className="sr-only"> (opens in a new tab)</span> : null}
-      </a>
-    );
-  },
+  a: ({ href, children }) =>
+    href ? <SafeLink href={href}>{children}</SafeLink> : <span>{children}</span>,
   h1: ({ children }) => <h2 className="mt-6 text-2xl">{children}</h2>,
   h2: ({ children }) => <h2 className="mt-6 text-2xl">{children}</h2>,
   h3: ({ children }) => <h3 className="mt-5 text-xl">{children}</h3>,

@@ -9,6 +9,10 @@ import { VerifyEmailPage } from '@/features/signup/VerifyEmailPage';
 import { TryDemoPage } from '@/features/demo/TryDemoPage';
 import { FeedPage } from '@/features/posts/FeedPage';
 import { PostPage } from '@/features/posts/PostPage';
+import { DirectoryPage } from '@/features/directory/DirectoryPage';
+import { ProfilePage } from '@/features/directory/ProfilePage';
+import { DepartmentsPage } from '@/features/departments/DepartmentsPage';
+import { DepartmentPage } from '@/features/departments/DepartmentPage';
 import { HomePage } from '@/features/home/HomePage';
 import { GetStartedPage } from '@/features/get-started/GetStartedPage';
 import { NotificationsPage } from '@/features/notifications/NotificationsPage';
@@ -65,10 +69,10 @@ export const routes: RouteObject[] = [
                   { path: 'get-started', element: <GetStartedPage /> },
                   { path: 'posts', element: <FeedPage /> },
                   { path: 'posts/:postId', element: <PostPage /> },
-                  page('directory', 'Directory'),
-                  page('directory/:userId', 'Profile'),
-                  page('departments', 'Departments'),
-                  page('departments/:deptSlug', 'Department'),
+                  { path: 'directory', element: <DirectoryPage /> },
+                  { path: 'directory/:userId', element: <ProfilePage /> },
+                  { path: 'departments', element: <DepartmentsPage /> },
+                  { path: 'departments/:deptSlug', element: <DepartmentPage /> },
                   page('leave', 'Leave'),
                   page('leave/new', 'Request leave'),
                   page('leave/requests/:requestId', 'Leave request'),

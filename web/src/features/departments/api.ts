@@ -7,3 +7,11 @@ export function useDepartments() {
     queryFn: async () => unwrap(await api.GET('/api/v1/departments')).items,
   });
 }
+
+export function useDepartment(slug: string) {
+  return useQuery({
+    queryKey: ['department', slug],
+    queryFn: async () =>
+      unwrap(await api.GET('/api/v1/departments/{slug}', { params: { path: { slug } } })),
+  });
+}

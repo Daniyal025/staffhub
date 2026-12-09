@@ -9,6 +9,17 @@ import {
 } from '../src/platform/demo-data/people';
 import { generatePosts } from '../src/platform/demo-data/posts';
 import { generateLeave, seedHolidayDates } from '../src/platform/demo-data/leave';
+import { generateTickets } from '../src/platform/demo-data/tickets';
+import { generateDocuments, samplePdf } from '../src/platform/demo-data/documents';
+import { ALLOWED_TRANSITIONS } from '../src/modules/helpdesk/helpdesk.service';
+import { nextTicketNumber, type TicketStatus } from '../src/modules/helpdesk/helpdesk.repository';
+import { createDocumentsService } from '../src/modules/documents/documents.service';
+import { detectFileType } from '../src/lib/file-type';
+import { dueAtFor } from '../src/lib/sla';
+import { TEMPLATES } from '../src/lib/templates';
+import { createLogger } from '../src/lib/logger';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createLeaveService } from '../src/modules/leave/leave.service';
 import { countWorkingDays, utcToday, yearOf } from '../src/lib/working-days';
 import { FixedClock } from '../src/lib/clock';
@@ -16,7 +27,8 @@ import { createPostFeedService } from '../src/modules/posts/posts.feed.service';
 import { SEED_ORGANIZATIONS, seedOrganization, type SeedOrganizationResult } from '../db/seed/seed';
 import { buildTestApp } from './helpers/app';
 import { getPlatformTestDb, getTestDb, truncateAll } from './helpers/db';
-import { createTestStorage } from './helpers/storage';
+import { testEnv } from './helpers/env';
+import { createTestStorage, TEST_STORAGE_DIR } from './helpers/storage';
 
 const SEED_NOW = new Date('2026-12-08T12:00:00.000Z');
 const DAY_MS = 86_400_000;
@@ -197,16 +209,137 @@ describe('generateLeave', () => {
   });
 });
 
+describe('generateTickets', () => {
+  const people = generatePeople(42);
+  const tickets = generateTickets(42, SEED_NOW, people);
+  const nowMs = SEED_NOW.getTime();
+
+  it('generateTickets is deterministic and keeps the rules', () => {
+    expect(generateTickets(42, SEED_NOW, people)).toEqual(tickets);
+    expect(generateTickets(43, SEED_NOW, people)).not.toEqual(tickets);
+    expect(tickets).toHaveLength(40);
+    const byStatus: Record<string, number> = {};
+    for (const t of tickets) byStatus[t.status] = (byStatus[t.status] ?? 0) + 1;
+    expect(byStatus).toEqual({ open: 10, in_progress: 8, resolved: 12, closed: 10 });
+    expect(tickets.map((t) => t.number)).toEqual(tickets.map((_, i) => 1001 + i));
+    const emails = new Set([...people.map((p) => p.email), DEMO_EMPLOYEE_EMAIL]);
+
+    for (const t of tickets) {
+      const created = t.createdAt.getTime();
+      expect(created).toBeGreaterThanOrEqual(nowMs - 90 * DAY_MS);
+      expect(created).toBeLessThanOrEqual(nowMs - 3_600_000);
+      expect(TEMPLATES.healthcare.helpdeskCategories).toContain(t.categoryName);
+      expect(emails.has(t.requesterEmail)).toBe(true);
+      expect(t.dueAt).toEqual(dueAtFor(t.createdAt, t.priority));
+      const times = [...t.comments.map((c) => c.at), ...t.events.map((e) => e.at)];
+      if (t.resolvedAt) times.push(t.resolvedAt);
+      if (t.ratedAt) times.push(t.ratedAt);
+      for (const at of times) {
+        expect(at.getTime()).toBeGreaterThanOrEqual(created);
+        expect(at.getTime()).toBeLessThanOrEqual(nowMs);
+      }
+
+      expect(t.events[0]).toMatchObject({
+        type: 'created',
+        actorEmail: t.requesterEmail,
+        toValue: t.priority,
+      });
+      let state: TicketStatus = 'open';
+      let assignee: string | null = null;
+      for (const e of t.events.slice(1)) {
+        if (e.type === 'status_changed') {
+          expect(e.fromValue).toBe(state);
+          expect(ALLOWED_TRANSITIONS[state]).toContain(e.toValue);
+          state = e.toValue as TicketStatus;
+        } else if (e.type === 'assigned') {
+          assignee = e.toUserEmail;
+        } else {
+          expect(e.type).toBe('rated');
+          expect(['resolved', 'closed']).toContain(state);
+        }
+      }
+      expect(state).toBe(t.status);
+      expect(assignee).toBe(t.assigneeEmail);
+      const sorted = [...t.events].sort((a, b) => a.at.getTime() - b.at.getTime());
+      expect(sorted).toEqual(t.events);
+
+      if (t.status === 'resolved' || t.status === 'closed') {
+        expect(t.assigneeEmail).toBe(DEMO_ADMIN_EMAIL);
+        expect(t.resolvedAt).not.toBeNull();
+      } else {
+        expect(t.resolvedAt).toBeNull();
+        expect(t.satisfaction).toBeNull();
+      }
+      if (t.status === 'in_progress') expect(t.assigneeEmail).toBe(DEMO_ADMIN_EMAIL);
+      expect(t.satisfaction === null).toBe(t.ratedAt === null);
+      if (t.satisfaction !== null) {
+        expect(t.satisfaction).toBeGreaterThanOrEqual(3);
+        expect(t.satisfaction).toBeLessThanOrEqual(5);
+        expect(t.events.filter((e) => e.type === 'rated')).toHaveLength(1);
+      }
+      expect(t.comments.length).toBeLessThanOrEqual(3);
+      for (const c of t.comments) {
+        expect([t.requesterEmail, DEMO_ADMIN_EMAIL]).toContain(c.authorEmail);
+        if (c.isInternal) expect(c.authorEmail).toBe(DEMO_ADMIN_EMAIL);
+      }
+    }
+
+    const rated = tickets.filter((t) => t.satisfaction !== null).length;
+    expect(rated).toBeGreaterThanOrEqual(10);
+    expect(rated).toBeLessThanOrEqual(20);
+    const unassignedOpen = tickets.filter((t) => t.status === 'open' && !t.assigneeEmail).length;
+    expect(unassignedOpen).toBeGreaterThanOrEqual(3);
+    expect(unassignedOpen).toBeLessThanOrEqual(7);
+
+    const own = tickets.filter((t) => t.requesterEmail === DEMO_EMPLOYEE_EMAIL);
+    expect(own.map((t) => t.status).sort()).toEqual(['in_progress', 'resolved']);
+    const working = own.find((t) => t.status === 'in_progress');
+    expect(working?.comments).toContainEqual(
+      expect.objectContaining({ authorEmail: DEMO_ADMIN_EMAIL, isInternal: false }),
+    );
+    expect(own.find((t) => t.status === 'resolved')?.satisfaction).toBeNull();
+  });
+
+  it('generateDocuments gives four folders, six documents and valid small PDFs', () => {
+    const docs = generateDocuments(42, SEED_NOW);
+    expect(generateDocuments(42, SEED_NOW)).toEqual(docs);
+    expect(docs.folders).toEqual([
+      { name: 'Policies', parentName: null, departmentSlug: null },
+      { name: 'HR policies', parentName: 'Policies', departmentSlug: null },
+      { name: 'IT guides', parentName: null, departmentSlug: 'it-services' },
+      { name: 'People & Culture forms', parentName: null, departmentSlug: 'people-culture' },
+    ]);
+    expect(docs.documents).toHaveLength(6);
+    expect(docs.documents.map((d) => d.versions.length).sort()).toEqual([1, 1, 1, 1, 1, 2]);
+    for (const d of docs.documents) {
+      for (const v of d.versions)
+        expect(v.createdAt.getTime()).toBeLessThanOrEqual(SEED_NOW.getTime());
+    }
+    const pdf = samplePdf('Leave policy (draft) \\ v2');
+    expect(detectFileType(pdf)).toBe('pdf');
+    expect(pdf.length).toBeLessThan(2048);
+    expect(pdf.toString('latin1')).toMatch(/%%EOF\n?$/);
+  });
+});
+
 describe('seedOrganization', () => {
   const platform = getPlatformTestDb();
   const db = getTestDb();
   const demoPassword = 'Seed-Demo-Pass-1!';
+  const storage = createTestStorage();
   let first: SeedOrganizationResult[];
 
   const seedAll = async (): Promise<SeedOrganizationResult[]> => {
     const results: SeedOrganizationResult[] = [];
     for (const org of SEED_ORGANIZATIONS) {
-      results.push(await seedOrganization(platform, db, { ...org, demoPassword, now: SEED_NOW }));
+      results.push(
+        await seedOrganization(platform, db, {
+          ...org,
+          demoPassword,
+          now: SEED_NOW,
+          storage,
+        }),
+      );
     }
     return results;
   };
@@ -251,9 +384,58 @@ describe('seedOrganization', () => {
         leaveTypes: 0,
         holidays: 0,
         leaveRequests: 0,
+        tickets: 0,
+        documents: 0,
+        files: [],
       })),
     );
     expect(await counts()).toEqual(before);
+  });
+
+  it('every seeded document version has its file in storage and it is a PDF', async () => {
+    expect(first.map((r) => [r.tickets, r.documents])).toEqual([
+      [40, 6],
+      [40, 6],
+    ]);
+    const { rows } = await platform.query<{
+      storage_key: string;
+      size_bytes: string;
+      mime: string;
+    }>('select storage_key, size_bytes, mime from document_versions');
+    expect(rows).toHaveLength(14);
+    for (const row of rows) {
+      const body = readFileSync(join(TEST_STORAGE_DIR, row.storage_key));
+      expect(detectFileType(body)).toBe('pdf');
+      expect(body.length).toBe(Number(row.size_bytes));
+      expect(row.mime).toBe('application/pdf');
+    }
+  });
+
+  it('the ticket counter continues after the seeded numbers', async () => {
+    const orgId = first[0]!.orgId;
+    const next = await db.forOrg(orgId).withTransaction((tx) => nextTicketNumber(tx));
+    expect(next).toBe(1041);
+  });
+
+  it('an employee of another department sees no scoped folder', async () => {
+    const orgId = first[0]!.orgId;
+    const service = createDocumentsService({
+      db,
+      clock: new FixedClock(SEED_NOW.toISOString()),
+      storage,
+      logger: createLogger(testEnv),
+    });
+    const { rows } = await platform.query<{ id: string; slug: string }>(
+      `select id, slug from departments where org_id = $1 and slug in ('facilities', 'it-services')`,
+      [orgId],
+    );
+    const dept = (slug: string) => rows.find((r) => r.slug === slug)?.id ?? null;
+    const names = async (departmentId: string | null) =>
+      (
+        await service.listFolders({ orgId, userId: orgId, role: 'employee', departmentId })
+      ).items.map((f) => f.name);
+    expect(await names(dept('facilities'))).toEqual(['HR policies', 'Policies']);
+    expect(await names(dept('it-services'))).toEqual(['HR policies', 'IT guides', 'Policies']);
   });
 
   it('seeding twice creates no new posts', async () => {

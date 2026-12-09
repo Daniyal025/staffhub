@@ -71,6 +71,7 @@ export function createPlatformRouter(deps: PlatformRouterDeps): Router {
     auth,
     seed: seedWorkspace,
     randomSlug: randomSandboxSlug,
+    storage,
   });
   const router = Router();
 

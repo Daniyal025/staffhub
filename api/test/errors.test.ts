@@ -12,9 +12,13 @@ extraRouter.post(
     res.json(req.body);
   },
 );
-extraRouter.get('/search', validate({ query: z.object({ q: z.string().min(2) }) }), (req, res) => {
-  res.json(req.validatedQuery);
-});
+extraRouter.get(
+  '/query-probe',
+  validate({ query: z.object({ q: z.string().min(2) }) }),
+  (req, res) => {
+    res.json(req.validatedQuery);
+  },
+);
 extraRouter.get('/items/:id', (req, res) => {
   res.json({ id: req.params.id });
 });
@@ -66,8 +70,8 @@ describe('problem+json errors', () => {
   });
 
   it('exposes parsed query values as validatedQuery', async () => {
-    await request(app).get('/api/v1/search?q=abc').expect(200, { q: 'abc' });
-    const res = await request(app).get('/api/v1/search?q=a').expect(400);
+    await request(app).get('/api/v1/query-probe?q=abc').expect(200, { q: 'abc' });
+    const res = await request(app).get('/api/v1/query-probe?q=a').expect(400);
     expect(res.body.errors[0].path).toBe('q');
   });
 

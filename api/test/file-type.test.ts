@@ -57,4 +57,25 @@ describe('safeFileName', () => {
     expect(name).toHaveLength(255);
     expect(name.endsWith('.pdf')).toBe(true);
   });
+
+  it('ends the name with the extension of the type its bytes were detected as', () => {
+    expect(safeFileName('payroll.html', 'pdf')).toBe('payroll.html.pdf');
+    expect(safeFileName('report', 'pdf')).toBe('report.pdf');
+    expect(safeFileName('Report.PDF', 'pdf')).toBe('Report.PDF');
+    expect(safeFileName('photo.jpeg', 'jpeg')).toBe('photo.jpeg');
+    expect(safeFileName('photo.JPG', 'jpeg')).toBe('photo.JPG');
+    expect(safeFileName('sheet.xlsx', 'docx')).toBe('sheet.xlsx.docx');
+  });
+
+  it('drops format characters such as a right-to-left override', () => {
+    expect(safeFileName('invoice‮fdp.exe', 'pdf')).toBe('invoicefdp.exe.pdf');
+    expect(safeFileName('a​b﻿.png', 'png')).toBe('ab.png');
+  });
+
+  it('keeps the detected extension when it cuts a long name', () => {
+    const name = safeFileName(`${'a'.repeat(300)}.txt`, 'pdf');
+    expect(name).toHaveLength(255);
+    expect(name.endsWith('.txt.pdf')).toBe(false);
+    expect(name.endsWith('.pdf')).toBe(true);
+  });
 });

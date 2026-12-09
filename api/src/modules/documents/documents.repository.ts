@@ -108,21 +108,44 @@ export async function renameFolder(q: Queryable, id: string, name: string): Prom
   await q.query(`update document_folders set name = $2 where id = $1`, [id, name]);
 }
 
-/** Sets the department of a folder, every folder below it, and all their documents. */
+const SUBTREE_SQL = `with recursive tree as (
+     select id from document_folders where id = $1
+     union all
+     select f.id from document_folders f join tree t on f.parent_id = t.id
+   )`;
+
+/**
+ * Sets the department of a folder, every folder below it, and all their documents.
+ *
+ * Filing a document share-locks its folder and creating a subfolder locks its parent, so once every
+ * folder in the tree is locked here nothing new can join it. Each statement under READ COMMITTED
+ * sees what committed before it started, so the tree is locked again until it stops growing (a
+ * subfolder created while waiting appears in the next pass), and the updates then run as fresh
+ * statements that see every document and folder filed before the locks were taken.
+ */
 export async function setSubtreeDepartment(
   q: Queryable,
   id: string,
   departmentId: string | null,
 ): Promise<void> {
+  let locked = '';
+  for (;;) {
+    const { rows } = await q.query<{ id: string }>(
+      `${SUBTREE_SQL}
+       select id from document_folders where id in (select id from tree) order by id for update`,
+      [id],
+    );
+    const ids = rows.map((r) => r.id).join(',');
+    if (ids === locked) break;
+    locked = ids;
+  }
   await q.query(
-    `with recursive tree as (
-       select id from document_folders where id = $1
-       union all
-       select f.id from document_folders f join tree t on f.parent_id = t.id
-     ),
-     folders as (
-       update document_folders set department_id = $2 where id in (select id from tree)
-     )
+    `${SUBTREE_SQL}
+     update document_folders set department_id = $2 where id in (select id from tree)`,
+    [id, departmentId],
+  );
+  await q.query(
+    `${SUBTREE_SQL}
      update documents set department_id = $2 where folder_id in (select id from tree)`,
     [id, departmentId],
   );

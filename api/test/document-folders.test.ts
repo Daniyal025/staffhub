@@ -1,4 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
+import type { Queryable } from '../src/db/db';
+import * as repo from '../src/modules/documents/documents.repository';
 import type { Express } from 'express';
 import { FixedClock } from '../src/lib/clock';
 import type { UserRow } from '../src/modules/users/users.types';
@@ -189,5 +192,92 @@ describe('document folders', () => {
     await post({ name: 'Mine' }, erin).expect(403);
     await patch(f.id, { name: 'Mine' }, erin).expect(403);
     await del(f.id, erin).expect(403);
+  });
+});
+
+describe('re-scoping a folder while something is added deeper in its tree', () => {
+  /**
+   * Runs `first` in a transaction up to its `hold`, starts `second` (which blocks on first's lock),
+   * then lets first commit and waits for both.
+   */
+  async function race(
+    first: (tx: Queryable) => Promise<void>,
+    second: (tx: Queryable) => Promise<void>,
+  ): Promise<void> {
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let ready = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      ready = resolve;
+    });
+    const one = scoped.withTransaction(async (tx) => {
+      await first(tx);
+      ready();
+      await gate;
+    });
+    await held;
+    const two = scoped.withTransaction(second);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    release();
+    await Promise.all([one, two]);
+  }
+
+  async function tree(): Promise<{ top: string; sub: string }> {
+    const { rows: top } = await scoped.query<{ id: string }>(
+      `insert into document_folders (name) values ('Top') returning id`,
+    );
+    const { rows: sub } = await scoped.query<{ id: string }>(
+      `insert into document_folders (name, parent_id) values ('Sub', $1) returning id`,
+      [top[0]!.id],
+    );
+    return { top: top[0]!.id, sub: sub[0]!.id };
+  }
+
+  const rescope = (top: string) => async (tx: Queryable) => {
+    await repo.lockFolder(tx, top);
+    await repo.setSubtreeDepartment(tx, top, hrDept);
+  };
+
+  it('a document filed in a subfolder at the same moment takes the new department', async () => {
+    const { top, sub } = await tree();
+    await race(async (tx) => {
+      const folder = await repo.shareLockFolder(tx, sub);
+      await repo.insertDocument(tx, {
+        id: randomUUID(),
+        folderId: sub,
+        departmentId: folder?.departmentId ?? null,
+        title: 'Salaries',
+        description: '',
+        createdBy: admin.id,
+        at: clock.now(),
+      });
+    }, rescope(top));
+    const { rows } = await scoped.query<{ dept: string | null }>(
+      `select department_id as dept from documents where title = 'Salaries'`,
+    );
+    expect(rows).toEqual([{ dept: hrDept }]);
+  });
+
+  it('a subfolder created below a subfolder at the same moment takes the new department', async () => {
+    const { top, sub } = await tree();
+    await race(async (tx) => {
+      const parent = await repo.lockFolder(tx, sub);
+      await repo.insertFolder(tx, {
+        name: 'Deep',
+        parentId: sub,
+        departmentId: parent?.departmentId ?? null,
+        at: clock.now(),
+      });
+    }, rescope(top));
+    const { rows } = await scoped.query<{ name: string; dept: string | null }>(
+      `select name, department_id as dept from document_folders order by name`,
+    );
+    expect(rows).toEqual([
+      { name: 'Deep', dept: hrDept },
+      { name: 'Sub', dept: hrDept },
+      { name: 'Top', dept: hrDept },
+    ]);
   });
 });

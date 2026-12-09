@@ -47,17 +47,26 @@ export function detectFileType(buf: Buffer): FileType | null {
 
 const MAX_FILE_NAME = 255;
 
+/** Extensions a name may already end in for each type; others get the stored extension added. */
+const NAME_EXTENSIONS: Partial<Record<FileType, string[]>> = { jpeg: ['jpg', 'jpeg'] };
+
 /**
  * The name a stored file is shown and downloaded under: the last path part of what the client sent,
- * without control characters, at most 255 characters with its extension kept.
+ * without control or format characters (such as a right-to-left override), ending in the extension
+ * of the type its bytes were detected as (added when the name ends in another), and at most 255
+ * characters with that extension kept.
  */
 export function safeFileName(name: string | undefined, type: FileType): string {
   const extension = FILE_TYPES[type].extension;
   const parts = (name ?? '').split(/[/\\]/);
-  const base = (parts[parts.length - 1] ?? '').replace(/\p{Cc}/gu, '').trim();
+  const base = (parts[parts.length - 1] ?? '').replace(/[\p{Cc}\p{Cf}]/gu, '').trim();
   if (!base) return `file.${extension}`;
-  if (base.length <= MAX_FILE_NAME) return base;
   const dot = base.lastIndexOf('.');
-  const suffix = dot > 0 && base.length - dot <= 16 ? base.slice(dot) : '';
-  return base.slice(0, MAX_FILE_NAME - suffix.length) + suffix;
+  const current = dot > 0 ? base.slice(dot + 1).toLowerCase() : '';
+  const named = (NAME_EXTENSIONS[type] ?? [extension]).includes(current)
+    ? base
+    : `${base}.${extension}`;
+  if (named.length <= MAX_FILE_NAME) return named;
+  const suffix = named.slice(named.lastIndexOf('.'));
+  return named.slice(0, MAX_FILE_NAME - suffix.length) + suffix;
 }

@@ -205,6 +205,9 @@ const BRAVO_ROW_COUNTS: Record<string, number> = {
   audit_log: 1,
   department_links: 1,
   departments: 1,
+  document_folders: 1,
+  document_versions: 1,
+  documents: 1,
   email_outbox: 1,
   leave_entitlements: 1,
   leave_requests: 1,
@@ -215,6 +218,12 @@ const BRAVO_ROW_COUNTS: Record<string, number> = {
   posts: 1,
   public_holidays: 1,
   refresh_tokens: 1,
+  ticket_attachments: 1,
+  ticket_categories: 1,
+  ticket_comments: 1,
+  ticket_counters: 1,
+  ticket_events: 1,
+  tickets: 1,
   users: 3,
 };
 
@@ -240,6 +249,13 @@ interface Bravo {
   entitlementId: string;
   holidayId: string;
   leaveRequestId: string;
+  ticketCategoryId: string;
+  ticketId: string;
+  ticketCommentId: string;
+  ticketAttachmentId: string;
+  folderId: string;
+  documentId: string;
+  documentVersionId: string;
 }
 
 let b: Bravo;
@@ -343,6 +359,51 @@ async function seedBravo(): Promise<Bravo> {
        values ($1, $2, '2026-12-14', '2026-12-15', 2, 'Bravo trip') returning id`,
       [report.user.id, leaveType.rows[0]!.id],
     );
+    const ticketCategory = await tx.query<{ id: string }>(
+      `insert into ticket_categories (name, position) values ('Bravo IT', 0) returning id`,
+    );
+    await tx.query(`insert into ticket_counters (last_number) values (1001)`);
+    const ticket = await tx.query<{ id: string }>(
+      `insert into tickets
+         (number, requester_id, assignee_id, category_id, priority, subject, description, due_at)
+       values (1001, $1, $2, $3, 'medium', 'Bravo printer', 'Bravo jam', '2026-12-05T09:00:00Z')
+       returning id`,
+      [report.user.id, admin.user.id, ticketCategory.rows[0]!.id],
+    );
+    const ticketId = ticket.rows[0]!.id;
+    const ticketComment = await tx.query<{ id: string }>(
+      `insert into ticket_comments (ticket_id, author_id, body) values ($1, $2, 'Bravo reply')
+       returning id`,
+      [ticketId, admin.user.id],
+    );
+    await tx.query(
+      `insert into ticket_events (ticket_id, actor_id, type, to_value)
+       values ($1, $2, 'created', 'medium')`,
+      [ticketId, report.user.id],
+    );
+    const ticketAttachment = await tx.query<{ id: string }>(
+      `insert into ticket_attachments (ticket_id, storage_key, file_name, mime, size_bytes, uploaded_by)
+       values ($1, $2, 'bravo.pdf', 'application/pdf', 10, $3) returning id`,
+      [ticketId, `orgs/${org.id}/tickets/${ticketId}/seed.pdf`, report.user.id],
+    );
+    const folder = await tx.query<{ id: string }>(
+      `insert into document_folders (name) values ('Bravo Policies') returning id`,
+    );
+    const document = await tx.query<{ id: string }>(
+      `insert into documents (folder_id, title, created_by) values ($1, 'Bravo Handbook', $2)
+       returning id`,
+      [folder.rows[0]!.id, admin.user.id],
+    );
+    const documentVersion = await tx.query<{ id: string }>(
+      `insert into document_versions
+         (document_id, version_no, storage_key, file_name, mime, size_bytes, uploaded_by)
+       values ($1, 1, $2, 'bravo.pdf', 'application/pdf', 10, $3) returning id`,
+      [
+        document.rows[0]!.id,
+        `orgs/${org.id}/documents/${document.rows[0]!.id}/seed.pdf`,
+        admin.user.id,
+      ],
+    );
     await enqueueEmail(
       tx,
       {
@@ -370,6 +431,13 @@ async function seedBravo(): Promise<Bravo> {
       entitlementId: entitlement.rows[0]!.id,
       holidayId: holiday.rows[0]!.id,
       leaveRequestId: leaveRequest.rows[0]!.id,
+      ticketCategoryId: ticketCategory.rows[0]!.id,
+      ticketId,
+      ticketCommentId: ticketComment.rows[0]!.id,
+      ticketAttachmentId: ticketAttachment.rows[0]!.id,
+      folderId: folder.rows[0]!.id,
+      documentId: document.rows[0]!.id,
+      documentVersionId: documentVersion.rows[0]!.id,
     };
   });
 }
@@ -384,7 +452,7 @@ async function snapshotBravo(): Promise<Record<string, unknown>> {
   const snapshot: Record<string, unknown> = {};
   for (const { table } of tables) {
     const { rows } = await platform.query<{ rows: unknown }>(
-      `select coalesce(jsonb_agg(to_jsonb(t) order by t.id), '[]'::jsonb) as rows
+      `select coalesce(jsonb_agg(to_jsonb(t) order by to_jsonb(t)::text), '[]'::jsonb) as rows
          from "${table}" t where t.org_id = $1`,
       [b.orgId],
     );
@@ -548,6 +616,13 @@ beforeAll(async () => {
     b.entitlementId,
     b.holidayId,
     b.leaveRequestId,
+    b.ticketCategoryId,
+    b.ticketId,
+    b.ticketCommentId,
+    b.ticketAttachmentId,
+    b.folderId,
+    b.documentId,
+    b.documentVersionId,
   ];
   before = await snapshotBravo();
   const { organizations, ...tables } = before;

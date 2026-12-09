@@ -17,6 +17,15 @@ const TENANT_TABLES = [
   'leave_entitlements',
   'public_holidays',
   'leave_requests',
+  'ticket_categories',
+  'ticket_counters',
+  'tickets',
+  'ticket_comments',
+  'ticket_events',
+  'ticket_attachments',
+  'document_folders',
+  'documents',
+  'document_versions',
 ];
 
 /**
@@ -51,6 +60,8 @@ interface OrgRows {
   userId: string;
   postId: string;
   leaveTypeId: string;
+  ticketCategoryId: string;
+  folderId: string;
 }
 
 let a: OrgRows;
@@ -121,7 +132,55 @@ async function seedOrg(slug: string): Promise<OrgRows> {
        values ($1, $2, '2026-12-14', '2026-12-15', 2)`,
       [userId, leaveTypeId],
     );
-    return { orgId: org.id, departmentId, userId, postId, leaveTypeId };
+    const category = await tx.query<{ id: string }>(
+      `insert into ticket_categories (name, position) values ('IT', 0) returning id`,
+    );
+    const ticketCategoryId = category.rows[0]!.id;
+    await tx.query(`insert into ticket_counters (last_number) values (1001)`);
+    const ticket = await tx.query<{ id: string }>(
+      `insert into tickets (number, requester_id, category_id, priority, subject, description, due_at)
+       values (1001, $1, $2, 'medium', 'Printer', 'It jams', now() + interval '3 days')
+       returning id`,
+      [userId, ticketCategoryId],
+    );
+    const ticketId = ticket.rows[0]!.id;
+    await tx.query(
+      `insert into ticket_comments (ticket_id, author_id, body) values ($1, $2, 'On it')`,
+      [ticketId, userId],
+    );
+    await tx.query(
+      `insert into ticket_events (ticket_id, actor_id, type, to_value) values ($1, $2, 'created', 'medium')`,
+      [ticketId, userId],
+    );
+    await tx.query(
+      `insert into ticket_attachments (ticket_id, storage_key, file_name, mime, size_bytes, uploaded_by)
+       values ($1, $2, 'a.pdf', 'application/pdf', 10, $3)`,
+      [ticketId, `orgs/${org.id}/tickets/${ticketId}/a.pdf`, userId],
+    );
+    const folder = await tx.query<{ id: string }>(
+      `insert into document_folders (name, department_id) values ('Policies', $1) returning id`,
+      [departmentId],
+    );
+    const folderId = folder.rows[0]!.id;
+    const document = await tx.query<{ id: string }>(
+      `insert into documents (folder_id, department_id, title, created_by)
+       values ($1, $2, 'Handbook', $3) returning id`,
+      [folderId, departmentId, userId],
+    );
+    await tx.query(
+      `insert into document_versions (document_id, version_no, storage_key, file_name, mime, size_bytes, uploaded_by)
+       values ($1, 1, $2, 'h.pdf', 'application/pdf', 10, $3)`,
+      [document.rows[0]!.id, `orgs/${org.id}/documents/${document.rows[0]!.id}/h.pdf`, userId],
+    );
+    return {
+      orgId: org.id,
+      departmentId,
+      userId,
+      postId,
+      leaveTypeId,
+      ticketCategoryId,
+      folderId,
+    };
   });
 }
 
@@ -645,6 +704,49 @@ describe('tenancy', () => {
     expect(
       rows.some((row) => row.user_id === b.userId || row.leave_type_id === b.leaveTypeId),
     ).toBe(false);
+  });
+
+  it('two tickets in one workspace get distinct numbers; each workspace starts at 1001', async () => {
+    const next = (orgId: string) =>
+      db
+        .forOrg(orgId)
+        .query<{ last_number: number }>(
+          `insert into ticket_counters (last_number) values (1001)
+           on conflict (org_id) do update set last_number = ticket_counters.last_number + 1
+           returning last_number`,
+        )
+        .then((r) => r.rows[0]!.last_number);
+    // seedOrg already took 1001 in both; clear the counters to start fresh.
+    await owner.query('delete from ticket_counters');
+    expect([await next(a.orgId), await next(a.orgId)]).toEqual([1001, 1002]);
+    expect(await next(b.orgId)).toBe(1001);
+  });
+
+  it("a ticket cannot point at another workspace's category", async () => {
+    await expect(
+      db.forOrg(a.orgId).query(
+        `insert into tickets (number, requester_id, category_id, priority, subject, description, due_at)
+         values (2000, $1, $2, 'low', 'Smuggled', 'x', now())`,
+        [a.userId, b.ticketCategoryId],
+      ),
+    ).rejects.toMatchObject({ code: '23503' });
+  });
+
+  it('a folder name is unique per parent, including at the root', async () => {
+    const scoped = db.forOrg(a.orgId);
+    await scoped.query(`insert into document_folders (name) values ('Guides')`);
+    await expect(
+      scoped.query(`insert into document_folders (name) values ('guides')`),
+    ).rejects.toMatchObject({ code: '23505', constraint: 'document_folders_name_key' });
+    const other = await scoped.query<{ id: string }>(
+      `insert into document_folders (name) values ('Forms') returning id`,
+    );
+    await scoped.query(`insert into document_folders (name, parent_id) values ('Guides', $1)`, [
+      other.rows[0]!.id,
+    ]);
+    await scoped.query(`insert into document_folders (name, parent_id) values ('Guides', $1)`, [
+      a.folderId,
+    ]);
   });
 
   it('deleting a manager nulls manager_id but keeps org_id', async () => {

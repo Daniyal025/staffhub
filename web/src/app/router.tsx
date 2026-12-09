@@ -7,6 +7,8 @@ import { CheckEmailPage } from '@/features/signup/CheckEmailPage';
 import { SignupPage } from '@/features/signup/SignupPage';
 import { VerifyEmailPage } from '@/features/signup/VerifyEmailPage';
 import { TryDemoPage } from '@/features/demo/TryDemoPage';
+import { FeedPage } from '@/features/posts/FeedPage';
+import { PostPage } from '@/features/posts/PostPage';
 import { HomePage } from '@/features/home/HomePage';
 import { GetStartedPage } from '@/features/get-started/GetStartedPage';
 import { NotificationsPage } from '@/features/notifications/NotificationsPage';
@@ -61,8 +63,8 @@ export const routes: RouteObject[] = [
                 children: [
                   { path: 'home', element: <HomePage /> },
                   { path: 'get-started', element: <GetStartedPage /> },
-                  page('posts', 'News'),
-                  page('posts/:postId', 'Post'),
+                  { path: 'posts', element: <FeedPage /> },
+                  { path: 'posts/:postId', element: <PostPage /> },
                   page('directory', 'Directory'),
                   page('directory/:userId', 'Profile'),
                   page('departments', 'Departments'),

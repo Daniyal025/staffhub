@@ -359,6 +359,46 @@ describe('reading and cancelling a request', () => {
     expect(forAdmin.map((r) => r.user_id)).toEqual([owner.id]);
   });
 
+  it('an admin nobody else can decide for is approved at once, audited; with another admin it stays pending', async () => {
+    // Ada is the only active admin and has no manager: nobody else could ever decide her leave.
+    await db
+      .forOrg(TEST_ORG_ID)
+      .query(`update users set is_active = false where role in ('admin', 'owner') and id <> $1`, [
+        admin.id,
+      ]);
+    const alone = await submitOk({ startDate: '2026-12-14', endDate: '2026-12-15' }, admin);
+    expect(alone.status).toBe('approved');
+    const { rows } = await db.forOrg(TEST_ORG_ID).query<{
+      decided_by: string;
+      decided_at: Date;
+      decision_note: string;
+    }>('select decided_by, decided_at, decision_note from leave_requests where id = $1', [alone.id]);
+    expect(rows[0]).toEqual({
+      decided_by: admin.id,
+      decided_at: new Date(NOW),
+      decision_note: 'Approved automatically: nobody else can decide this request',
+    });
+    const { rows: audit } = await db
+      .forOrg(TEST_ORG_ID)
+      .query<{ actor_id: string; action: string }>(
+        'select actor_id, action from audit_log where entity_id = $1',
+        [alone.id],
+      );
+    expect(audit).toEqual([{ actor_id: admin.id, action: 'leave_request.approved' }]);
+    // Approved leave is not counted twice: 10 entitled, 2 approved, none pending.
+    const balances = await get(`${BASE}/balances`, admin).expect(200);
+    expect(
+      (balances.body as { items: { leaveType: { id: string }; available: number }[] }).items.find(
+        (b) => b.leaveType.id === annual,
+      )?.available,
+    ).toBe(8);
+
+    // Once another admin exists, the request waits for them.
+    await createUser(db, { role: 'admin', email: 'bea@staffhub.test' });
+    const waiting = await submitOk({ startDate: '2026-12-16', endDate: '2026-12-16' }, admin);
+    expect(waiting.status).toBe('pending');
+  });
+
   it('cancel works while pending, and for approved leave that has not started; otherwise 409 LEAVE_INVALID_TRANSITION', async () => {
     const pending = await submitOk({ startDate: '2026-12-14', endDate: '2026-12-14' });
     const cancelled = await post(`${BASE}/requests/${pending.id}/cancel`, {}).expect(200);

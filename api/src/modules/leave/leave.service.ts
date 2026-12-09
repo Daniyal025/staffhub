@@ -63,6 +63,9 @@ export function canDecide(viewer: Pick<Viewer, 'userId' | 'role'>, row: Authorit
   return row.userId !== viewer.userId && canSee(viewer, row);
 }
 
+/** The note on a request approved at submit because nobody else could decide it. */
+export const AUTO_APPROVAL_NOTE = 'Approved automatically: nobody else can decide this request';
+
 export const requestNotFound = (): AppError =>
   new AppError(404, 'NOT_FOUND', 'Leave request not found');
 
@@ -310,7 +313,12 @@ export function createLeaveService({ db, clock, storage }: Deps) {
       };
     },
 
-    async submit(viewer: Viewer, input: SubmitLeaveBody): Promise<LeaveRequestView> {
+    /**
+     * Submits a request. An admin or owner with no active manager and no other active admin has
+     * nobody who could ever decide it (spec §6.2: admins always decide, never their own), so the
+     * request is approved at once, audited with them as the actor.
+     */
+    async submit(viewer: Decider, input: SubmitLeaveBody): Promise<LeaveRequestView> {
       return db.forOrg(viewer.orgId).withTransaction(async (tx) => {
         // One person's leave writes run one at a time, so no two can overdraw a balance.
         await lockUser(tx, viewer.userId, 'update');
@@ -349,8 +357,30 @@ export function createLeaveService({ db, clock, storage }: Deps) {
         });
         const row = await repo.findRequest(tx, id);
         if (!row) throw requestNotFound();
-        await notifyApprovers(tx, row, now);
-        return view(viewer, row);
+        const approvers = await repo.approverIdsFor(tx, row.userId, row.managerId);
+        if (approvers.length > 0 || !isAdmin(viewer.role)) {
+          await notifyApprovers(tx, row, now);
+          return view(viewer, row);
+        }
+        await repo.setRequestStatus(tx, id, {
+          status: 'approved',
+          decidedBy: viewer.userId,
+          note: AUTO_APPROVAL_NOTE,
+          at: now,
+        });
+        await recordAudit(tx, {
+          actorId: viewer.userId,
+          action: 'leave_request.approved',
+          entityType: 'leave_request',
+          entityId: id,
+          changes: {
+            before: { status: 'pending' },
+            after: { status: 'approved', note: AUTO_APPROVAL_NOTE },
+          },
+          ip: viewer.ip,
+          at: now,
+        });
+        return reload(tx, viewer, id);
       });
     },
 

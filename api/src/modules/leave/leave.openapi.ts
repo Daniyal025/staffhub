@@ -260,11 +260,11 @@ registry.registerPath({
   path: `${LEAVE}/requests`,
   tags,
   summary: 'Request leave',
-  description: `The request is pending and its approvers are notified: the line manager, or the admins and owner when there is no active manager. ${RULES} Overlapping your own pending or approved leave answers 409 LEAVE_OVERLAP; for a type that tracks a balance, more days than are available (counting pending) answers 422 LEAVE_INSUFFICIENT_BALANCE.`,
+  description: `The request is pending and its approvers are notified: the line manager, or the admins and owner when there is no active manager. An admin or owner whom nobody else could decide for (no active manager, no other active admin) is approved at once, audited. ${RULES} Overlapping your own pending or approved leave answers 409 LEAVE_OVERLAP; for a type that tracks a balance, more days than are available (counting pending) answers 422 LEAVE_INSUFFICIENT_BALANCE.`,
   security,
   request: { body: body(submitLeaveBody) },
   responses: {
-    201: { description: 'The pending request', ...json(leaveRequestSchema) },
+    201: { description: 'The new request', ...json(leaveRequestSchema) },
     ...problemResponses(400, 401, 409, 422),
   },
 });

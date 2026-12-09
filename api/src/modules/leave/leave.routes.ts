@@ -65,7 +65,7 @@ export function createLeaveRouter({ env, db, clock, service }: Deps): Router {
   });
 
   router.post('/requests', validate({ body: submitLeaveBody }), async (req, res) => {
-    res.status(201).json(await service.submit(viewerOf(req), req.body as SubmitLeaveBody));
+    res.status(201).json(await service.submit(deciderOf(req), req.body as SubmitLeaveBody));
   });
 
   router.get('/requests/:id', validate({ params: idParams }), async (req, res) => {

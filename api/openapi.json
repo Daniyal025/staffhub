@@ -8537,7 +8537,7 @@
           "Leave"
         ],
         "summary": "Request leave",
-        "description": "The request is pending and its approvers are notified: the line manager, or the admins and owner when there is no active manager. Dates are YYYY-MM-DD. A request starts at most 30 days ago, ends at most 365 days ahead, stays within one calendar year, and a half day is a single date. A range with no working days answers 422. Overlapping your own pending or approved leave answers 409 LEAVE_OVERLAP; for a type that tracks a balance, more days than are available (counting pending) answers 422 LEAVE_INSUFFICIENT_BALANCE.",
+        "description": "The request is pending and its approvers are notified: the line manager, or the admins and owner when there is no active manager. An admin or owner whom nobody else could decide for (no active manager, no other active admin) is approved at once, audited. Dates are YYYY-MM-DD. A request starts at most 30 days ago, ends at most 365 days ahead, stays within one calendar year, and a half day is a single date. A range with no working days answers 422. Overlapping your own pending or approved leave answers 409 LEAVE_OVERLAP; for a type that tracks a balance, more days than are available (counting pending) answers 422 LEAVE_INSUFFICIENT_BALANCE.",
         "security": [
           {
             "bearerAuth": []
@@ -8580,7 +8580,7 @@
         },
         "responses": {
           "201": {
-            "description": "The pending request",
+            "description": "The new request",
             "content": {
               "application/json": {
                 "schema": {

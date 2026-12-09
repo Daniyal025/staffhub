@@ -11,6 +11,7 @@ import { departmentSlug, TEMPLATES } from '../../lib/templates';
 import { parseOrgToken, sha256Hex } from '../../lib/tokens';
 import type { AuthResult, AuthService } from '../../modules/auth/auth.service';
 import { insertDepartment } from '../../modules/departments/departments.repository';
+import { insertTicketCategory } from '../../modules/helpdesk/helpdesk.repository';
 import { insertLeaveType } from '../../modules/leave/leave.repository';
 import { touchLastActive } from '../../modules/organization/organization.repository';
 import {
@@ -178,6 +179,9 @@ export function createSignupService(deps: SignupDeps): SignupService {
           }
           for (const { name, ...leaveType } of TEMPLATES[input.template].leaveTypes) {
             await insertLeaveType(tx, { name, ...leaveType });
+          }
+          for (const [position, name] of TEMPLATES[input.template].helpdeskCategories.entries()) {
+            await insertTicketCategory(tx, { name, position, at: clock.now() });
           }
           await passwordTokens.issue(tx, org.id, owner, 'verify_email');
           await recordAudit(tx, {

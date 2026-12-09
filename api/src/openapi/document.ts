@@ -16,6 +16,7 @@ import '../modules/sandbox/sandbox.openapi';
 import '../modules/notifications/notifications.openapi';
 import '../modules/posts/posts.openapi';
 import '../modules/leave/leave.openapi';
+import '../modules/helpdesk/helpdesk.openapi';
 import '../platform/platform.openapi';
 import '../platform/operator/operator.openapi';
 import '../platform/abuse/abuse.openapi';

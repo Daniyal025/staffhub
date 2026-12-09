@@ -34,13 +34,14 @@ const B_EMAIL_DOMAIN = '@bravo.test';
 const B_REF = '<b-id>';
 
 /** Body fields that hold ids, and the kind of B row each one must point at. */
-type IdKind = 'user' | 'department' | 'leaveType';
+type IdKind = 'user' | 'department' | 'leaveType' | 'ticketCategory';
 const ID_FIELDS: Record<string, IdKind> = {
   departmentId: 'department',
   managerId: 'user',
   headUserId: 'user',
   userId: 'user',
   leaveTypeId: 'leaveType',
+  categoryId: 'ticketCategory',
 };
 
 /** Minimal valid bodies, by `METHOD template`. null means the route takes no body. */
@@ -79,6 +80,8 @@ const VALID_BODIES: Record<string, Record<string, unknown> | null> = {
   'PUT /api/v1/admin/posts/{id}/cover': {},
   'PATCH /api/v1/admin/leave/types/{id}': { name: 'Changed by the sweep' },
   'DELETE /api/v1/admin/leave/types/{id}': null,
+  'PATCH /api/v1/admin/helpdesk/categories/{id}': { name: 'Changed by the sweep' },
+  'DELETE /api/v1/admin/helpdesk/categories/{id}': null,
   'PATCH /api/v1/admin/leave/holidays/{id}': { name: 'Changed by the sweep' },
   'DELETE /api/v1/admin/leave/holidays/{id}': null,
   'PUT /api/v1/admin/leave/entitlements': {
@@ -108,6 +111,10 @@ const SKIP = new Map<string, string>([
   ['DELETE /api/v1/me', "deletes only the caller's own account; takes no ids"],
   ['POST /api/v1/sandbox/persona', 'self-scoped, takes no ids'],
   ['POST /api/v1/admin/leave/types', "creates a type in the caller's own workspace; takes no ids"],
+  [
+    'POST /api/v1/admin/helpdesk/categories',
+    "creates a category in the caller's own workspace; takes no ids",
+  ],
   [
     'POST /api/v1/admin/leave/holidays',
     "creates a holiday in the caller's own workspace; takes no ids",
@@ -174,6 +181,7 @@ function queryVariants(key: string): Record<string, string>[] {
 const A_OWNER_NAME = 'Alpha Owner';
 const A_DEPARTMENT_NAME = 'Alpha Front Office';
 const A_LEAVE_TYPE_NAME = 'Alpha Leave';
+const A_CATEGORY_NAME = 'Alpha IT';
 const A_HOLIDAY_NAME = 'Alpha Day';
 const A_REQUESTER_NAME = 'Alpha Requester';
 const A_POST_TITLE = 'Alpha Notice';
@@ -570,6 +578,11 @@ beforeAll(async () => {
       A_LEAVE_TYPE_NAME,
     ]);
   const aLeaveTypeId = aLeaveTypes[0]!.id;
+  const { rows: aCategories } = await db
+    .forOrg(TEST_ORG_ID)
+    .query<{ id: string }>(`insert into ticket_categories (name) values ($1) returning id`, [
+      A_CATEGORY_NAME,
+    ]);
   const { user: requester } = await createUser(db, { fullName: A_REQUESTER_NAME });
   await db.forOrg(TEST_ORG_ID).withTransaction(async (tx) => {
     await tx.query(`insert into public_holidays (date, name) values ('2026-12-31', $1)`, [
@@ -593,7 +606,12 @@ beforeAll(async () => {
       [requester.id, aLeaveTypeId],
     );
   });
-  aRefs = { user: owner.id, department: aDepts[0]!.id, leaveType: aLeaveTypeId };
+  aRefs = {
+    user: owner.id,
+    department: aDepts[0]!.id,
+    leaveType: aLeaveTypeId,
+    ticketCategory: aCategories[0]!.id,
+  };
   b = await seedBravo();
   // An abuse report about B lives outside every organisation; no workspace route may touch it.
   await platform.query(

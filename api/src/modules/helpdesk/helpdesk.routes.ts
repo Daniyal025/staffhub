@@ -3,6 +3,7 @@ import type { Env } from '../../config/env';
 import type { Db } from '../../db/db';
 import type { Clock } from '../../lib/clock';
 import { authOf, createRequireAuth } from '../../middleware/auth';
+import { createFileUpload } from '../../middleware/upload';
 import { validate } from '../../middleware/validate';
 import type { HelpdeskViewer } from './helpdesk.presenter';
 import {
@@ -76,6 +77,23 @@ export function createHelpdeskRouter({ env, db, clock, service }: Deps): Router 
   router.get('/tickets/:id/events', validate({ params: idParams }), async (req, res) => {
     res.json(await service.listEvents(helpdeskViewerOf(req), idOf(req.params)));
   });
+
+  router.get('/tickets/:id/attachments', validate({ params: idParams }), async (req, res) => {
+    res.json(await service.listAttachments(helpdeskViewerOf(req), idOf(req.params)));
+  });
+
+  router.post(
+    '/tickets/:id/attachments',
+    validate({ params: idParams }),
+    createFileUpload('file', { textFields: 0 }),
+    async (req, res) => {
+      res
+        .status(201)
+        .json(
+          await service.addAttachment(helpdeskViewerOf(req), idOf(req.params), req.file ?? null),
+        );
+    },
+  );
 
   router.post('/tickets/:id/reopen', validate({ params: idParams }), async (req, res) => {
     res.json(await service.changeOwnStatus(helpdeskViewerOf(req), idOf(req.params), 'open'));

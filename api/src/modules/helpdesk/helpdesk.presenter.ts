@@ -2,8 +2,10 @@ import type { Clock } from '../../lib/clock';
 import type { Role } from '../../lib/tokens';
 import { isOverdue, ticketReference, type Priority } from '../../lib/sla';
 import type { FileStorage } from '../../lib/storage';
+import { DOWNLOAD_URL_TTL_SECONDS } from '../files/storage-quota';
 import { presentUserSummary, type UserSummary } from '../users/user-presenter';
 import type {
+  TicketAttachmentRow,
   TicketCategoryRow,
   TicketCommentRow,
   TicketEventRow,
@@ -159,5 +161,32 @@ export function presentEvent(deps: PresenterDeps, row: TicketEventRow): TicketEv
     from: row.from,
     to: row.to,
     createdAt: row.createdAt.toISOString(),
+  };
+}
+
+export interface TicketAttachment {
+  id: string;
+  fileName: string;
+  mime: string;
+  sizeBytes: number;
+  uploadedBy: UserSummary | null;
+  createdAt: string;
+  /** A signed link that downloads the file under its name; valid for 5 minutes. */
+  downloadUrl: string;
+}
+
+export function presentAttachment(deps: PresenterDeps, row: TicketAttachmentRow): TicketAttachment {
+  return {
+    id: row.id,
+    fileName: row.fileName,
+    mime: row.mime,
+    sizeBytes: row.sizeBytes,
+    uploadedBy: row.uploadedBy ? presentUserSummary(deps, row.uploadedBy) : null,
+    createdAt: row.createdAt.toISOString(),
+    downloadUrl: deps.storage.signedUrl(row.storageKey, {
+      ttlSeconds: DOWNLOAD_URL_TTL_SECONDS,
+      now: deps.clock.now(),
+      downloadName: row.fileName,
+    }),
   };
 }

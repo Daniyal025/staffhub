@@ -179,3 +179,26 @@ export const ticketEventListSchema = z.object({ items: z.array(ticketEventSchema
 
 export type CreateCommentBody = z.infer<typeof createCommentBody>;
 export type RatingBody = z.infer<typeof ratingBody>;
+
+export const attachmentUploadBody = z.object({
+  file: z.string().meta({
+    format: 'binary',
+    description:
+      'PDF, Word, Excel, PowerPoint, PNG, JPEG or WebP, at most 20 MB (1 MB in a demo ' +
+      'workspace). The type is checked from the bytes.',
+  }),
+});
+
+export const ticketAttachmentSchema = z
+  .object({
+    id: z.uuid(),
+    fileName: z.string(),
+    mime: z.string(),
+    sizeBytes: z.number().int(),
+    uploadedBy: userSummarySchema.nullable(),
+    createdAt: z.iso.datetime(),
+    downloadUrl: z.url().meta({ description: 'Downloads the file; valid for 5 minutes' }),
+  })
+  .meta({ id: 'TicketAttachment' });
+
+export const ticketAttachmentListSchema = z.object({ items: z.array(ticketAttachmentSchema) });

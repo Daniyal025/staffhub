@@ -131,3 +131,24 @@ export function notifyCommented(
     now,
   );
 }
+
+export function notifyAttachment(
+  q: Queryable,
+  ticket: TicketRow,
+  upload: { uploaderId: string; fileName: string },
+  now: Date,
+): Promise<number> {
+  const title = `New attachment on ${ticketReference(ticket.number)}`;
+  return notifyActivity(
+    q,
+    ticket,
+    {
+      actorId: upload.uploaderId,
+      isInternal: false,
+      body: upload.fileName,
+      requesterTitle: title,
+      assigneeTitle: title,
+    },
+    now,
+  );
+}

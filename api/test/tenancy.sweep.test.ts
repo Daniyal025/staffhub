@@ -99,6 +99,7 @@ const VALID_BODIES: Record<string, Record<string, unknown> | null> = {
   },
   'PATCH /api/v1/admin/helpdesk/tickets/{id}': { priority: 'high' },
   'POST /api/v1/helpdesk/tickets/{id}/comments': { body: 'Sweep' },
+  'POST /api/v1/helpdesk/tickets/{id}/attachments': null,
   'POST /api/v1/helpdesk/tickets/{id}/reopen': null,
   'POST /api/v1/helpdesk/tickets/{id}/close': null,
   'POST /api/v1/helpdesk/tickets/{id}/rating': { rating: 5 },

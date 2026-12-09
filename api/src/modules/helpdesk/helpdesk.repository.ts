@@ -496,3 +496,104 @@ export async function setTicketRating(
     at,
   ]);
 }
+
+export interface TicketAttachmentRow {
+  id: string;
+  storageKey: string;
+  fileName: string;
+  mime: string;
+  sizeBytes: number;
+  uploadedBy: UserSummarySource | null;
+  createdAt: Date;
+}
+
+export async function countAttachments(q: Queryable, ticketId: string): Promise<number> {
+  const { rows } = await q.query<{ n: number }>(
+    `select count(*)::int as n from ticket_attachments where ticket_id = $1`,
+    [ticketId],
+  );
+  return rows[0]?.n ?? 0;
+}
+
+export async function insertAttachment(
+  tx: Queryable,
+  a: {
+    ticketId: string;
+    storageKey: string;
+    fileName: string;
+    mime: string;
+    sizeBytes: number;
+    uploadedBy: string;
+    at: Date;
+  },
+): Promise<string> {
+  const { rows } = await tx.query<{ id: string }>(
+    `insert into ticket_attachments
+       (ticket_id, storage_key, file_name, mime, size_bytes, uploaded_by, created_at)
+     values ($1, $2, $3, $4, $5, $6, $7) returning id`,
+    [a.ticketId, a.storageKey, a.fileName, a.mime, a.sizeBytes, a.uploadedBy, a.at],
+  );
+  const row = rows[0];
+  if (!row) throw new Error('insertAttachment returned no row');
+  return row.id;
+}
+
+/** Oldest first. */
+export async function listAttachments(
+  q: Queryable,
+  ticketId: string,
+  id?: string,
+): Promise<TicketAttachmentRow[]> {
+  const { rows } = await q.query<
+    AuthorRecord & {
+      id: string;
+      storageKey: string;
+      fileName: string;
+      mime: string;
+      sizeBytes: number;
+      createdAt: Date;
+    }
+  >(
+    `select a.id, a.storage_key as "storageKey", a.file_name as "fileName", a.mime,
+            a.size_bytes::float8 as "sizeBytes", a.created_at as "createdAt",
+            a.uploaded_by as "authorId", u.full_name as "authorFullName",
+            u.job_title as "authorJobTitle", u.avatar_key as "authorAvatarKey"
+       from ticket_attachments a
+       left join users u on u.id = a.uploaded_by
+      where a.ticket_id = $1 and ($2::uuid is null or a.id = $2)
+      order by a.created_at, a.id`,
+    [ticketId, id ?? null],
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    storageKey: r.storageKey,
+    fileName: r.fileName,
+    mime: r.mime,
+    sizeBytes: r.sizeBytes,
+    uploadedBy: summaryOf(r),
+    createdAt: r.createdAt,
+  }));
+}
+
+/**
+ * Takes every ticket that is not closed away from someone who can no longer work it (demoted,
+ * deactivated or deleted), recording an assignment to nobody on each. Returns how many changed.
+ */
+export async function unassignTicketsOf(
+  tx: Queryable,
+  userId: string,
+  actorId: string | null,
+  now: Date,
+): Promise<number> {
+  const { rowCount } = await tx.query(
+    `with changed as (
+       update tickets set assignee_id = null
+        where assignee_id = $1 and status <> 'closed'
+        returning id
+     )
+     insert into ticket_events (ticket_id, actor_id, type, from_value, to_value, created_at)
+     select id, $2, 'assigned', $1::text, null, $3 from changed`,
+    [userId, actorId, now],
+  );
+  return rowCount ?? 0;
+}

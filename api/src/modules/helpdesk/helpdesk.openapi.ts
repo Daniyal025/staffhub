@@ -2,7 +2,10 @@ import { z } from 'zod';
 import { bearerSecurity, problemResponses, registry } from '../../openapi/registry';
 import {
   createCategoryBody,
+  attachmentUploadBody,
   createCommentBody,
+  ticketAttachmentListSchema,
+  ticketAttachmentSchema,
   ratingBody,
   ticketCommentListSchema,
   ticketCommentSchema,
@@ -248,5 +251,41 @@ registry.registerPath({
   responses: {
     200: { description: 'The ticket', ...json(ticketSchema) },
     ...problemResponses(400, 401, 403, 404, 409),
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: `${BASE}/tickets/{id}/attachments`,
+  tags,
+  summary: 'The files attached to a ticket, oldest first',
+  description: `Each has a signed download link valid for 5 minutes. ${NOT_YOURS}`,
+  security,
+  request: { params: idParams },
+  responses: {
+    200: { description: 'The attachments', ...json(ticketAttachmentListSchema) },
+    ...problemResponses(400, 401, 404),
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: `${BASE}/tickets/{id}/attachments`,
+  tags,
+  summary: 'Attach a file to a ticket',
+  description:
+    'Send one file in the `file` field: PDF, Word, Excel, PowerPoint, PNG, JPEG or WebP, ' +
+    'detected from its bytes (415 otherwise), at most 20 MB (1 MB in a demo workspace). A ' +
+    'ticket holds at most 10 files (409 TICKET_ATTACHMENT_LIMIT) and a closed ticket none ' +
+    '(409 TICKET_CLOSED). Files count toward the workspace storage quota (413 ' +
+    `STORAGE_QUOTA_EXCEEDED). ${NOT_YOURS}`,
+  security,
+  request: {
+    params: idParams,
+    body: { required: true, content: { 'multipart/form-data': { schema: attachmentUploadBody } } },
+  },
+  responses: {
+    201: { description: 'The new attachment', ...json(ticketAttachmentSchema) },
+    ...problemResponses(400, 401, 404, 409, 413, 415),
   },
 });

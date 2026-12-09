@@ -1,20 +1,25 @@
+import { randomUUID } from 'node:crypto';
 import type { Db, Queryable } from '../../db/db';
 import type { Clock } from '../../lib/clock';
 import { AppError } from '../../lib/errors';
+import { detectFileType, FILE_TYPES, safeFileName } from '../../lib/file-type';
 import type { Logger } from '../../lib/logger';
 import type { Page } from '../../lib/pagination';
 import { dueAtFor } from '../../lib/sla';
 import type { FileStorage } from '../../lib/storage';
-import { notifyCommented, notifyStatusChanged } from './helpdesk-notifications';
+import { checkUploadSize, reserveStorage } from '../files/storage-quota';
+import { notifyAttachment, notifyCommented, notifyStatusChanged } from './helpdesk-notifications';
 import {
   canSeeTicket,
   isAdminRole,
+  presentAttachment,
   presentCategoryRef,
   presentComment,
   presentEvent,
   presentTicket,
   presentTicketListItem,
   type HelpdeskViewer,
+  type TicketAttachment,
   type TicketCategoryRef,
   type TicketComment,
   type TicketEvent,
@@ -76,12 +81,35 @@ export async function lockVisibleTicket(
   return row;
 }
 
+/** The most files one ticket holds. */
+export const MAX_ATTACHMENTS_PER_TICKET = 10;
+
+export interface UploadedFile {
+  buffer: Buffer;
+  originalname?: string;
+}
+
 export const invalid = (path: string, message: string): AppError =>
   new AppError(422, 'VALIDATION_FAILED', 'The request is invalid', [{ path, message }]);
 
 /** The helpdesk for every signed-in person: their own tickets, and any ticket for admins. */
-export function createHelpdeskService({ db, clock, storage }: Deps) {
+export function createHelpdeskService({ db, clock, storage, logger }: Deps) {
   const deps = { storage, clock };
+
+  async function deleteQuietly(key: string): Promise<void> {
+    try {
+      await storage.delete(key);
+    } catch (error) {
+      logger.warn({ err: error, key }, 'Could not delete a stored attachment');
+    }
+  }
+
+  const attachmentLimit = (): AppError =>
+    new AppError(
+      409,
+      'TICKET_ATTACHMENT_LIMIT',
+      `A ticket holds at most ${String(MAX_ATTACHMENTS_PER_TICKET)} attachments`,
+    );
 
   return {
     async listCategories(orgId: string): Promise<{ items: TicketCategoryRef[] }> {
@@ -188,6 +216,90 @@ export function createHelpdeskService({ db, clock, storage }: Deps) {
       if (!row || !canSeeTicket(viewer, row)) throw ticketNotFound();
       const rows = await repo.listEvents(q, id);
       return { items: rows.map((e) => presentEvent(deps, e)) };
+    },
+
+    async listAttachments(
+      viewer: HelpdeskViewer,
+      id: string,
+    ): Promise<{ items: TicketAttachment[] }> {
+      const q = db.forOrg(viewer.orgId);
+      const row = await repo.findTicket(q, id);
+      if (!row || !canSeeTicket(viewer, row)) throw ticketNotFound();
+      const rows = await repo.listAttachments(q, id);
+      return { items: rows.map((a) => presentAttachment(deps, a)) };
+    },
+
+    /**
+     * Checks the file, stores it, then records it in one transaction that re-checks the ticket,
+     * the per-ticket limit and the workspace quota. A failure after the file is stored deletes it.
+     */
+    async addAttachment(
+      viewer: HelpdeskViewer,
+      id: string,
+      file: UploadedFile | null,
+    ): Promise<TicketAttachment> {
+      const scoped = db.forOrg(viewer.orgId);
+      // An unknown or hidden ticket answers 404 whatever was sent.
+      const ticket = await repo.findTicket(scoped, id);
+      if (!ticket || !canSeeTicket(viewer, ticket)) throw ticketNotFound();
+      if (!file) {
+        throw new AppError(400, 'VALIDATION_FAILED', 'The request is invalid', [
+          { path: 'file', message: 'Send one file in the "file" form field' },
+        ]);
+      }
+      if (ticket.status === 'closed') throw ticketClosed();
+      if ((await repo.countAttachments(scoped, id)) >= MAX_ATTACHMENTS_PER_TICKET) {
+        throw attachmentLimit();
+      }
+      await checkUploadSize(scoped, viewer.orgId, file.buffer.length);
+      const type = detectFileType(file.buffer);
+      if (!type) {
+        throw new AppError(
+          415,
+          'UNSUPPORTED_FILE_TYPE',
+          'Attach a PDF, Word, Excel, PowerPoint, PNG, JPEG or WebP file',
+        );
+      }
+      const { extension, contentType } = FILE_TYPES[type];
+      const fileName = safeFileName(file.originalname, type);
+      const key = `orgs/${viewer.orgId}/tickets/${id}/${randomUUID()}.${extension}`;
+      await storage.put(key, file.buffer, contentType);
+
+      const now = clock.now();
+      try {
+        return await scoped.withTransaction(async (tx) => {
+          const row = await lockVisibleTicket(tx, viewer, id);
+          if (row.status === 'closed') throw ticketClosed();
+          if ((await repo.countAttachments(tx, id)) >= MAX_ATTACHMENTS_PER_TICKET) {
+            throw attachmentLimit();
+          }
+          await reserveStorage(tx, viewer.orgId, file.buffer.length);
+          const attachmentId = await repo.insertAttachment(tx, {
+            ticketId: id,
+            storageKey: key,
+            fileName,
+            mime: contentType,
+            sizeBytes: file.buffer.length,
+            uploadedBy: viewer.userId,
+            at: now,
+          });
+          await repo.insertTicketEvent(tx, {
+            ticketId: id,
+            actorId: viewer.userId,
+            type: 'attachment_added',
+            fromValue: null,
+            toValue: fileName,
+            at: now,
+          });
+          await notifyAttachment(tx, row, { uploaderId: viewer.userId, fileName }, now);
+          const [created] = await repo.listAttachments(tx, id, attachmentId);
+          if (!created) throw ticketNotFound();
+          return presentAttachment(deps, created);
+        });
+      } catch (error) {
+        await deleteQuietly(key);
+        throw error;
+      }
     },
 
     /** The requester takes a resolved ticket back to open, or closes it for good. */

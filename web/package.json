@@ -10,7 +10,8 @@
     "test:watch": "vitest",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "tokens": "tsx scripts/build-tokens.ts"
+    "tokens": "tsx scripts/build-tokens.ts",
+    "api:types": "openapi-typescript ../api/openapi.json -o src/api/schema.d.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

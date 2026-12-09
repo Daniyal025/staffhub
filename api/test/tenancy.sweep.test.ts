@@ -34,11 +34,13 @@ const B_EMAIL_DOMAIN = '@bravo.test';
 const B_REF = '<b-id>';
 
 /** Body fields that hold ids, and the kind of B row each one must point at. */
-const ID_FIELDS: Record<string, 'user' | 'department'> = {
+type IdKind = 'user' | 'department' | 'leaveType';
+const ID_FIELDS: Record<string, IdKind> = {
   departmentId: 'department',
   managerId: 'user',
   headUserId: 'user',
   userId: 'user',
+  leaveTypeId: 'leaveType',
 };
 
 /** Minimal valid bodies, by `METHOD template`. null means the route takes no body. */
@@ -75,6 +77,17 @@ const VALID_BODIES: Record<string, Record<string, unknown> | null> = {
   'POST /api/v1/posts/{id}/acknowledge': null,
   // Sent as JSON, without a file: the route looks the post up before asking for one.
   'PUT /api/v1/admin/posts/{id}/cover': {},
+  'PATCH /api/v1/admin/leave/types/{id}': { name: 'Changed by the sweep' },
+  'DELETE /api/v1/admin/leave/types/{id}': null,
+  'PATCH /api/v1/admin/leave/holidays/{id}': { name: 'Changed by the sweep' },
+  'DELETE /api/v1/admin/leave/holidays/{id}': null,
+  'PUT /api/v1/admin/leave/entitlements': {
+    userId: B_REF,
+    leaveTypeId: B_REF,
+    year: 2026,
+    days: 5,
+  },
+  'DELETE /api/v1/admin/leave/entitlements/{id}': null,
 };
 
 /** Mutating routes the sweep does not call, with the reason. */
@@ -86,6 +99,11 @@ const SKIP = new Map<string, string>([
   ['DELETE /api/v1/me/avatar', "removes only the caller's own avatar; takes no ids"],
   ['DELETE /api/v1/me', "deletes only the caller's own account; takes no ids"],
   ['POST /api/v1/sandbox/persona', 'self-scoped, takes no ids'],
+  ['POST /api/v1/admin/leave/types', "creates a type in the caller's own workspace; takes no ids"],
+  [
+    'POST /api/v1/admin/leave/holidays',
+    "creates a holiday in the caller's own workspace; takes no ids",
+  ],
   [
     'POST /api/v1/notifications/read-all',
     "marks only the caller's own notifications; takes no ids",
@@ -187,6 +205,8 @@ interface Bravo {
 }
 
 let b: Bravo;
+/** A valid A id of each kind, for the id fields a body variant does not aim at B. */
+let aRefs: Record<IdKind, string>;
 let bIds: string[];
 let bUserIds: string[];
 let ownerAuth: { Authorization: string };
@@ -367,15 +387,23 @@ async function call(
   return body ? req.send(body) : req;
 }
 
-/** Every way of filling the id fields of a body with B ids: each field alone, then all together. */
+/**
+ * Every way of filling the id fields of a body with B ids: each field alone (the other id fields
+ * holding valid A ids, so a required field is never missing), then all together.
+ */
 function bodiesWithBravoIds(body: Record<string, unknown>): Record<string, unknown>[] {
   const fields = Object.keys(body).filter((f) => f in ID_FIELDS);
-  const idsOf = (field: string): string[] =>
-    ID_FIELDS[field] === 'department' ? [b.departmentId] : bUserIds;
+  const idsOf = (field: string): string[] => {
+    const kind = ID_FIELDS[field];
+    if (kind === 'department') return [b.departmentId];
+    if (kind === 'leaveType') return [b.leaveTypeId];
+    return bUserIds;
+  };
   const without = Object.fromEntries(Object.entries(body).filter(([f]) => !(f in ID_FIELDS)));
+  const alpha = Object.fromEntries(fields.map((f) => [f, aRefs[ID_FIELDS[f]!]]));
   const variants: Record<string, unknown>[] = [];
   for (const field of fields) {
-    for (const id of idsOf(field)) variants.push({ ...without, [field]: id });
+    for (const id of idsOf(field)) variants.push({ ...without, ...alpha, [field]: id });
   }
   if (fields.length > 1) {
     variants.push({ ...without, ...Object.fromEntries(fields.map((f) => [f, idsOf(f)[0]])) });
@@ -428,6 +456,10 @@ beforeAll(async () => {
      values ($1, 'announcement.published', $2, $3, '2026-12-01T08:00:00Z')`,
     [owner.id, A_NOTIFICATION_TITLE, `/posts/${aPosts[0]!.id}`],
   );
+  const { rows: aLeaveTypes } = await db
+    .forOrg(TEST_ORG_ID)
+    .query<{ id: string }>(`insert into leave_types (name) values ('Alpha Leave') returning id`);
+  aRefs = { user: owner.id, department: aDepts[0]!.id, leaveType: aLeaveTypes[0]!.id };
   b = await seedBravo();
   // An abuse report about B lives outside every organisation; no workspace route may touch it.
   await platform.query(

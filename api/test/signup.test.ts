@@ -166,6 +166,59 @@ describe('POST /api/v1/signup', () => {
     expect(mail[0]?.text).toContain('the password you chose');
   });
 
+  it('a healthcare workspace starts with its five leave types, Unpaid untracked and unpaid', async () => {
+    await signup().expect(202);
+    const org = await orgBySlug('st-marys');
+    const { rows } = await platform.query<{
+      name: string;
+      default_days: string;
+      tracks_balance: boolean;
+      is_paid: boolean;
+      colour: string;
+    }>(
+      `select name, default_days::text, tracks_balance, is_paid, colour
+         from leave_types where org_id = $1 order by name`,
+      [org?.id ?? ''],
+    );
+    expect(rows).toEqual([
+      {
+        name: 'Annual',
+        default_days: '20.0',
+        tracks_balance: true,
+        is_paid: true,
+        colour: '#2563EB',
+      },
+      {
+        name: 'Casual',
+        default_days: '5.0',
+        tracks_balance: true,
+        is_paid: true,
+        colour: '#16A34A',
+      },
+      {
+        name: 'Sick',
+        default_days: '10.0',
+        tracks_balance: true,
+        is_paid: true,
+        colour: '#DC2626',
+      },
+      {
+        name: 'Study',
+        default_days: '5.0',
+        tracks_balance: true,
+        is_paid: true,
+        colour: '#9333EA',
+      },
+      {
+        name: 'Unpaid',
+        default_days: '0.0',
+        tracks_balance: false,
+        is_paid: false,
+        colour: '#6B7280',
+      },
+    ]);
+  });
+
   it('the owner cannot sign in before verifying', async () => {
     await signup().expect(202);
     const res = await request(app)

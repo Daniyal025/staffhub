@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { pageQuery, pageSchema } from '../../lib/pagination';
+import { userSummarySchema } from '../departments/departments.schemas';
+import { TICKET_PRIORITIES, TICKET_STATUSES } from './helpdesk.repository';
 
 const categoryName = z.string().trim().min(1).max(60);
 const position = z
@@ -42,3 +45,51 @@ export const ticketCategoryRefListSchema = z.object({ items: z.array(ticketCateg
 
 export type CreateCategoryBody = z.infer<typeof createCategoryBody>;
 export type UpdateCategoryBody = z.infer<typeof updateCategoryBody>;
+
+export const ticketStatus = z.enum(TICKET_STATUSES);
+export const ticketPriority = z.enum(TICKET_PRIORITIES).meta({
+  description: 'Sets the due time: urgent 4 hours, high 1 day, medium 3 days, low 5 days',
+});
+
+export const createTicketBody = z.object({
+  categoryId: z.uuid().meta({ description: 'An active helpdesk category' }),
+  priority: ticketPriority.optional().meta({ description: 'Defaults to medium' }),
+  subject: z.string().trim().min(1).max(200),
+  description: z.string().trim().min(1).max(5000),
+});
+
+export const ownTicketsQuery = pageQuery.extend({ status: ticketStatus.optional() });
+
+const ticketFields = {
+  id: z.uuid(),
+  reference: z.string().meta({ description: 'HD-1042' }),
+  subject: z.string(),
+  category: ticketCategoryRefSchema,
+  priority: ticketPriority,
+  status: ticketStatus,
+  requester: userSummarySchema,
+  assignee: userSummarySchema.nullable(),
+  dueAt: z.iso.datetime(),
+  isOverdue: z.boolean().meta({ description: 'Open or in progress and past its due time' }),
+  resolvedAt: z.iso.datetime().nullable(),
+  satisfaction: z.number().int().min(1).max(5).nullable(),
+  ratedAt: z.iso.datetime().nullable(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+  canComment: z.boolean().meta({ description: 'The ticket is not closed' }),
+  canReopen: z.boolean().meta({ description: 'The caller raised it and it is resolved' }),
+  canClose: z.boolean().meta({ description: 'The caller raised it and it is resolved' }),
+  canRate: z
+    .boolean()
+    .meta({ description: 'The caller raised it, it is resolved or closed, and it is unrated' }),
+  canManage: z.boolean().meta({ description: 'The caller is an admin' }),
+};
+
+export const ticketListItemSchema = z.object(ticketFields).meta({ id: 'TicketListItem' });
+export const ticketSchema = z
+  .object({ ...ticketFields, description: z.string() })
+  .meta({ id: 'Ticket' });
+export const ticketPageSchema = pageSchema(ticketListItemSchema).meta({ id: 'TicketPage' });
+
+export type CreateTicketBody = z.infer<typeof createTicketBody>;
+export type OwnTicketsQuery = z.infer<typeof ownTicketsQuery>;

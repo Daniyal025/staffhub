@@ -96,6 +96,7 @@ const VALID_BODIES: Record<string, Record<string, unknown> | null> = {
     startDate: '2026-12-14',
     endDate: '2026-12-14',
   },
+  'POST /api/v1/helpdesk/tickets': { categoryId: B_REF, subject: 'Sweep', description: 'Sweep' },
   'POST /api/v1/leave/requests/{id}/cancel': null,
   'POST /api/v1/leave/requests/{id}/approve': {},
   'POST /api/v1/leave/requests/{id}/reject': { note: 'Sweep' },
@@ -167,6 +168,8 @@ function queryVariants(key: string): Record<string, string>[] {
       return [{ userId: aRefs.user }];
     case 'GET /api/v1/leave/calendar':
       return [{}, byDepartment, { from: '2026-12-01', to: '2026-12-31' }];
+    case 'GET /api/v1/helpdesk/tickets':
+      return [{}, { status: 'open' }];
     case 'GET /api/v1/leave/working-days':
       return [{ startDate: '2026-12-07', endDate: '2026-12-08' }];
     default:

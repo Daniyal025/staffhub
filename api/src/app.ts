@@ -30,6 +30,8 @@ import { createPostFeedService } from './modules/posts/posts.feed.service';
 import { createPostsRouter } from './modules/posts/posts.routes';
 import { createHelpdeskAdminRouter } from './modules/helpdesk/helpdesk.admin.routes';
 import { createHelpdeskAdminService } from './modules/helpdesk/helpdesk.admin.service';
+import { createHelpdeskRouter } from './modules/helpdesk/helpdesk.routes';
+import { createHelpdeskService } from './modules/helpdesk/helpdesk.service';
 import { createLeaveAdminRouter } from './modules/leave/leave.admin.routes';
 import { createLeaveAdminService } from './modules/leave/leave.admin.service';
 import { createLeaveRouter } from './modules/leave/leave.routes';
@@ -164,6 +166,12 @@ export function createApp(deps: AppDeps): Express {
   app.use(
     '/api/v1/admin/leave',
     createLeaveAdminRouter({ env, db, clock: deps.clock, service: leaveAdmin }),
+  );
+
+  const helpdesk = createHelpdeskService({ db, clock: deps.clock, storage: deps.storage, logger });
+  app.use(
+    '/api/v1/helpdesk',
+    createHelpdeskRouter({ env, db, clock: deps.clock, service: helpdesk }),
   );
 
   const helpdeskAdmin = createHelpdeskAdminService({

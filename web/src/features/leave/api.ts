@@ -15,3 +15,12 @@ export function useHolidays(year: number) {
       unwrap(await api.GET('/api/v1/leave/holidays', { params: { query: { year } } })).items,
   });
 }
+
+export function useLeaveApprovals(params: { page?: number; pageSize?: number }, enabled = true) {
+  return useQuery({
+    queryKey: ['leave', 'approvals', params],
+    enabled,
+    queryFn: async () =>
+      unwrap(await api.GET('/api/v1/leave/approvals', { params: { query: params } })),
+  });
+}

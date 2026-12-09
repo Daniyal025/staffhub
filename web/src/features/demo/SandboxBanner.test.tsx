@@ -34,7 +34,7 @@ describe('demo banner', () => {
 
   it('a real workspace shows no banner', async () => {
     renderRoute('/w/acme/home', { session: { user: owner, organization: acme } });
-    await screen.findByRole('heading', { name: 'Home' });
+    await screen.findByRole('region', { name: 'Your leave' });
     expect(screen.queryByText(/This demo workspace closes/)).toBeNull();
   });
 

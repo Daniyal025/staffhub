@@ -24,6 +24,20 @@ describe('notification bell', () => {
     expect(notificationHref('acme', '//evil.test/')).toBeNull();
   });
 
+  it('is labelled "Notifications" until the count arrives', async () => {
+    renderRoute('/w/acme/home', {
+      session: signedIn,
+      handlers: [
+        http.get('/api/v1/notifications/unread-count', async () => {
+          await new Promise((resolve) => setTimeout(resolve, 200));
+          return HttpResponse.json({ count: 0 });
+        }),
+      ],
+    });
+    expect(await screen.findByRole('button', { name: 'Notifications' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'No unread notifications' })).toBeVisible();
+  });
+
   it('shows the unread count as "3 unread notifications" for screen readers and lists the latest 10', async () => {
     let pageSize: string | null = null;
     renderRoute('/w/acme/home', {

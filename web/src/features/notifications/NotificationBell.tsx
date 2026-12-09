@@ -10,7 +10,8 @@ import { LoadingRows } from '@/components/ui/skeleton';
 import { useMarkAllRead, useNotifications, useUnreadCount } from './api';
 import { NotificationItem } from './NotificationItem';
 
-export function unreadLabel(count: number): string {
+export function unreadLabel(count: number | undefined): string {
+  if (count === undefined) return 'Notifications';
   if (count === 0) return 'No unread notifications';
   return count === 1 ? '1 unread notification' : `${count} unread notifications`;
 }
@@ -26,7 +27,12 @@ export function NotificationBell() {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label={unreadLabel(count)} className="relative">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={unreadLabel(unread.data)}
+          className="relative"
+        >
           <Bell aria-hidden="true" />
           {count > 0 ? (
             <span

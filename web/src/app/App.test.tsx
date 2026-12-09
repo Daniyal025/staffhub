@@ -3,9 +3,9 @@ import { render, screen } from '@testing-library/react';
 import { App } from './App';
 
 describe('App', () => {
-  it('renders the app', () => {
+  it('renders the start page at /', async () => {
     render(<App />);
-    expect(screen.getByRole('heading', { name: 'StaffHub' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Sign in to your workspace' })).toBeVisible();
   });
 
   it('index.html and robots.txt keep the portal out of search engines', () => {

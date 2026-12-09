@@ -1,0 +1,15 @@
+import { readFileSync } from 'node:fs';
+import { render, screen } from '@testing-library/react';
+import { App } from './App';
+
+describe('App', () => {
+  it('renders the app', () => {
+    render(<App />);
+    expect(screen.getByRole('heading', { name: 'StaffHub' })).toBeVisible();
+  });
+
+  it('index.html and robots.txt keep the portal out of search engines', () => {
+    expect(readFileSync('index.html', 'utf8')).toContain('<meta name="robots" content="noindex">');
+    expect(readFileSync('public/robots.txt', 'utf8')).toMatch(/User-agent: \*\s+Disallow: \//);
+  });
+});

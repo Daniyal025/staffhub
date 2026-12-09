@@ -6,3 +6,5 @@ docs/
 api/openapi.json
 .superpowers/
 package-lock.json
+web/src/api/schema.d.ts
+web/src/styles/tokens.css

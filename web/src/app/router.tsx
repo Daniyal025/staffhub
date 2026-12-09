@@ -3,6 +3,9 @@ import { FindWorkspacePage } from '@/features/auth/FindWorkspacePage';
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { SetPasswordPage } from '@/features/auth/SetPasswordPage';
+import { CheckEmailPage } from '@/features/signup/CheckEmailPage';
+import { SignupPage } from '@/features/signup/SignupPage';
+import { VerifyEmailPage } from '@/features/signup/VerifyEmailPage';
 import { StartPage } from '@/features/start/StartPage';
 import { RequireSession, WorkspaceIndex, WorkspaceRoot } from './guards';
 import { NotFoundPage, RouteErrorPage } from './NotFoundPage';
@@ -30,9 +33,9 @@ export const routes: RouteObject[] = [
     children: [
       { path: '/', element: <StartPage /> },
       { path: '/find-workspace', element: <FindWorkspacePage /> },
-      page('/signup', 'Create a workspace'),
-      page('/signup/check-email', 'Check your email'),
-      page('/verify-email', 'Confirm your email'),
+      { path: '/signup', element: <SignupPage /> },
+      { path: '/signup/check-email', element: <CheckEmailPage /> },
+      { path: '/verify-email', element: <VerifyEmailPage /> },
       { path: '/set-password', element: <SetPasswordPage /> },
       { path: '/reset-password', element: <SetPasswordPage /> },
       page('/try', 'Try StaffHub'),

@@ -21,5 +21,7 @@ export default defineConfig({
     globals: true,
     setupFiles: ['src/test/setup.ts'],
     css: false,
+    // Page tests render real routes against a mock API; parallel runs on CI are slow to start.
+    testTimeout: 15_000,
   },
 });

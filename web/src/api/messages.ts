@@ -11,6 +11,8 @@ const MESSAGES: Record<string, string> = {
   WORKSPACE_PENDING_DELETION:
     'This workspace is scheduled for deletion. Only the owner can sign in, to cancel it.',
   WORKSPACE_EXPIRED: 'This demo has closed.',
+  WORKSPACE_TAKEN: 'That name is taken. Try another.',
+  WORKSPACE_RESERVED: 'That name is reserved. Try another.',
   RATE_LIMITED: 'Too many attempts. Wait a minute and try again.',
   BOT_CHECK_FAILED: "The bot check didn't pass. Complete it again.",
   SANDBOX_CAPACITY: 'Too many demos are running right now. Try again in a few minutes.',

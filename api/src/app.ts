@@ -28,6 +28,11 @@ import { createPostsAdminRouter } from './modules/posts/posts.admin.routes';
 import { createAdminPostService } from './modules/posts/posts.admin.service';
 import { createPostFeedService } from './modules/posts/posts.feed.service';
 import { createPostsRouter } from './modules/posts/posts.routes';
+import {
+  createAdminDashboardRouter,
+  createDashboardRouter,
+} from './modules/dashboard/dashboard.routes';
+import { createDashboardService } from './modules/dashboard/dashboard.service';
 import { createDocumentsAdminRouter } from './modules/documents/documents.admin.routes';
 import { createDocumentsAdminService } from './modules/documents/documents.admin.service';
 import { createDocumentsRouter } from './modules/documents/documents.routes';
@@ -187,6 +192,16 @@ export function createApp(deps: AppDeps): Express {
   app.use(
     '/api/v1/admin/helpdesk',
     createHelpdeskAdminRouter({ env, db, clock: deps.clock, service: helpdeskAdmin }),
+  );
+
+  const dashboardService = createDashboardService({ db, clock: deps.clock });
+  app.use(
+    '/api/v1/dashboard',
+    createDashboardRouter({ env, db, clock: deps.clock, service: dashboardService }),
+  );
+  app.use(
+    '/api/v1/admin/dashboard',
+    createAdminDashboardRouter({ env, db, clock: deps.clock, service: dashboardService }),
   );
 
   const fileDeps = { db, clock: deps.clock, storage: deps.storage, logger };

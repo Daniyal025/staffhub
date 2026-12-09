@@ -3113,6 +3113,255 @@
           "expiresAt"
         ]
       },
+      "EmployeeDashboard": {
+        "type": "object",
+        "properties": {
+          "leaveBalances": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeaveBalance"
+            },
+            "description": "This year's balances for active types that track one"
+          },
+          "tickets": {
+            "type": "object",
+            "properties": {
+              "open": {
+                "type": "integer"
+              },
+              "inProgress": {
+                "type": "integer"
+              },
+              "resolved": {
+                "type": "integer"
+              },
+              "overdue": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "open",
+              "inProgress",
+              "resolved",
+              "overdue"
+            ],
+            "description": "The caller's own tickets"
+          },
+          "pinnedPosts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "news",
+                    "announcement"
+                  ]
+                },
+                "title": {
+                  "type": "string"
+                },
+                "publishedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "title",
+                "publishedAt"
+              ]
+            },
+            "description": "Up to 3 pinned posts the caller may see, newest first"
+          },
+          "upcomingHolidays": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicHoliday"
+            },
+            "description": "The next 3 public holidays from today"
+          },
+          "pendingApprovals": {
+            "type": "integer",
+            "description": "Leave requests waiting for the caller"
+          },
+          "unreadNotifications": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "leaveBalances",
+          "tickets",
+          "pinnedPosts",
+          "upcomingHolidays",
+          "pendingApprovals",
+          "unreadNotifications"
+        ]
+      },
+      "AdminDashboard": {
+        "type": "object",
+        "properties": {
+          "pendingLeave": {
+            "type": "integer"
+          },
+          "ticketsByStatus": {
+            "type": "object",
+            "properties": {
+              "open": {
+                "type": "integer"
+              },
+              "inProgress": {
+                "type": "integer"
+              },
+              "resolved": {
+                "type": "integer"
+              },
+              "closed": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "open",
+              "inProgress",
+              "resolved",
+              "closed"
+            ]
+          },
+          "openTicketsByPriority": {
+            "type": "object",
+            "properties": {
+              "low": {
+                "type": "integer"
+              },
+              "medium": {
+                "type": "integer"
+              },
+              "high": {
+                "type": "integer"
+              },
+              "urgent": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "low",
+              "medium",
+              "high",
+              "urgent"
+            ],
+            "description": "Open and in-progress tickets"
+          },
+          "overdueTickets": {
+            "type": "integer"
+          },
+          "unassignedTickets": {
+            "type": "integer",
+            "description": "Open and in-progress tickets with no assignee"
+          },
+          "headcountByDepartment": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "department": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ]
+                },
+                "count": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "department",
+                "count"
+              ]
+            },
+            "description": "Active people by department name; no department last"
+          },
+          "leaveTrend": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "month": {
+                  "type": "string",
+                  "example": "2026-12"
+                },
+                "workingDays": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "month",
+                "workingDays"
+              ]
+            },
+            "description": "Approved working days by start month for the last 6 months including this one, oldest first"
+          },
+          "storage": {
+            "type": "object",
+            "properties": {
+              "usedBytes": {
+                "type": "integer"
+              },
+              "quotaBytes": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "usedBytes",
+              "quotaBytes"
+            ]
+          },
+          "users": {
+            "type": "object",
+            "properties": {
+              "active": {
+                "type": "integer"
+              },
+              "max": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "active",
+              "max"
+            ]
+          }
+        },
+        "required": [
+          "pendingLeave",
+          "ticketsByStatus",
+          "openTicketsByPriority",
+          "overdueTickets",
+          "unassignedTickets",
+          "headcountByDepartment",
+          "leaveTrend",
+          "storage",
+          "users"
+        ]
+      },
       "WorkspaceAvailability": {
         "type": "object",
         "properties": {
@@ -13043,6 +13292,88 @@
           },
           "415": {
             "description": "Unsupported file type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "The caller's home dashboard",
+        "description": "Leave balances, own ticket counts, pinned posts, upcoming holidays, approvals waiting and unread notifications.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The dashboard",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeDashboard"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated or session invalid",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/dashboard": {
+      "get": {
+        "tags": [
+          "Dashboard (admin)"
+        ],
+        "summary": "The workspace overview for admins",
+        "description": "Leave and ticket counts, headcount by department, the six-month leave trend, and storage and user usage against the workspace limits.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The dashboard",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDashboard"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated or session invalid",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
             "content": {
               "application/problem+json": {
                 "schema": {

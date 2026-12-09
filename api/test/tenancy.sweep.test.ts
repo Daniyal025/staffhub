@@ -42,6 +42,7 @@ const ID_FIELDS: Record<string, IdKind> = {
   userId: 'user',
   leaveTypeId: 'leaveType',
   categoryId: 'ticketCategory',
+  assigneeId: 'user',
 };
 
 /** Minimal valid bodies, by `METHOD template`. null means the route takes no body. */
@@ -96,6 +97,7 @@ const VALID_BODIES: Record<string, Record<string, unknown> | null> = {
     startDate: '2026-12-14',
     endDate: '2026-12-14',
   },
+  'PATCH /api/v1/admin/helpdesk/tickets/{id}': { priority: 'high' },
   'POST /api/v1/helpdesk/tickets': { categoryId: B_REF, subject: 'Sweep', description: 'Sweep' },
   'POST /api/v1/leave/requests/{id}/cancel': null,
   'POST /api/v1/leave/requests/{id}/approve': {},
@@ -168,6 +170,14 @@ function queryVariants(key: string): Record<string, string>[] {
       return [{ userId: aRefs.user }];
     case 'GET /api/v1/leave/calendar':
       return [{}, byDepartment, { from: '2026-12-01', to: '2026-12-31' }];
+    case 'GET /api/v1/admin/helpdesk/tickets':
+      return [
+        {},
+        { categoryId: b.ticketCategoryId },
+        { assigneeId: b.adminId },
+        { q: 'Bravo' },
+        { q: 'HD-1001' },
+      ];
     case 'GET /api/v1/helpdesk/tickets':
       return [{}, { status: 'open' }];
     case 'GET /api/v1/leave/working-days':

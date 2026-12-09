@@ -1,17 +1,22 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import type { Env } from '../../config/env';
 import type { Db } from '../../db/db';
 import { actorOf } from '../../lib/actor';
 import type { Clock } from '../../lib/clock';
 import { authOf, createRequireAuth, requireAdmin } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
-import type { HelpdeskAdminService } from './helpdesk.admin.service';
+import type { HelpdeskAdmin, HelpdeskAdminService } from './helpdesk.admin.service';
+import { helpdeskViewerOf } from './helpdesk.routes';
 import {
   createCategoryBody,
   idParams,
+  queueQuery,
   updateCategoryBody,
+  updateTicketBody,
   type CreateCategoryBody,
+  type QueueQuery,
   type UpdateCategoryBody,
+  type UpdateTicketBody,
 } from './helpdesk.schemas';
 
 interface Deps {
@@ -22,6 +27,8 @@ interface Deps {
 }
 
 const idOf = (params: unknown): string => (params as { id: string }).id;
+
+const adminOf = (req: Request): HelpdeskAdmin => ({ ...helpdeskViewerOf(req), ip: req.ip ?? null });
 
 /** Helpdesk setup and the ticket queue for admins under /api/v1/admin/helpdesk. */
 export function createHelpdeskAdminRouter({ env, db, clock, service }: Deps): Router {
@@ -56,6 +63,20 @@ export function createHelpdeskAdminRouter({ env, db, clock, service }: Deps): Ro
     await service.removeCategory(actorOf(req), idOf(req.params));
     res.status(204).end();
   });
+
+  router.get('/tickets', validate({ query: queueQuery }), async (req, res) => {
+    res.json(await service.listQueue(helpdeskViewerOf(req), req.validatedQuery as QueueQuery));
+  });
+
+  router.patch(
+    '/tickets/:id',
+    validate({ params: idParams, body: updateTicketBody }),
+    async (req, res) => {
+      res.json(
+        await service.updateTicket(adminOf(req), idOf(req.params), req.body as UpdateTicketBody),
+      );
+    },
+  );
 
   return router;
 }

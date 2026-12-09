@@ -25,6 +25,26 @@ interface Deps {
   logger: Logger;
 }
 
+/** The status changes a ticket allows; closed is final. */
+export const ALLOWED_TRANSITIONS: Record<repo.TicketStatus, repo.TicketStatus[]> = {
+  open: ['in_progress', 'resolved'],
+  in_progress: ['open', 'resolved'],
+  resolved: ['open', 'closed'],
+  closed: [],
+};
+
+const statusLabel = (status: string): string => status.replace(/_/g, ' ');
+
+export function assertTransition(from: repo.TicketStatus, to: repo.TicketStatus): void {
+  if (!ALLOWED_TRANSITIONS[from].includes(to)) {
+    throw new AppError(
+      409,
+      'TICKET_INVALID_TRANSITION',
+      `A ${statusLabel(from)} ticket cannot become ${statusLabel(to)}`,
+    );
+  }
+}
+
 export const ticketNotFound = (): AppError => new AppError(404, 'NOT_FOUND', 'Ticket not found');
 
 export const invalid = (path: string, message: string): AppError =>

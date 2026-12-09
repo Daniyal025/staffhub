@@ -5,6 +5,8 @@ import {
   createTicketBody,
   idParams,
   ownTicketsQuery,
+  queueQuery,
+  updateTicketBody,
   ticketCategoryRefListSchema,
   ticketPageSchema,
   ticketSchema,
@@ -123,5 +125,39 @@ registry.registerPath({
   responses: {
     200: { description: 'The ticket', ...json(ticketSchema) },
     ...problemResponses(400, 401, 404),
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: `${ADMIN}/tickets`,
+  tags: adminTags,
+  summary: 'The ticket queue',
+  description:
+    'Open and in-progress tickets come first by due time, then the rest newest first. ' +
+    'q searches subjects and descriptions, or finds one ticket by its reference (HD-1042).',
+  security,
+  request: { query: queueQuery },
+  responses: {
+    200: { description: 'A page of tickets', ...json(ticketPageSchema) },
+    ...problemResponses(400, 401, 403),
+  },
+});
+
+registry.registerPath({
+  method: 'patch',
+  path: `${ADMIN}/tickets/{id}`,
+  tags: adminTags,
+  summary: 'Change a ticket’s status, priority, category or assignee',
+  description:
+    'Allowed status changes: open → in progress or resolved; in progress → open or resolved; ' +
+    'resolved → open or closed; closed is final (409 TICKET_INVALID_TRANSITION). Each change is ' +
+    'recorded on the ticket’s timeline. The requester hears about status changes and a new ' +
+    'assignee about the assignment. The assignee must be an active admin (422 at assigneeId).',
+  security,
+  request: { params: idParams, body: json(updateTicketBody) },
+  responses: {
+    200: { description: 'The ticket', ...json(ticketSchema) },
+    ...problemResponses(400, 401, 403, 404, 409, 422),
   },
 });

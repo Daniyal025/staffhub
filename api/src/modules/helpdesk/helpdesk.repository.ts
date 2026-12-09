@@ -263,3 +263,93 @@ export async function insertTicketEvent(
     [e.ticketId, e.actorId, e.type, e.fromValue, e.toValue, e.at],
   );
 }
+
+/** Active, and an admin or the owner. */
+export async function isAssignable(q: Queryable, userId: string): Promise<boolean> {
+  const { rows } = await q.query(
+    `select 1 from users where id = $1 and is_active and role::text in ('admin', 'owner')`,
+    [userId],
+  );
+  return rows.length > 0;
+}
+
+export interface QueueFilter {
+  status?: TicketStatus;
+  priority?: Priority;
+  categoryId?: string;
+  assigneeId?: string;
+  unassigned?: boolean;
+  overdue?: boolean;
+  /** HD-1042 or hd1042 matches the number; anything else searches subject and description. */
+  q?: string;
+}
+
+const REFERENCE = /^hd-?(\d{1,9})$/i;
+
+/**
+ * The admin queue: open and in-progress tickets first by due time, then the rest newest first.
+ */
+export async function listQueue(
+  q: Queryable,
+  filter: QueueFilter & { now: Date; tsQuery: string | null; page: number; pageSize: number },
+): Promise<{ rows: TicketRow[]; total: number }> {
+  const reference = filter.q ? REFERENCE.exec(filter.q.trim()) : null;
+  const number = reference?.[1] ? Number(reference[1]) : null;
+  const searching = filter.q !== undefined && number === null;
+  const params: unknown[] = [
+    filter.status ?? null,
+    filter.priority ?? null,
+    filter.categoryId ?? null,
+    filter.assigneeId ?? null,
+    filter.unassigned ?? null,
+    filter.overdue ?? null,
+    filter.now,
+    number,
+    searching,
+    filter.tsQuery,
+  ];
+  const where = `
+    where ($1::text is null or t.status = $1)
+      and ($2::text is null or t.priority = $2)
+      and ($3::uuid is null or t.category_id = $3)
+      and ($4::uuid is null or t.assignee_id = $4)
+      and ($5::boolean is null or (t.assignee_id is null) = $5)
+      and ($6::boolean is null
+           or (t.status in ('open', 'in_progress') and t.due_at < $7) = $6)
+      and ($8::int is null or t.number = $8)
+      and (not $9::boolean or ($10::text is not null
+           and t.search @@ to_tsquery('simple', $10)))`;
+  const { rows } = await q.query<TicketRecord>(
+    `${TICKET_SELECT} ${where}
+     order by (t.status in ('open', 'in_progress')) desc,
+              case when t.status in ('open', 'in_progress') then t.due_at end asc,
+              t.created_at desc, t.number desc
+     limit $11 offset $12`,
+    [...params, filter.pageSize, (filter.page - 1) * filter.pageSize],
+  );
+  const count = await q.query<{ n: number }>(
+    `select count(*)::int as n from tickets t ${where}`,
+    params,
+  );
+  return { rows: rows.map(mapTicket), total: count.rows[0]?.n ?? 0 };
+}
+
+export async function updateTicketFields(
+  tx: Queryable,
+  id: string,
+  t: {
+    status: TicketStatus;
+    priority: Priority;
+    categoryId: string;
+    assigneeId: string | null;
+    dueAt: Date;
+    resolvedAt: Date | null;
+  },
+): Promise<void> {
+  await tx.query(
+    `update tickets set status = $2, priority = $3, category_id = $4, assignee_id = $5,
+            due_at = $6, resolved_at = $7
+      where id = $1`,
+    [id, t.status, t.priority, t.categoryId, t.assigneeId, t.dueAt, t.resolvedAt],
+  );
+}

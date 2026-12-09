@@ -93,3 +93,39 @@ export const ticketPageSchema = pageSchema(ticketListItemSchema).meta({ id: 'Tic
 
 export type CreateTicketBody = z.infer<typeof createTicketBody>;
 export type OwnTicketsQuery = z.infer<typeof ownTicketsQuery>;
+
+const booleanQuery = z.enum(['true', 'false']).transform((value) => value === 'true');
+
+export const queueQuery = pageQuery.extend({
+  status: ticketStatus.optional(),
+  priority: ticketPriority.optional(),
+  categoryId: z.uuid().optional(),
+  assigneeId: z.uuid().optional(),
+  unassigned: booleanQuery.optional().meta({ description: 'true: no assignee; false: assigned' }),
+  overdue: booleanQuery
+    .optional()
+    .meta({ description: 'true: open or in progress and past due; false: the rest' }),
+  q: z
+    .string()
+    .trim()
+    .min(1)
+    .max(100)
+    .optional()
+    .meta({ description: 'Words in the subject or description, or a reference like HD-1042' }),
+});
+
+export const updateTicketBody = z.object({
+  status: ticketStatus.optional(),
+  priority: ticketPriority
+    .optional()
+    .meta({ description: 'Recomputes the due time from when the ticket was raised' }),
+  categoryId: z.uuid().optional().meta({ description: 'An active helpdesk category' }),
+  assigneeId: z
+    .uuid()
+    .nullable()
+    .optional()
+    .meta({ description: 'An active admin; null unassigns' }),
+});
+
+export type QueueQuery = z.infer<typeof queueQuery>;
+export type UpdateTicketBody = z.infer<typeof updateTicketBody>;

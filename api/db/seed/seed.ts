@@ -5,8 +5,14 @@
  */
 import 'dotenv/config';
 import { createDb, type Db } from '../../src/db/db';
+import { createLocalStorage } from '../../src/lib/local-storage';
 import { hashPassword } from '../../src/lib/password';
-import { seedWorkspace, type SeedResult } from '../../src/platform/demo-data/seed-workspace';
+import type { FileStorage } from '../../src/lib/storage';
+import {
+  seedWorkspace,
+  writeSeedFiles,
+  type SeedResult,
+} from '../../src/platform/demo-data/seed-workspace';
 import { createPlatformDb, type PlatformDb } from '../../src/platform/platform-db';
 
 /** The seeded workspaces. Each seed number gives that workspace its own generated people. */
@@ -25,6 +31,8 @@ export interface SeedOrganizationInput {
   demoPassword: string;
   /** Posts and leave are dated relative to this time; the script uses the current time. */
   now?: Date;
+  /** Where the seeded document files are written once the rows are committed. */
+  storage: FileStorage;
 }
 
 export type SeedOrganizationResult = SeedResult & { orgId: string };
@@ -63,6 +71,9 @@ export async function seedOrganization(
     .withTransaction((tx) =>
       seedWorkspace(tx, { seed: input.seed, demoPasswordHash, now: input.now ?? new Date() }),
     );
+  await writeSeedFiles(input.storage, result.files, (key, error) => {
+    console.warn(`Could not write the seeded file ${key}:`, error);
+  });
   return { orgId, ...result };
 }
 
@@ -75,16 +86,31 @@ async function main(): Promise<void> {
   if (!password || password.length < 10) {
     throw new Error('SEED_DEMO_PASSWORD must be set and at least 10 characters');
   }
+  const secret = process.env.FILES_SIGNING_SECRET;
+  if (!secret || secret.length < 32) {
+    throw new Error('FILES_SIGNING_SECRET must be set and at least 32 characters');
+  }
+  // The same storage settings the API server uses, so it can serve the seeded files.
+  const storage = createLocalStorage({
+    dir: process.env.UPLOADS_DIR ?? './uploads',
+    secret,
+    publicBaseUrl: process.env.PUBLIC_API_URL ?? 'http://localhost:4000',
+  });
   const platform = createPlatformDb(platformUrl);
   const db = createDb(url);
   try {
     for (const org of SEED_ORGANIZATIONS) {
-      const result = await seedOrganization(platform, db, { ...org, demoPassword: password });
+      const result = await seedOrganization(platform, db, {
+        ...org,
+        demoPassword: password,
+        storage,
+      });
       console.log(
         `Seeded ${org.slug}: ${result.departments} new departments, ${result.users} new users, ` +
           `${result.managers} reporting lines and ${result.heads} department heads set, ` +
           `${result.posts} posts, ${result.leaveTypes} leave types, ${result.holidays} holidays, ` +
-          `${result.leaveRequests} leave requests; ` +
+          `${result.leaveRequests} leave requests, ${result.tickets} tickets, ` +
+          `${result.documents} documents; ` +
           (result.owners > 0 ? 'the demo admin is now the owner' : 'owner unchanged'),
       );
     }

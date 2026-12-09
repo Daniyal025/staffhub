@@ -311,3 +311,31 @@ describe('DELETE /api/v1/me', () => {
     expect(res.body.code).toBe('VALIDATION_FAILED');
   });
 });
+
+describe('helpdesk assignments on account deletion', () => {
+  it("deleting an admin's account unassigns their open tickets", async () => {
+    const ticket = await db.forOrg(TEST_ORG_ID).withTransaction(async (tx) => {
+      const category = await tx.query<{ id: string }>(
+        `insert into ticket_categories (name) values ('IT') returning id`,
+      );
+      const { rows } = await tx.query<{ id: string }>(
+        `insert into tickets (number, requester_id, assignee_id, category_id, priority, subject,
+                              description, due_at)
+         values (1001, $1, $2, $3, 'low', 'S', 'D', now()) returning id`,
+        [employee.id, admin.id, category.rows[0]!.id],
+      );
+      return rows[0]!.id;
+    });
+    await deleteAccount(admin).expect(204);
+    const { rows } = await ownerDb.query<{ assignee_id: string | null }>(
+      'select assignee_id from tickets where id = $1',
+      [ticket],
+    );
+    expect(rows[0]!.assignee_id).toBeNull();
+    const events = await ownerDb.query<{ from_value: string }>(
+      `select from_value from ticket_events where ticket_id = $1 and type = 'assigned'`,
+      [ticket],
+    );
+    expect(events.rows).toEqual([{ from_value: admin.id }]);
+  });
+});

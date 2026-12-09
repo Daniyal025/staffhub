@@ -1,3 +1,4 @@
+import { unassignTicketsOf } from '../helpdesk/helpdesk.repository';
 import { cancelPendingForUser } from '../leave/leave.repository';
 import type { Db, Queryable } from '../../db/db';
 import type { Actor } from '../../lib/actor';
@@ -291,6 +292,10 @@ export function createAdminUserService({
           const changes = diffFields<repo.EditableUser>(before, after, [...EDITABLE_FIELDS]);
           if (changes) {
             await repo.updateUserFields(tx, id, after);
+            // Someone who stops being an admin can no longer work tickets.
+            if (before.role === 'admin' && after.role === 'employee') {
+              await unassignTicketsOf(tx, id, actor.id, clock.now());
+            }
             if (emailChanged) {
               // Links sent to the old address must not survive; a pending invite goes to the new one.
               await passwordTokens.revokeOpenTokens(tx, id, clock.now());
@@ -331,6 +336,7 @@ export function createAdminUserService({
         const now = clock.now();
         await setUserActive(tx, id, false);
         await cancelPendingForUser(tx, id, now);
+        await unassignTicketsOf(tx, id, actor.id, now);
         await revokeAllForUser(tx, id, 'deactivated', now);
         await passwordTokens.revokeOpenTokens(tx, id, now);
         await recordAudit(tx, {

@@ -5,12 +5,18 @@ import { recordAudit } from '../../lib/audit';
 import type { Clock } from '../../lib/clock';
 import { AppError } from '../../lib/errors';
 import type { Logger } from '../../lib/logger';
+import type { FileStorage } from '../../lib/storage';
 import { SANDBOX_PREFIX } from '../../lib/reserved-workspace-names';
 import { DEMO_ADMIN_EMAIL } from '../../lib/sandbox';
 import type { AuthResult, AuthService } from '../../modules/auth/auth.service';
 import { touchLastActive } from '../../modules/organization/organization.repository';
 import { findUserByEmail } from '../../modules/users/users.repository';
-import { UNUSABLE_PASSWORD_HASH, type seedWorkspace } from '../demo-data/seed-workspace';
+import {
+  UNUSABLE_PASSWORD_HASH,
+  writeSeedFiles,
+  type SeedFile,
+  type seedWorkspace,
+} from '../demo-data/seed-workspace';
 import {
   countLiveSandboxes,
   deleteOrganization,
@@ -62,6 +68,8 @@ export interface SandboxDeps {
   auth: Pick<AuthService, 'startSession'>;
   seed: typeof seedWorkspace;
   randomSlug: () => string;
+  /** Where the seeded document files go once the workspace is committed. */
+  storage: FileStorage;
 }
 
 const isSlugCollision = (error: unknown): boolean =>
@@ -71,7 +79,7 @@ const isSlugCollision = (error: unknown): boolean =>
   (error as { constraint?: unknown }).constraint === 'organizations_slug_key';
 
 export function createSandboxService(deps: SandboxDeps): SandboxService {
-  const { env, db, platform, clock, logger, auth, seed, randomSlug } = deps;
+  const { env, db, platform, clock, logger, auth, seed, randomSlug, storage } = deps;
 
   /**
    * Takes a slot and inserts the organisation. The lock makes the live count and the insert one
@@ -109,13 +117,14 @@ export function createSandboxService(deps: SandboxDeps): SandboxService {
       const org = await claim(now, expiresAt);
 
       try {
+        let files: SeedFile[] = [];
         const session = await db.forOrg(org.id).withTransaction(async (tx) => {
           // A random seed, so each sandbox gets its own people. Nobody can sign in with a password.
-          await seed(tx, {
+          ({ files } = await seed(tx, {
             seed: randomInt(2 ** 32),
             demoPasswordHash: UNUSABLE_PASSWORD_HASH,
             now,
-          });
+          }));
           const owner = await findUserByEmail(tx, DEMO_ADMIN_EMAIL);
           if (owner?.role !== 'owner') throw new Error('The seeded sandbox has no owner');
           await recordAudit(tx, {
@@ -136,6 +145,10 @@ export function createSandboxService(deps: SandboxDeps): SandboxService {
           const result = await auth.startSession(tx, org.id, owner, context.userAgent);
           await touchLastActive(tx, now);
           return result;
+        });
+        // A file that cannot be written only breaks that document's download, not the sandbox.
+        await writeSeedFiles(storage, files, (key, error) => {
+          logger.warn({ err: error, key, orgId: org.id }, 'Could not write a demo file');
         });
         return {
           ...session,

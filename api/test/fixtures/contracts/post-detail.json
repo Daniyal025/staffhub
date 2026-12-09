@@ -1,0 +1,19 @@
+{
+  "id": "16230cc7-d92c-4cf1-8df0-186b0f1f29b8",
+  "kind": "announcement",
+  "title": "Welcome to the staff intranet",
+  "summary": "News, announcements, the staff directory and requests, all in one place.",
+  "coverUrl": null,
+  "department": null,
+  "isPinned": true,
+  "requiresAck": false,
+  "publishedAt": "2026-12-07T13:56:00.000Z",
+  "author": {
+    "id": "31432d75-855c-476a-a195-cc02b3440fea",
+    "fullName": "Alex Morgan",
+    "jobTitle": "Intranet Administrator",
+    "avatarUrl": null
+  },
+  "acknowledgedAt": null,
+  "bodyMd": "This intranet is the home for everything we share across the organisation.\n\n- **News** keeps you up to date with what is happening across teams.\n- **Announcements** carry the things you need to know, and some ask you to confirm you have read them.\n- **The directory** helps you find colleagues by name, team or role.\n\nQuestions or ideas? Contact the People & Culture team."
+}

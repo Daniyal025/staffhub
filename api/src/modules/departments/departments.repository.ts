@@ -187,6 +187,18 @@ export async function departmentHasPosts(q: Queryable, id: string): Promise<bool
   return rows.length > 0;
 }
 
+/** Folders (and so documents) scoped to the department. */
+export async function departmentHasDocuments(q: Queryable, id: string): Promise<boolean> {
+  const { rows } = await q.query(
+    `select 1 from document_folders where department_id = $1
+     union all
+     select 1 from documents where department_id = $1
+     limit 1`,
+    [id],
+  );
+  return rows.length > 0;
+}
+
 export async function isActiveUser(q: Queryable, id: string): Promise<boolean> {
   const { rows } = await q.query(`select 1 from users where id = $1 and is_active`, [id]);
   return rows.length > 0;

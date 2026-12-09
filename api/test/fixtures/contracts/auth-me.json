@@ -1,0 +1,11 @@
+{
+  "user": {
+    "id": "2672652e-205e-4d37-8a21-5f370c74195d",
+    "email": "employee@staffhub.test",
+    "fullName": "Sam Rivera",
+    "role": "employee",
+    "departmentId": "4ae1dd8b-4370-44eb-8d36-b2dd5bcc6f5c",
+    "jobTitle": "Service Desk Analyst",
+    "avatarUrl": null
+  }
+}

@@ -250,6 +250,18 @@ describe('DELETE /api/v1/admin/departments/:id', () => {
     expect(rows[0]!.n).toBe(1);
   });
 
+  it('a department with folders cannot be deleted (409 DEPARTMENT_HAS_DOCUMENTS)', async () => {
+    const dept = await createDept('Sales');
+    await db
+      .forOrg(TEST_ORG_ID)
+      .query(`insert into document_folders (name, department_id) values ('Sales docs', $1)`, [
+        dept.id,
+      ]);
+    const res = await adminDelete(`${ADMIN}/${dept.id}`).expect(409);
+    expect((res.body as { code: string }).code).toBe('DEPARTMENT_HAS_DOCUMENTS');
+    await employeeGet(`${PUBLIC}/sales`).expect(200);
+  });
+
   it('409 DEPARTMENT_NOT_EMPTY when deleting a department with members', async () => {
     const dept = await createDept('Sales');
     await createUser(db, { departmentId: dept.id, isActive: false });

@@ -22,6 +22,7 @@
     "db:roles:test": "tsx scripts/db-roles.ts --test",
     "db:seed": "tsx db/seed/seed.ts",
     "openapi:export": "tsx scripts/export-openapi.ts",
+    "contracts:export": "tsx scripts/export-contracts.ts",
     "operator:create": "tsx scripts/create-operator.ts"
   },
   "devDependencies": {

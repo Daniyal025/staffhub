@@ -1,0 +1,32 @@
+{
+  "people": [],
+  "posts": [
+    {
+      "id": "903dd07c-e9e6-40ae-98cb-16238777134d",
+      "kind": "announcement",
+      "title": "New expense policy",
+      "summary": "Expense claims now need a receipt photo and must be submitted within 60 days.",
+      "publishedAt": "2026-10-27T02:29:00.000Z"
+    }
+  ],
+  "documents": [
+    {
+      "id": "16623fe4-fd7c-42c8-bd02-f805318c96e5",
+      "title": "Leave policy",
+      "folder": {
+        "id": "e86a9094-ad79-4e46-ac4a-57c92a7bd669",
+        "name": "HR policies"
+      },
+      "updatedAt": "2026-11-15T09:00:00.000Z"
+    },
+    {
+      "id": "ea5247f6-36d8-4438-9cb5-70b662f7b964",
+      "title": "Remote working policy",
+      "folder": {
+        "id": "e86a9094-ad79-4e46-ac4a-57c92a7bd669",
+        "name": "HR policies"
+      },
+      "updatedAt": "2026-09-12T09:00:00.000Z"
+    }
+  ]
+}

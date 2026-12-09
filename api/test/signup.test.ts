@@ -219,6 +219,22 @@ describe('POST /api/v1/signup', () => {
     ]);
   });
 
+  it('a healthcare workspace starts with its five helpdesk categories in template order', async () => {
+    await signup().expect(202);
+    const org = await orgBySlug('st-marys');
+    const { rows } = await platform.query<{ name: string; position: number; is_active: boolean }>(
+      `select name, position, is_active from ticket_categories where org_id = $1 order by position`,
+      [org?.id ?? ''],
+    );
+    expect(rows).toEqual([
+      { name: 'IT', position: 0, is_active: true },
+      { name: 'HR', position: 1, is_active: true },
+      { name: 'Facilities', position: 2, is_active: true },
+      { name: 'Biomedical equipment', position: 3, is_active: true },
+      { name: 'Finance', position: 4, is_active: true },
+    ]);
+  });
+
   it('the owner cannot sign in before verifying', async () => {
     await signup().expect(202);
     const res = await request(app)

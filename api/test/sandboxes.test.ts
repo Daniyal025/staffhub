@@ -19,7 +19,8 @@ import { testEnv } from './helpers/env';
 import { createUser } from './helpers/factories';
 import { pngBuffer } from './helpers/files';
 import { deliverQueuedMail, TEST_NOW } from './helpers/mailer';
-import { createTestStorage } from './helpers/storage';
+import { createTestStorage, TEST_PUBLIC_URL } from './helpers/storage';
+import { detectFileType } from '../src/lib/file-type';
 
 const db = getTestDb();
 const platform = getPlatformTestDb();
@@ -207,6 +208,36 @@ describe('POST /api/v1/sandboxes', () => {
     expect(await count('leave_requests')).toBeGreaterThan(20);
   });
 
+  it('a new sandbox has tickets and downloadable documents', async () => {
+    const session = sessionOf(await createSandbox().expect(201));
+    const count = async (table: string): Promise<number> => {
+      const { rows } = await platform.query<{ n: number }>(
+        `select count(*)::int as n from ${table} where org_id = $1`,
+        [session.orgId],
+      );
+      return rows[0]?.n ?? 0;
+    };
+    expect(await count('tickets')).toBe(40);
+    expect(await count('documents')).toBe(6);
+    const list = await request(app)
+      .get('/api/v1/documents')
+      .query({ q: 'conduct' })
+      .set(authFor(session))
+      .expect(200);
+    const doc = (list.body as { items: { id: string }[] }).items[0];
+    expect(doc).toBeDefined();
+    const link = await request(app)
+      .get(`/api/v1/documents/${doc?.id ?? ''}/download`)
+      .set(authFor(session))
+      .expect(200);
+    const file = await request(app)
+      .get((link.body as { url: string }).url.slice(TEST_PUBLIC_URL.length))
+      .responseType('blob')
+      .expect(200);
+    expect(file.headers['content-type']).toBe('application/pdf');
+    expect(detectFileType(file.body as Buffer)).toBe('pdf');
+  });
+
   it('sandbox creation finishes in under 3 seconds', async () => {
     const started = performance.now();
     await createSandbox().expect(201);
@@ -283,6 +314,7 @@ describe('sandbox creation steps', () => {
       auth: createAuthService({ db, clock, env, storage: createTestStorage() }),
       seed: seedWorkspace,
       randomSlug: randomSandboxSlug,
+      storage: createTestStorage(),
       ...overrides,
     });
   }

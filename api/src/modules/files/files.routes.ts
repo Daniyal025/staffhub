@@ -1,4 +1,4 @@
-import { extname, resolve } from 'node:path';
+import { basename, extname, resolve } from 'node:path';
 import { create as contentDisposition } from 'content-disposition';
 import { Router } from 'express';
 import type { Clock } from '../../lib/clock';
@@ -11,7 +11,13 @@ const CONTENT_TYPES: Record<string, string> = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
+  '.pdf': 'application/pdf',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
 };
+
+const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 
 interface Deps {
   clock: Clock;
@@ -36,8 +42,14 @@ export function createFilesRouter({ clock, files }: Deps): Router {
     ) {
       throw new AppError(403, 'FORBIDDEN', 'File link is invalid or has expired');
     }
-    res.type(CONTENT_TYPES[extname(key)] ?? 'application/octet-stream');
-    if (name) res.setHeader('Content-Disposition', contentDisposition(name));
+    const extension = extname(key).toLowerCase();
+    res.type(CONTENT_TYPES[extension] ?? 'application/octet-stream');
+    // Anything but an image always downloads, so a document can never render in the API's origin.
+    if (!IMAGE_EXTENSIONS.has(extension)) {
+      res.setHeader('Content-Disposition', contentDisposition(name ?? basename(key)));
+    } else if (name) {
+      res.setHeader('Content-Disposition', contentDisposition(name));
+    }
     res.setHeader('Cache-Control', 'private, max-age=3600');
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     res.sendFile(key, { root, dotfiles: 'deny', cacheControl: false }, (err) => {

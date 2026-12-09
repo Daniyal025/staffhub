@@ -1,6 +1,10 @@
 import request from 'supertest';
 import type { Express } from 'express';
 import { FixedClock } from '../src/lib/clock';
+import { AppError } from '../src/lib/errors';
+import { insertRequest } from '../src/modules/leave/leave.repository';
+import { createLeaveService } from '../src/modules/leave/leave.service';
+import { createTestStorage } from './helpers/storage';
 import type { UserRow } from '../src/modules/users/users.types';
 import { buildTestApp } from './helpers/app';
 import { bearerFor } from './helpers/auth';
@@ -450,6 +454,47 @@ describe('reading and cancelling a request', () => {
         { id: annual, name: 'Annual', colour: '#2563EB', isPaid: true },
         { id: unpaid, name: 'Unpaid', colour: '#2563EB', isPaid: false },
       ],
+    });
+  });
+});
+
+describe('submit races', () => {
+  it('a submit by someone deactivated meanwhile answers 401', async () => {
+    // The token was issued and the request authenticated before the deactivation landed, so only
+    // the service's own re-check can refuse it.
+    const leave = createLeaveService({ db, clock, storage: createTestStorage() });
+    await db
+      .forOrg(TEST_ORG_ID)
+      .query('update users set is_active = false where id = $1', [erin.id]);
+    const attempt = leave.submit(
+      { orgId: TEST_ORG_ID, userId: erin.id, role: 'employee', ip: null },
+      { leaveTypeId: annual, startDate: '2026-12-14', endDate: '2026-12-14' },
+    );
+    await expect(attempt).rejects.toMatchObject({ status: 401, code: 'ACCOUNT_DISABLED' });
+    const { rows } = await db
+      .forOrg(TEST_ORG_ID)
+      .query('select 1 from leave_requests where user_id = $1', [erin.id]);
+    expect(rows).toHaveLength(0);
+  });
+
+  it('a leave type deleted while a request is submitted answers 422 at leaveTypeId', async () => {
+    const attempt = db.forOrg(TEST_ORG_ID).withTransaction((tx) =>
+      insertRequest(tx, {
+        userId: erin.id,
+        leaveTypeId: '00000000-0000-4000-8000-000000000099',
+        startDate: '2026-12-14',
+        endDate: '2026-12-14',
+        halfDay: false,
+        workingDays: 1,
+        reason: '',
+        createdAt: clock.now(),
+      }),
+    );
+    await expect(attempt).rejects.toBeInstanceOf(AppError);
+    await expect(attempt).rejects.toMatchObject({
+      status: 422,
+      code: 'VALIDATION_FAILED',
+      errors: [expect.objectContaining({ path: 'leaveTypeId' })],
     });
   });
 });

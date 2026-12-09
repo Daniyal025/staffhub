@@ -236,3 +236,57 @@ describe('GET /export.csv', () => {
     await request(app).get(`${BASE}/export.csv`).set(bearerFor(employee)).expect(403);
   });
 });
+
+describe('helpdesk assignments', () => {
+  /** A ticket raised by the employee, assigned to `assigneeId`, in the given status. */
+  async function assignedTicket(assigneeId: string, status: string): Promise<string> {
+    return db.forOrg(TEST_ORG_ID).withTransaction(async (tx) => {
+      const category = await tx.query<{ id: string }>(
+        `insert into ticket_categories (name) values ('IT ' || gen_random_uuid()) returning id`,
+      );
+      const { rows } = await tx.query<{ id: string }>(
+        `insert into tickets (number, requester_id, assignee_id, category_id, priority, subject,
+                              description, due_at, status)
+         values ((select coalesce(max(number), 1000) + 1 from tickets), $1, $2, $3, 'low', 'S', 'D',
+                 now(), $4)
+         returning id`,
+        [employee.id, assigneeId, category.rows[0]!.id, status],
+      );
+      return rows[0]!.id;
+    });
+  }
+
+  async function assigneeOf(id: string): Promise<string | null> {
+    const { rows } = await owner.query<{ assignee_id: string | null }>(
+      'select assignee_id from tickets where id = $1',
+      [id],
+    );
+    return rows[0]!.assignee_id;
+  }
+
+  it('demoting or deactivating an admin unassigns their open tickets with an event', async () => {
+    const bea = (await createUser(db, { role: 'admin', fullName: 'Bea Admin' })).user;
+    const cal = (await createUser(db, { role: 'admin', fullName: 'Cal Admin' })).user;
+    const open = await assignedTicket(bea.id, 'open');
+    const resolved = await assignedTicket(bea.id, 'resolved');
+    const closed = await assignedTicket(bea.id, 'closed');
+    const calTicket = await assignedTicket(cal.id, 'in_progress');
+
+    await request(app)
+      .patch(`${BASE}/${bea.id}`)
+      .set(bearerFor(admin))
+      .send({ role: 'employee' })
+      .expect(200);
+    expect(await assigneeOf(open)).toBeNull();
+    expect(await assigneeOf(resolved)).toBeNull();
+    expect(await assigneeOf(closed)).toBe(bea.id);
+    const { rows } = await owner.query<{ actor_id: string; from_value: string; to_value: null }>(
+      `select actor_id, from_value, to_value from ticket_events where ticket_id = $1 and type = 'assigned'`,
+      [open],
+    );
+    expect(rows).toEqual([{ actor_id: admin.id, from_value: bea.id, to_value: null }]);
+
+    await adminPost(`${BASE}/${cal.id}/deactivate`).expect(200);
+    expect(await assigneeOf(calTicket)).toBeNull();
+  });
+});

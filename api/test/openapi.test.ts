@@ -210,4 +210,65 @@ describe('OpenAPI', () => {
     );
     expect(documented.sort()).toEqual(expected.map(([m, p]) => `${m} ${p}`).sort());
   });
+
+  it('documents every Plan 08 route with the statuses it can answer', () => {
+    const paths = buildOpenApiDocument().paths as Record<
+      string,
+      Record<string, { responses: Record<string, unknown>; security?: unknown }>
+    >;
+    const hd = '/api/v1/helpdesk';
+    const adminHd = '/api/v1/admin/helpdesk';
+    const docs = '/api/v1/documents';
+    const adminDocs = '/api/v1/admin/documents';
+    const expected: [method: string, path: string, statuses: string[]][] = [
+      ['get', `${adminHd}/categories`, ['200', '401', '403']],
+      ['post', `${adminHd}/categories`, ['201', '400', '401', '403', '409']],
+      ['patch', `${adminHd}/categories/{id}`, ['200', '400', '401', '403', '404', '409']],
+      ['delete', `${adminHd}/categories/{id}`, ['204', '400', '401', '403', '404', '409']],
+      ['get', `${hd}/categories`, ['200', '401']],
+      ['get', `${hd}/tickets`, ['200', '400', '401']],
+      ['post', `${hd}/tickets`, ['201', '400', '401', '422']],
+      ['get', `${hd}/tickets/{id}`, ['200', '400', '401', '404']],
+      ['get', `${adminHd}/tickets`, ['200', '400', '401', '403']],
+      ['patch', `${adminHd}/tickets/{id}`, ['200', '400', '401', '403', '404', '409', '422']],
+      ['get', `${hd}/tickets/{id}/comments`, ['200', '400', '401', '404']],
+      ['post', `${hd}/tickets/{id}/comments`, ['201', '400', '401', '403', '404', '409']],
+      ['get', `${hd}/tickets/{id}/events`, ['200', '400', '401', '404']],
+      ['post', `${hd}/tickets/{id}/reopen`, ['200', '400', '401', '403', '404', '409']],
+      ['post', `${hd}/tickets/{id}/close`, ['200', '400', '401', '403', '404', '409']],
+      ['post', `${hd}/tickets/{id}/rating`, ['200', '400', '401', '403', '404', '409']],
+      ['get', `${hd}/tickets/{id}/attachments`, ['200', '400', '401', '404']],
+      ['post', `${hd}/tickets/{id}/attachments`, ['201', '400', '401', '404', '409', '413', '415']],
+      ['get', `${docs}/folders`, ['200', '401']],
+      ['post', `${adminDocs}/folders`, ['201', '400', '401', '403', '409', '422']],
+      ['patch', `${adminDocs}/folders/{id}`, ['200', '400', '401', '403', '404', '409', '422']],
+      ['delete', `${adminDocs}/folders/{id}`, ['204', '400', '401', '403', '404', '409']],
+      ['get', docs, ['200', '400', '401']],
+      ['get', `${docs}/{id}`, ['200', '400', '401', '404']],
+      ['get', `${docs}/{id}/download`, ['200', '400', '401', '404']],
+      ['post', adminDocs, ['201', '400', '401', '403', '413', '415', '422']],
+      ['patch', `${adminDocs}/{id}`, ['200', '400', '401', '403', '404', '422']],
+      ['post', `${adminDocs}/{id}/versions`, ['201', '400', '401', '403', '404', '413', '415']],
+      ['delete', `${adminDocs}/{id}`, ['204', '400', '401', '403', '404']],
+      ['get', '/api/v1/dashboard', ['200', '401']],
+      ['get', '/api/v1/admin/dashboard', ['200', '401', '403']],
+      ['get', '/api/v1/search', ['200', '400', '401']],
+    ];
+    for (const [method, path, statuses] of expected) {
+      const operation = paths[path]?.[method];
+      expect([method, path, Object.keys(operation?.responses ?? {}).sort()]).toEqual([
+        method,
+        path,
+        statuses,
+      ]);
+      expect(operation?.security).toEqual([{ bearerAuth: [] }]);
+    }
+    const prefixes = [hd, adminHd, docs, adminDocs, '/api/v1/dashboard', '/api/v1/admin/dashboard'];
+    const documented = Object.entries(paths).flatMap(([path, ops]) =>
+      prefixes.some((p) => path === p || path.startsWith(`${p}/`)) || path === '/api/v1/search'
+        ? Object.keys(ops).map((m) => `${m} ${path}`)
+        : [],
+    );
+    expect(documented.sort()).toEqual(expected.map(([m, p]) => `${m} ${p}`).sort());
+  });
 });

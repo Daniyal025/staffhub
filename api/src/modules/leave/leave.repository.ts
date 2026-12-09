@@ -482,6 +482,12 @@ export async function insertRequest(q: Queryable, input: NewLeaveRequest): Promi
     if (pgError.code === '23P01' && pgError.constraint === 'leave_requests_no_overlap') {
       throw new AppError(409, 'LEAVE_OVERLAP', 'You already have leave booked on these dates');
     }
+    // The type was deleted between the service's check and this insert.
+    if (pgError.code === '23503' && pgError.constraint === 'leave_requests_leave_type_id_fkey') {
+      throw new AppError(422, 'VALIDATION_FAILED', 'The request is invalid', [
+        { path: 'leaveTypeId', message: 'Must be an active leave type in this workspace' },
+      ]);
+    }
     throw error;
   }
 }

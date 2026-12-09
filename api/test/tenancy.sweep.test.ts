@@ -34,13 +34,17 @@ const B_EMAIL_DOMAIN = '@bravo.test';
 const B_REF = '<b-id>';
 
 /** Body fields that hold ids, and the kind of B row each one must point at. */
-type IdKind = 'user' | 'department' | 'leaveType';
+type IdKind = 'user' | 'department' | 'leaveType' | 'ticketCategory' | 'folder';
 const ID_FIELDS: Record<string, IdKind> = {
   departmentId: 'department',
   managerId: 'user',
   headUserId: 'user',
   userId: 'user',
   leaveTypeId: 'leaveType',
+  categoryId: 'ticketCategory',
+  assigneeId: 'user',
+  parentId: 'folder',
+  folderId: 'folder',
 };
 
 /** Minimal valid bodies, by `METHOD template`. null means the route takes no body. */
@@ -79,6 +83,8 @@ const VALID_BODIES: Record<string, Record<string, unknown> | null> = {
   'PUT /api/v1/admin/posts/{id}/cover': {},
   'PATCH /api/v1/admin/leave/types/{id}': { name: 'Changed by the sweep' },
   'DELETE /api/v1/admin/leave/types/{id}': null,
+  'PATCH /api/v1/admin/helpdesk/categories/{id}': { name: 'Changed by the sweep' },
+  'DELETE /api/v1/admin/helpdesk/categories/{id}': null,
   'PATCH /api/v1/admin/leave/holidays/{id}': { name: 'Changed by the sweep' },
   'DELETE /api/v1/admin/leave/holidays/{id}': null,
   'PUT /api/v1/admin/leave/entitlements': {
@@ -93,6 +99,20 @@ const VALID_BODIES: Record<string, Record<string, unknown> | null> = {
     startDate: '2026-12-14',
     endDate: '2026-12-14',
   },
+  'PATCH /api/v1/admin/helpdesk/tickets/{id}': { priority: 'high' },
+  'POST /api/v1/admin/documents/folders': { name: 'Sweep', parentId: B_REF },
+  'PATCH /api/v1/admin/documents/folders/{id}': { name: 'Sweep' },
+  'DELETE /api/v1/admin/documents/folders/{id}': null,
+  'POST /api/v1/admin/documents': { title: 'Sweep', folderId: B_REF },
+  'PATCH /api/v1/admin/documents/{id}': { title: 'Sweep' },
+  'DELETE /api/v1/admin/documents/{id}': null,
+  'POST /api/v1/admin/documents/{id}/versions': null,
+  'POST /api/v1/helpdesk/tickets/{id}/comments': { body: 'Sweep' },
+  'POST /api/v1/helpdesk/tickets/{id}/attachments': null,
+  'POST /api/v1/helpdesk/tickets/{id}/reopen': null,
+  'POST /api/v1/helpdesk/tickets/{id}/close': null,
+  'POST /api/v1/helpdesk/tickets/{id}/rating': { rating: 5 },
+  'POST /api/v1/helpdesk/tickets': { categoryId: B_REF, subject: 'Sweep', description: 'Sweep' },
   'POST /api/v1/leave/requests/{id}/cancel': null,
   'POST /api/v1/leave/requests/{id}/approve': {},
   'POST /api/v1/leave/requests/{id}/reject': { note: 'Sweep' },
@@ -108,6 +128,10 @@ const SKIP = new Map<string, string>([
   ['DELETE /api/v1/me', "deletes only the caller's own account; takes no ids"],
   ['POST /api/v1/sandbox/persona', 'self-scoped, takes no ids'],
   ['POST /api/v1/admin/leave/types', "creates a type in the caller's own workspace; takes no ids"],
+  [
+    'POST /api/v1/admin/helpdesk/categories',
+    "creates a category in the caller's own workspace; takes no ids",
+  ],
   [
     'POST /api/v1/admin/leave/holidays',
     "creates a holiday in the caller's own workspace; takes no ids",
@@ -160,6 +184,20 @@ function queryVariants(key: string): Record<string, string>[] {
       return [{ userId: aRefs.user }];
     case 'GET /api/v1/leave/calendar':
       return [{}, byDepartment, { from: '2026-12-01', to: '2026-12-31' }];
+    case 'GET /api/v1/admin/helpdesk/tickets':
+      return [
+        {},
+        { categoryId: b.ticketCategoryId },
+        { assigneeId: b.adminId },
+        { q: 'Bravo' },
+        { q: 'HD-1001' },
+      ];
+    case 'GET /api/v1/helpdesk/tickets':
+      return [{}, { status: 'open' }];
+    case 'GET /api/v1/search':
+      return [{ q: 'Alpha' }, { q: 'Bravo' }, { q: 'bravo' }];
+    case 'GET /api/v1/documents':
+      return [{}, { folderId: b.folderId }, { q: 'Bravo' }, { q: 'bravo' }];
     case 'GET /api/v1/leave/working-days':
       return [{ startDate: '2026-12-07', endDate: '2026-12-08' }];
     default:
@@ -174,6 +212,10 @@ function queryVariants(key: string): Record<string, string>[] {
 const A_OWNER_NAME = 'Alpha Owner';
 const A_DEPARTMENT_NAME = 'Alpha Front Office';
 const A_LEAVE_TYPE_NAME = 'Alpha Leave';
+const A_CATEGORY_NAME = 'Alpha IT';
+const A_FOLDER_NAME = 'Alpha Policies';
+const A_TICKET_SUBJECT = 'Alpha printer';
+const A_DOCUMENT_TITLE = 'Alpha Handbook';
 const A_HOLIDAY_NAME = 'Alpha Day';
 const A_REQUESTER_NAME = 'Alpha Requester';
 const A_POST_TITLE = 'Alpha Notice';
@@ -197,6 +239,16 @@ const LIST_MARKERS: Record<string, string> = {
   'GET /api/v1/admin/leave/requests': A_REQUESTER_NAME,
   'GET /api/v1/admin/leave/entitlements': A_LEAVE_TYPE_NAME,
   'GET /api/v1/admin/leave/requests/export.csv': A_REQUESTER_NAME,
+  'GET /api/v1/helpdesk/categories': A_CATEGORY_NAME,
+  'GET /api/v1/admin/helpdesk/categories': A_CATEGORY_NAME,
+  'GET /api/v1/helpdesk/tickets': A_TICKET_SUBJECT,
+  'GET /api/v1/admin/helpdesk/tickets': A_TICKET_SUBJECT,
+  'GET /api/v1/documents/folders': A_FOLDER_NAME,
+  'GET /api/v1/documents': A_DOCUMENT_TITLE,
+  'GET /api/v1/dashboard': A_LEAVE_TYPE_NAME,
+  'GET /api/v1/admin/dashboard': A_DEPARTMENT_NAME,
+  // Search needs a query; the marker is checked on its first variant, q=Alpha.
+  'GET /api/v1/search': A_OWNER_NAME,
 };
 
 /** The rows seedBravo creates in each table with org_id, so the side-effect snapshot is not vacuous. */
@@ -205,6 +257,9 @@ const BRAVO_ROW_COUNTS: Record<string, number> = {
   audit_log: 1,
   department_links: 1,
   departments: 1,
+  document_folders: 1,
+  document_versions: 1,
+  documents: 1,
   email_outbox: 1,
   leave_entitlements: 1,
   leave_requests: 1,
@@ -215,6 +270,12 @@ const BRAVO_ROW_COUNTS: Record<string, number> = {
   posts: 1,
   public_holidays: 1,
   refresh_tokens: 1,
+  ticket_attachments: 1,
+  ticket_categories: 1,
+  ticket_comments: 1,
+  ticket_counters: 1,
+  ticket_events: 1,
+  tickets: 1,
   users: 3,
 };
 
@@ -240,6 +301,13 @@ interface Bravo {
   entitlementId: string;
   holidayId: string;
   leaveRequestId: string;
+  ticketCategoryId: string;
+  ticketId: string;
+  ticketCommentId: string;
+  ticketAttachmentId: string;
+  folderId: string;
+  documentId: string;
+  documentVersionId: string;
 }
 
 let b: Bravo;
@@ -343,6 +411,51 @@ async function seedBravo(): Promise<Bravo> {
        values ($1, $2, '2026-12-14', '2026-12-15', 2, 'Bravo trip') returning id`,
       [report.user.id, leaveType.rows[0]!.id],
     );
+    const ticketCategory = await tx.query<{ id: string }>(
+      `insert into ticket_categories (name, position) values ('Bravo IT', 0) returning id`,
+    );
+    await tx.query(`insert into ticket_counters (last_number) values (1001)`);
+    const ticket = await tx.query<{ id: string }>(
+      `insert into tickets
+         (number, requester_id, assignee_id, category_id, priority, subject, description, due_at)
+       values (1001, $1, $2, $3, 'medium', 'Bravo printer', 'Bravo jam', '2026-12-05T09:00:00Z')
+       returning id`,
+      [report.user.id, admin.user.id, ticketCategory.rows[0]!.id],
+    );
+    const ticketId = ticket.rows[0]!.id;
+    const ticketComment = await tx.query<{ id: string }>(
+      `insert into ticket_comments (ticket_id, author_id, body) values ($1, $2, 'Bravo reply')
+       returning id`,
+      [ticketId, admin.user.id],
+    );
+    await tx.query(
+      `insert into ticket_events (ticket_id, actor_id, type, to_value)
+       values ($1, $2, 'created', 'medium')`,
+      [ticketId, report.user.id],
+    );
+    const ticketAttachment = await tx.query<{ id: string }>(
+      `insert into ticket_attachments (ticket_id, storage_key, file_name, mime, size_bytes, uploaded_by)
+       values ($1, $2, 'bravo.pdf', 'application/pdf', 10, $3) returning id`,
+      [ticketId, `orgs/${org.id}/tickets/${ticketId}/seed.pdf`, report.user.id],
+    );
+    const folder = await tx.query<{ id: string }>(
+      `insert into document_folders (name) values ('Bravo Policies') returning id`,
+    );
+    const document = await tx.query<{ id: string }>(
+      `insert into documents (folder_id, title, created_by) values ($1, 'Bravo Handbook', $2)
+       returning id`,
+      [folder.rows[0]!.id, admin.user.id],
+    );
+    const documentVersion = await tx.query<{ id: string }>(
+      `insert into document_versions
+         (document_id, version_no, storage_key, file_name, mime, size_bytes, uploaded_by)
+       values ($1, 1, $2, 'bravo.pdf', 'application/pdf', 10, $3) returning id`,
+      [
+        document.rows[0]!.id,
+        `orgs/${org.id}/documents/${document.rows[0]!.id}/seed.pdf`,
+        admin.user.id,
+      ],
+    );
     await enqueueEmail(
       tx,
       {
@@ -370,6 +483,13 @@ async function seedBravo(): Promise<Bravo> {
       entitlementId: entitlement.rows[0]!.id,
       holidayId: holiday.rows[0]!.id,
       leaveRequestId: leaveRequest.rows[0]!.id,
+      ticketCategoryId: ticketCategory.rows[0]!.id,
+      ticketId,
+      ticketCommentId: ticketComment.rows[0]!.id,
+      ticketAttachmentId: ticketAttachment.rows[0]!.id,
+      folderId: folder.rows[0]!.id,
+      documentId: document.rows[0]!.id,
+      documentVersionId: documentVersion.rows[0]!.id,
     };
   });
 }
@@ -384,7 +504,7 @@ async function snapshotBravo(): Promise<Record<string, unknown>> {
   const snapshot: Record<string, unknown> = {};
   for (const { table } of tables) {
     const { rows } = await platform.query<{ rows: unknown }>(
-      `select coalesce(jsonb_agg(to_jsonb(t) order by t.id), '[]'::jsonb) as rows
+      `select coalesce(jsonb_agg(to_jsonb(t) order by to_jsonb(t)::text), '[]'::jsonb) as rows
          from "${table}" t where t.org_id = $1`,
       [b.orgId],
     );
@@ -502,6 +622,33 @@ beforeAll(async () => {
       A_LEAVE_TYPE_NAME,
     ]);
   const aLeaveTypeId = aLeaveTypes[0]!.id;
+  const { rows: aFolders } = await db
+    .forOrg(TEST_ORG_ID)
+    .query<{ id: string }>(`insert into document_folders (name) values ($1) returning id`, [
+      A_FOLDER_NAME,
+    ]);
+  const { rows: aCategories } = await db
+    .forOrg(TEST_ORG_ID)
+    .query<{ id: string }>(`insert into ticket_categories (name) values ($1) returning id`, [
+      A_CATEGORY_NAME,
+    ]);
+  // A's own ticket, raised by the owner, and a document at the top level with its one version.
+  await db.forOrg(TEST_ORG_ID).withTransaction(async (tx) => {
+    await tx.query(
+      `insert into tickets (number, requester_id, category_id, priority, subject, description, due_at)
+       values (1001, $1, $2, 'medium', $3, 'Alpha jam', '2026-12-10T09:00:00Z')`,
+      [owner.id, aCategories[0]!.id, A_TICKET_SUBJECT],
+    );
+    const { rows: aDocs } = await tx.query<{ id: string }>(
+      `insert into documents (title, created_by) values ($1, $2) returning id`,
+      [A_DOCUMENT_TITLE, owner.id],
+    );
+    await tx.query(
+      `insert into document_versions (document_id, version_no, storage_key, file_name, mime, size_bytes)
+       values ($1, 1, $2, 'alpha.pdf', 'application/pdf', 100)`,
+      [aDocs[0]!.id, `orgs/${TEST_ORG_ID}/documents/${aDocs[0]!.id}/alpha.pdf`],
+    );
+  });
   const { user: requester } = await createUser(db, { fullName: A_REQUESTER_NAME });
   await db.forOrg(TEST_ORG_ID).withTransaction(async (tx) => {
     await tx.query(`insert into public_holidays (date, name) values ('2026-12-31', $1)`, [
@@ -525,7 +672,13 @@ beforeAll(async () => {
       [requester.id, aLeaveTypeId],
     );
   });
-  aRefs = { user: owner.id, department: aDepts[0]!.id, leaveType: aLeaveTypeId };
+  aRefs = {
+    user: owner.id,
+    department: aDepts[0]!.id,
+    leaveType: aLeaveTypeId,
+    ticketCategory: aCategories[0]!.id,
+    folder: aFolders[0]!.id,
+  };
   b = await seedBravo();
   // An abuse report about B lives outside every organisation; no workspace route may touch it.
   await platform.query(
@@ -548,6 +701,13 @@ beforeAll(async () => {
     b.entitlementId,
     b.holidayId,
     b.leaveRequestId,
+    b.ticketCategoryId,
+    b.ticketId,
+    b.ticketCommentId,
+    b.ticketAttachmentId,
+    b.folderId,
+    b.documentId,
+    b.documentVersionId,
   ];
   before = await snapshotBravo();
   const { organizations, ...tables } = before;
@@ -700,12 +860,13 @@ describe("cross-organisation sweep: A's owner against B", () => {
     for (const route of sweptRoutes()) {
       if (route.method !== 'get' || route.pathParams.length > 0) continue;
       routes += 1;
-      for (const query of queryVariants(route.key)) {
+      for (const [index, query] of queryVariants(route.key).entries()) {
         const res = await call(route, route.template, null, query);
         const problems = leaks(res);
         if (res.status < 200 || res.status > 299) problems.push('expected 2xx');
         const marker = LIST_MARKERS[route.key];
-        if (marker && Object.keys(query).length === 0 && !res.text.includes(marker)) {
+        // The first variant is the plain list, or for a route that needs a query, its first one.
+        if (marker && index === 0 && !res.text.includes(marker)) {
           problems.push(`A's own "${marker}" is missing from the list`);
         }
         if (problems.length > 0) {

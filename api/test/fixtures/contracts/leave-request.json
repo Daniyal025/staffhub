@@ -1,0 +1,32 @@
+{
+  "id": "6e284301-9471-4546-8880-2c7ea3fa4f72",
+  "user": {
+    "id": "2672652e-205e-4d37-8a21-5f370c74195d",
+    "fullName": "Sam Rivera",
+    "jobTitle": "Service Desk Analyst",
+    "avatarUrl": null
+  },
+  "leaveType": {
+    "id": "09e739d0-44e6-473a-bf86-830efc65694a",
+    "name": "Annual",
+    "colour": "#2563EB",
+    "isPaid": true
+  },
+  "startDate": "2026-10-14",
+  "endDate": "2026-10-16",
+  "halfDay": false,
+  "workingDays": 3,
+  "reason": "Visiting relatives",
+  "status": "approved",
+  "decidedBy": {
+    "id": "97d0c969-d2c4-4e58-a23e-7af175884488",
+    "fullName": "Rania Gunawardena",
+    "jobTitle": "Service Desk Manager",
+    "avatarUrl": null
+  },
+  "decidedAt": "2026-10-08T16:49:23.766Z",
+  "decisionNote": "",
+  "createdAt": "2026-09-28T10:06:20.682Z",
+  "canDecide": false,
+  "canCancel": false
+}

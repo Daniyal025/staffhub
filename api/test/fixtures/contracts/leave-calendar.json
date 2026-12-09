@@ -1,0 +1,39 @@
+{
+  "from": "2026-12-09",
+  "to": "2026-12-22",
+  "items": [
+    {
+      "user": {
+        "id": "72fcff04-6f2e-4589-9a9e-222b69657d49",
+        "fullName": "Aiko Sandoval",
+        "jobTitle": "Support Technician",
+        "avatarUrl": null
+      },
+      "department": {
+        "id": "4ae1dd8b-4370-44eb-8d36-b2dd5bcc6f5c",
+        "name": "IT Services",
+        "slug": "it-services"
+      },
+      "startDate": "2026-12-11",
+      "endDate": "2026-12-14",
+      "halfDay": false
+    },
+    {
+      "user": {
+        "id": "253d5496-be77-46c2-a982-a0cb36f77213",
+        "fullName": "Tomasz Lamberti",
+        "jobTitle": "Head of Patient Services",
+        "avatarUrl": null
+      },
+      "department": {
+        "id": "59282c34-ff2c-4d34-bdf8-d52b25f0c312",
+        "name": "Patient Services",
+        "slug": "patient-services"
+      },
+      "startDate": "2026-12-18",
+      "endDate": "2026-12-22",
+      "halfDay": false
+    }
+  ],
+  "holidays": []
+}

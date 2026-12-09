@@ -1,0 +1,93 @@
+{
+  "leaveBalances": [
+    {
+      "leaveType": {
+        "id": "09e739d0-44e6-473a-bf86-830efc65694a",
+        "name": "Annual",
+        "colour": "#2563EB",
+        "isPaid": true,
+        "tracksBalance": true
+      },
+      "year": 2026,
+      "entitled": 20,
+      "approved": 3,
+      "pending": 0,
+      "available": 17
+    },
+    {
+      "leaveType": {
+        "id": "c96f8234-1b6c-47c4-8ae8-1088afe5d338",
+        "name": "Casual",
+        "colour": "#16A34A",
+        "isPaid": true,
+        "tracksBalance": true
+      },
+      "year": 2026,
+      "entitled": 5,
+      "approved": 0,
+      "pending": 0,
+      "available": 5
+    },
+    {
+      "leaveType": {
+        "id": "0f31d1b1-36ef-4c1a-9044-158665ed34a5",
+        "name": "Sick",
+        "colour": "#DC2626",
+        "isPaid": true,
+        "tracksBalance": true
+      },
+      "year": 2026,
+      "entitled": 10,
+      "approved": 0,
+      "pending": 0,
+      "available": 10
+    },
+    {
+      "leaveType": {
+        "id": "6a5a5995-cfa5-43b0-b39f-291e1140218c",
+        "name": "Study",
+        "colour": "#9333EA",
+        "isPaid": true,
+        "tracksBalance": true
+      },
+      "year": 2026,
+      "entitled": 5,
+      "approved": 0,
+      "pending": 0,
+      "available": 5
+    }
+  ],
+  "tickets": {
+    "open": 0,
+    "inProgress": 1,
+    "resolved": 1,
+    "overdue": 1
+  },
+  "pinnedPosts": [
+    {
+      "id": "16230cc7-d92c-4cf1-8df0-186b0f1f29b8",
+      "kind": "announcement",
+      "title": "Welcome to the staff intranet",
+      "publishedAt": "2026-12-07T13:56:00.000Z"
+    }
+  ],
+  "upcomingHolidays": [
+    {
+      "id": "fe7c9e7e-78ac-45d3-a465-ca7505ce9e5e",
+      "date": "2026-12-25",
+      "name": "Christmas Day"
+    },
+    {
+      "id": "9c8ea03d-8901-4b0e-b9b4-6b5d29f6050e",
+      "date": "2026-12-26",
+      "name": "Boxing Day"
+    },
+    {
+      "id": "faf113c2-bf75-43bf-9053-032176d52a22",
+      "date": "2027-01-01",
+      "name": "New Year's Day"
+    }
+  ],
+  "pendingApprovals": 0,
+  "unreadNotifications": 1
+}

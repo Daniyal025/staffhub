@@ -1,0 +1,677 @@
+{
+  "items": [
+    {
+      "id": "2d614167-2e79-482c-8f57-ea11f4b1eb48",
+      "reference": "HD-1001",
+      "subject": "Update my emergency contact",
+      "category": {
+        "id": "8ee11a5c-85c1-4c70-a0cb-20b551c81eeb",
+        "name": "HR"
+      },
+      "priority": "low",
+      "status": "open",
+      "requester": {
+        "id": "2b780140-2cfd-454e-8be5-943f5abe0350",
+        "fullName": "Saoirse Achterberg",
+        "jobTitle": "Imaging Manager",
+        "avatarUrl": null
+      },
+      "assignee": null,
+      "dueAt": "2026-09-16T09:57:21.152Z",
+      "isOverdue": true,
+      "resolvedAt": null,
+      "satisfaction": null,
+      "ratedAt": null,
+      "createdAt": "2026-09-11T09:57:21.152Z",
+      "updatedAt": "2026-11-28T20:19:32.131Z",
+      "canComment": true,
+      "canReopen": false,
+      "canClose": false,
+      "canRate": false,
+      "canManage": true
+    },
+    {
+      "id": "b24a7e35-4413-4742-875c-1cf004b6c67c",
+      "reference": "HD-1002",
+      "subject": "Expense claim not paid",
+      "category": {
+        "id": "7af38448-cefe-4662-92d2-c429b5fedd74",
+        "name": "Finance"
+      },
+      "priority": "low",
+      "status": "open",
+      "requester": {
+        "id": "79c41105-d357-4634-9352-05dcfd68e98f",
+        "fullName": "Kavya Petrovic",
+        "jobTitle": "Chief Nursing Officer",
+        "avatarUrl": null
+      },
+      "assignee": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "dueAt": "2026-09-20T19:27:18.241Z",
+      "isOverdue": true,
+      "resolvedAt": null,
+      "satisfaction": null,
+      "ratedAt": null,
+      "createdAt": "2026-09-15T19:27:18.241Z",
+      "updatedAt": "2026-12-06T14:42:05.049Z",
+      "canComment": true,
+      "canReopen": false,
+      "canClose": false,
+      "canRate": false,
+      "canManage": true
+    },
+    {
+      "id": "29141ab1-fa43-48e2-805c-37d4195e74a5",
+      "reference": "HD-1006",
+      "subject": "Parking barrier stuck",
+      "category": {
+        "id": "f99b65d7-1a6f-40fb-9f0b-7df45a7ca22e",
+        "name": "Facilities"
+      },
+      "priority": "medium",
+      "status": "in_progress",
+      "requester": {
+        "id": "c3ea2a86-8c28-48ca-8c91-b89d4f25eb64",
+        "fullName": "Dmitri Sandoval",
+        "jobTitle": "Groundskeeper",
+        "avatarUrl": null
+      },
+      "assignee": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "dueAt": "2026-09-24T00:21:53.128Z",
+      "isOverdue": true,
+      "resolvedAt": null,
+      "satisfaction": null,
+      "ratedAt": null,
+      "createdAt": "2026-09-21T00:21:53.128Z",
+      "updatedAt": "2026-12-05T17:05:41.139Z",
+      "canComment": true,
+      "canReopen": false,
+      "canClose": false,
+      "canRate": false,
+      "canManage": true
+    },
+    {
+      "id": "55ac8101-4b8a-4612-a9e9-0e6b928c9035",
+      "reference": "HD-1008",
+      "subject": "Expense claim not paid",
+      "category": {
+        "id": "7af38448-cefe-4662-92d2-c429b5fedd74",
+        "name": "Finance"
+      },
+      "priority": "medium",
+      "status": "open",
+      "requester": {
+        "id": "0b3a62a3-9b04-4212-a637-a6281146f360",
+        "fullName": "Wei Ibarra",
+        "jobTitle": "Pharmacy Technician",
+        "avatarUrl": null
+      },
+      "assignee": null,
+      "dueAt": "2026-09-27T16:28:38.342Z",
+      "isOverdue": true,
+      "resolvedAt": null,
+      "satisfaction": null,
+      "ratedAt": null,
+      "createdAt": "2026-09-24T16:28:38.342Z",
+      "updatedAt": "2026-09-24T16:28:38.342Z",
+      "canComment": true,
+      "canReopen": false,
+      "canClose": false,
+      "canRate": false,
+      "canManage": true
+    },
+    {
+      "id": "4acdaa98-653a-4819-9f2a-a10b47d3fef2",
+      "reference": "HD-1010",
+      "subject": "Broken lock on the staff locker room",
+      "category": {
+        "id": "f99b65d7-1a6f-40fb-9f0b-7df45a7ca22e",
+        "name": "Facilities"
+      },
+      "priority": "medium",
+      "status": "open",
+      "requester": {
+        "id": "99095056-04a8-4ca8-afbe-24c53c6589cb",
+        "fullName": "Naomi Abara",
+        "jobTitle": "Head of Radiology",
+        "avatarUrl": null
+      },
+      "assignee": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "dueAt": "2026-10-01T01:09:52.887Z",
+      "isOverdue": true,
+      "resolvedAt": null,
+      "satisfaction": null,
+      "ratedAt": null,
+      "createdAt": "2026-09-28T01:09:52.887Z",
+      "updatedAt": "2026-10-07T00:06:12.830Z",
+      "canComment": true,
+      "canReopen": false,
+      "canClose": false,
+      "canRate": false,
+      "canManage": true
+    },
+    {
+      "id": "46306df6-1ec7-48fc-af35-299b20bf8399",
+      "reference": "HD-1009",
+      "subject": "Blood pressure cuff damaged",
+      "category": {
+        "id": "b94ec6dc-e7b4-46d4-a30d-5d3560239a86",
+        "name": "Biomedical equipment"
+      },
+      "priority": "low",
+      "status": "in_progress",
+      "requester": {
+        "id": "0b3a62a3-9b04-4212-a637-a6281146f360",
+        "fullName": "Wei Ibarra",
+        "jobTitle": "Pharmacy Technician",
+        "avatarUrl": null
+      },
+      "assignee": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "dueAt": "2026-10-02T00:59:42.002Z",
+      "isOverdue": true,
+      "resolvedAt": null,
+      "satisfaction": null,
+      "ratedAt": null,
+      "createdAt": "2026-09-27T00:59:42.002Z",
+      "updatedAt": "2026-11-18T07:52:56.990Z",
+      "canComment": true,
+      "canReopen": false,
+      "canClose": false,
+      "canRate": false,
+      "canManage": true
+    },
+    {
+      "id": "c7f36c3e-d4b8-4e23-bb51-d03bf02e21c4",
+      "reference": "HD-1011",
+      "subject": "Update my emergency contact",
+      "category": {
+        "id": "8ee11a5c-85c1-4c70-a0cb-20b551c81eeb",
+        "name": "HR"
+      },
+      "priority": "low",
+      "status": "in_progress",
+      "requester": {
+        "id": "dc33e1a7-8458-4bfa-a320-105b9c4b00e2",
+        "fullName": "Hamid Vasquez",
+        "jobTitle": "Chief Pharmacist",
+        "avatarUrl": null
+      },
+      "assignee": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "dueAt": "2026-10-03T04:49:39.640Z",
+      "isOverdue": true,
+      "resolvedAt": null,
+      "satisfaction": null,
+      "ratedAt": null,
+      "createdAt": "2026-09-28T04:49:39.640Z",
+      "updatedAt": "2026-10-23T07:06:17.928Z",
+      "canComment": true,
+      "canReopen": false,
+      "canClose": false,
+      "canRate": false,
+      "canManage": true
+    },
+    {
+      "id": "ba896349-7f72-4ec8-a4df-c864060c66e8",
+      "reference": "HD-1013",
+      "subject": "Outlook keeps asking for my password",
+      "category": {
+        "id": "742d23cf-b3df-49a0-a853-cf63e77676c9",
+        "name": "IT"
+      },
+      "priority": "urgent",
+      "status": "in_progress",
+      "requester": {
+        "id": "8ce1c3d2-f55b-457a-975b-bc3935a21c3c",
+        "fullName": "Beatriz Petrovic",
+        "jobTitle": "Procurement Manager",
+        "avatarUrl": null
+      },
+      "assignee": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "dueAt": "2026-10-07T02:46:12.266Z",
+      "isOverdue": true,
+      "resolvedAt": null,
+      "satisfaction": null,
+      "ratedAt": null,
+      "createdAt": "2026-10-06T22:46:12.266Z",
+      "updatedAt": "2026-12-03T21:36:05.959Z",
+      "canComment": true,
+      "canReopen": false,
+      "canClose": false,
+      "canRate": false,
+      "canManage": true
+    },
+    {
+      "id": "cbffc3e9-94df-41f4-aac3-39d7a005ecce",
+      "reference": "HD-1014",
+      "subject": "Purchase order stuck in approval",
+      "category": {
+        "id": "7af38448-cefe-4662-92d2-c429b5fedd74",
+        "name": "Finance"
+      },
+      "priority": "high",
+      "status": "open",
+      "requester": {
+        "id": "7f350ffe-bb1f-46b6-be83-036482d64399",
+        "fullName": "Lena Xavier",
+        "jobTitle": "Radiographer",
+        "avatarUrl": null
+      },
+      "assignee": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "dueAt": "2026-10-10T09:48:42.949Z",
+      "isOverdue": true,
+      "resolvedAt": null,
+      "satisfaction": null,
+      "ratedAt": null,
+      "createdAt": "2026-10-09T09:48:42.949Z",
+      "updatedAt": "2026-11-22T20:13:02.290Z",
+      "canComment": true,
+      "canReopen": false,
+      "canClose": false,
+      "canRate": false,
+      "canManage": true
+    },
+    {
+      "id": "e2bc0e56-5f0f-46d4-a835-34b23e20720a",
+      "reference": "HD-1016",
+      "subject": "Update my emergency contact",
+      "category": {
+        "id": "8ee11a5c-85c1-4c70-a0cb-20b551c81eeb",
+        "name": "HR"
+      },
+      "priority": "medium",
+      "status": "open",
+      "requester": {
+        "id": "7209f5bd-9dc8-40f5-ba6a-2e42811504de",
+        "fullName": "Callum Tanaka",
+        "jobTitle": "Employee Relations Manager",
+        "avatarUrl": null
+      },
+      "assignee": null,
+      "dueAt": "2026-10-22T21:47:20.368Z",
+      "isOverdue": true,
+      "resolvedAt": null,
+      "satisfaction": null,
+      "ratedAt": null,
+      "createdAt": "2026-10-19T21:47:20.368Z",
+      "updatedAt": "2026-10-30T01:12:24.881Z",
+      "canComment": true,
+      "canReopen": false,
+      "canClose": false,
+      "canRate": false,
+      "canManage": true
+    },
+    {
+      "id": "78a754f0-3b67-4c25-b4eb-9883f007e455",
+      "reference": "HD-1017",
+      "subject": "Cannot sign in to the rostering system",
+      "category": {
+        "id": "742d23cf-b3df-49a0-a853-cf63e77676c9",
+        "name": "IT"
+      },
+      "priority": "medium",
+      "status": "in_progress",
+      "requester": {
+        "id": "2672652e-205e-4d37-8a21-5f370c74195d",
+        "fullName": "Sam Rivera",
+        "jobTitle": "Service Desk Analyst",
+        "avatarUrl": null
+      },
+      "assignee": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "dueAt": "2026-10-26T00:59:43.705Z",
+      "isOverdue": true,
+      "resolvedAt": null,
+      "satisfaction": null,
+      "ratedAt": null,
+      "createdAt": "2026-10-23T00:59:43.705Z",
+      "updatedAt": "2026-12-08T18:20:11.422Z",
+      "canComment": true,
+      "canReopen": false,
+      "canClose": false,
+      "canRate": false,
+      "canManage": true
+    },
+    {
+      "id": "8d14a7e9-ffb7-4ec1-9e52-46508d3934fc",
+      "reference": "HD-1019",
+      "subject": "Leaking tap in the staff kitchen",
+      "category": {
+        "id": "f99b65d7-1a6f-40fb-9f0b-7df45a7ca22e",
+        "name": "Facilities"
+      },
+      "priority": "medium",
+      "status": "open",
+      "requester": {
+        "id": "70c5fecf-14b5-466d-906c-9b07a8a45268",
+        "fullName": "Lena Whitlock",
+        "jobTitle": "Head of IT Services",
+        "avatarUrl": null
+      },
+      "assignee": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "dueAt": "2026-10-30T05:18:54.382Z",
+      "isOverdue": true,
+      "resolvedAt": null,
+      "satisfaction": null,
+      "ratedAt": null,
+      "createdAt": "2026-10-27T05:18:54.382Z",
+      "updatedAt": "2026-12-02T22:58:11.328Z",
+      "canComment": true,
+      "canReopen": false,
+      "canClose": false,
+      "canRate": false,
+      "canManage": true
+    },
+    {
+      "id": "d4ffbd62-c5d8-4616-a32d-28449d44eea9",
+      "reference": "HD-1022",
+      "subject": "Wrong cost centre on invoice",
+      "category": {
+        "id": "7af38448-cefe-4662-92d2-c429b5fedd74",
+        "name": "Finance"
+      },
+      "priority": "high",
+      "status": "in_progress",
+      "requester": {
+        "id": "5d39d9dc-e639-41b0-a004-4551a8e13e53",
+        "fullName": "Uma Fontaine",
+        "jobTitle": "Dispensary Manager",
+        "avatarUrl": null
+      },
+      "assignee": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "dueAt": "2026-11-03T02:43:46.455Z",
+      "isOverdue": true,
+      "resolvedAt": null,
+      "satisfaction": null,
+      "ratedAt": null,
+      "createdAt": "2026-11-02T02:43:46.455Z",
+      "updatedAt": "2026-12-03T22:53:03.655Z",
+      "canComment": true,
+      "canReopen": false,
+      "canClose": false,
+      "canRate": false,
+      "canManage": true
+    },
+    {
+      "id": "9107a4a0-3e26-4354-bba6-6ae25022632e",
+      "reference": "HD-1023",
+      "subject": "Parking barrier stuck",
+      "category": {
+        "id": "f99b65d7-1a6f-40fb-9f0b-7df45a7ca22e",
+        "name": "Facilities"
+      },
+      "priority": "low",
+      "status": "in_progress",
+      "requester": {
+        "id": "7ab8b57d-cb63-40b0-bb03-e0a9577a92c2",
+        "fullName": "Ingrid Gunawardena",
+        "jobTitle": "HR Advisor",
+        "avatarUrl": null
+      },
+      "assignee": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "dueAt": "2026-11-07T05:36:35.951Z",
+      "isOverdue": true,
+      "resolvedAt": null,
+      "satisfaction": null,
+      "ratedAt": null,
+      "createdAt": "2026-11-02T05:36:35.951Z",
+      "updatedAt": "2026-11-13T07:49:41.482Z",
+      "canComment": true,
+      "canReopen": false,
+      "canClose": false,
+      "canRate": false,
+      "canManage": true
+    },
+    {
+      "id": "ee90c5af-cf80-40a5-a139-fb647574cfe5",
+      "reference": "HD-1025",
+      "subject": "Expense claim not paid",
+      "category": {
+        "id": "7af38448-cefe-4662-92d2-c429b5fedd74",
+        "name": "Finance"
+      },
+      "priority": "medium",
+      "status": "open",
+      "requester": {
+        "id": "8ce1c3d2-f55b-457a-975b-bc3935a21c3c",
+        "fullName": "Beatriz Petrovic",
+        "jobTitle": "Procurement Manager",
+        "avatarUrl": null
+      },
+      "assignee": null,
+      "dueAt": "2026-11-09T12:33:09.429Z",
+      "isOverdue": true,
+      "resolvedAt": null,
+      "satisfaction": null,
+      "ratedAt": null,
+      "createdAt": "2026-11-06T12:33:09.429Z",
+      "updatedAt": "2026-11-06T12:33:09.429Z",
+      "canComment": true,
+      "canReopen": false,
+      "canClose": false,
+      "canRate": false,
+      "canManage": true
+    },
+    {
+      "id": "3de3cc07-dc39-4153-a278-1c1537e129bc",
+      "reference": "HD-1034",
+      "subject": "ECG machine needs calibration",
+      "category": {
+        "id": "b94ec6dc-e7b4-46d4-a30d-5d3560239a86",
+        "name": "Biomedical equipment"
+      },
+      "priority": "medium",
+      "status": "open",
+      "requester": {
+        "id": "381049c7-de76-404d-b4a2-2fb5818780a0",
+        "fullName": "Beatriz Carvalho",
+        "jobTitle": "Dispensing Assistant",
+        "avatarUrl": null
+      },
+      "assignee": null,
+      "dueAt": "2026-12-01T20:22:22.532Z",
+      "isOverdue": true,
+      "resolvedAt": null,
+      "satisfaction": null,
+      "ratedAt": null,
+      "createdAt": "2026-11-28T20:22:22.532Z",
+      "updatedAt": "2026-11-28T20:22:22.532Z",
+      "canComment": true,
+      "canReopen": false,
+      "canClose": false,
+      "canRate": false,
+      "canManage": true
+    },
+    {
+      "id": "5545fb95-f575-42cb-94b6-6f4743461ea1",
+      "reference": "HD-1037",
+      "subject": "Training record is missing a course",
+      "category": {
+        "id": "8ee11a5c-85c1-4c70-a0cb-20b551c81eeb",
+        "name": "HR"
+      },
+      "priority": "high",
+      "status": "open",
+      "requester": {
+        "id": "aadb1413-9c85-4f90-93e5-a104b20600a5",
+        "fullName": "Kavya Abara",
+        "jobTitle": "Network Engineer",
+        "avatarUrl": null
+      },
+      "assignee": null,
+      "dueAt": "2026-12-03T09:37:54.524Z",
+      "isOverdue": true,
+      "resolvedAt": null,
+      "satisfaction": null,
+      "ratedAt": null,
+      "createdAt": "2026-12-02T09:37:54.524Z",
+      "updatedAt": "2026-12-07T23:12:27.759Z",
+      "canComment": true,
+      "canReopen": false,
+      "canClose": false,
+      "canRate": false,
+      "canManage": true
+    },
+    {
+      "id": "0732b5e3-f60b-447f-a275-21b4ec595c0a",
+      "reference": "HD-1039",
+      "subject": "Infusion pump alarm keeps sounding",
+      "category": {
+        "id": "b94ec6dc-e7b4-46d4-a30d-5d3560239a86",
+        "name": "Biomedical equipment"
+      },
+      "priority": "high",
+      "status": "in_progress",
+      "requester": {
+        "id": "b906e2c0-b9ad-402b-9dfa-7b7d2d191222",
+        "fullName": "Meera Nakamura",
+        "jobTitle": "Maintenance Technician",
+        "avatarUrl": null
+      },
+      "assignee": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "dueAt": "2026-12-07T02:52:52.214Z",
+      "isOverdue": true,
+      "resolvedAt": null,
+      "satisfaction": null,
+      "ratedAt": null,
+      "createdAt": "2026-12-06T02:52:52.214Z",
+      "updatedAt": "2026-12-09T07:01:36.119Z",
+      "canComment": true,
+      "canReopen": false,
+      "canClose": false,
+      "canRate": false,
+      "canManage": true
+    },
+    {
+      "id": "e0897613-58b2-42a3-8a44-5430b905f8c7",
+      "reference": "HD-1040",
+      "subject": "ECG machine needs calibration",
+      "category": {
+        "id": "b94ec6dc-e7b4-46d4-a30d-5d3560239a86",
+        "name": "Biomedical equipment"
+      },
+      "priority": "medium",
+      "status": "closed",
+      "requester": {
+        "id": "9697c6bc-6016-44c4-a626-9847bea3fcfb",
+        "fullName": "Hamid Abara",
+        "jobTitle": "Recruiter",
+        "avatarUrl": null
+      },
+      "assignee": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "dueAt": "2026-12-11T19:43:29.775Z",
+      "isOverdue": false,
+      "resolvedAt": "2026-12-09T02:46:44.025Z",
+      "satisfaction": 5,
+      "ratedAt": "2026-12-09T03:20:18.915Z",
+      "createdAt": "2026-12-08T19:43:29.775Z",
+      "updatedAt": "2026-12-09T06:51:08.982Z",
+      "canComment": false,
+      "canReopen": false,
+      "canClose": false,
+      "canRate": false,
+      "canManage": true
+    },
+    {
+      "id": "d09c82e8-8aa3-49ef-b218-28633ff42e23",
+      "reference": "HD-1038",
+      "subject": "Expense claim not paid",
+      "category": {
+        "id": "7af38448-cefe-4662-92d2-c429b5fedd74",
+        "name": "Finance"
+      },
+      "priority": "high",
+      "status": "resolved",
+      "requester": {
+        "id": "b2ae5e14-3ec9-49ef-ae46-0f20ca656716",
+        "fullName": "Kavya Iversen",
+        "jobTitle": "Clinical Nurse",
+        "avatarUrl": null
+      },
+      "assignee": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "dueAt": "2026-12-05T22:32:50.991Z",
+      "isOverdue": false,
+      "resolvedAt": "2026-12-08T05:21:30.066Z",
+      "satisfaction": null,
+      "ratedAt": null,
+      "createdAt": "2026-12-04T22:32:50.991Z",
+      "updatedAt": "2026-12-08T05:21:30.066Z",
+      "canComment": true,
+      "canReopen": false,
+      "canClose": false,
+      "canRate": false,
+      "canManage": true
+    }
+  ],
+  "page": 1,
+  "pageSize": 20,
+  "total": 40
+}

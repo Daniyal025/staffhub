@@ -28,6 +28,21 @@ import { createPostsAdminRouter } from './modules/posts/posts.admin.routes';
 import { createAdminPostService } from './modules/posts/posts.admin.service';
 import { createPostFeedService } from './modules/posts/posts.feed.service';
 import { createPostsRouter } from './modules/posts/posts.routes';
+import {
+  createAdminDashboardRouter,
+  createDashboardRouter,
+} from './modules/dashboard/dashboard.routes';
+import { createDashboardService } from './modules/dashboard/dashboard.service';
+import { createSearchRouter } from './modules/search/search.routes';
+import { createSearchService } from './modules/search/search.service';
+import { createDocumentsAdminRouter } from './modules/documents/documents.admin.routes';
+import { createDocumentsAdminService } from './modules/documents/documents.admin.service';
+import { createDocumentsRouter } from './modules/documents/documents.routes';
+import { createDocumentsService } from './modules/documents/documents.service';
+import { createHelpdeskAdminRouter } from './modules/helpdesk/helpdesk.admin.routes';
+import { createHelpdeskAdminService } from './modules/helpdesk/helpdesk.admin.service';
+import { createHelpdeskRouter } from './modules/helpdesk/helpdesk.routes';
+import { createHelpdeskService } from './modules/helpdesk/helpdesk.service';
 import { createLeaveAdminRouter } from './modules/leave/leave.admin.routes';
 import { createLeaveAdminService } from './modules/leave/leave.admin.service';
 import { createLeaveRouter } from './modules/leave/leave.routes';
@@ -162,6 +177,62 @@ export function createApp(deps: AppDeps): Express {
   app.use(
     '/api/v1/admin/leave',
     createLeaveAdminRouter({ env, db, clock: deps.clock, service: leaveAdmin }),
+  );
+
+  const helpdesk = createHelpdeskService({ db, clock: deps.clock, storage: deps.storage, logger });
+  app.use(
+    '/api/v1/helpdesk',
+    createHelpdeskRouter({ env, db, clock: deps.clock, service: helpdesk }),
+  );
+
+  const helpdeskAdmin = createHelpdeskAdminService({
+    db,
+    clock: deps.clock,
+    storage: deps.storage,
+    logger,
+  });
+  app.use(
+    '/api/v1/admin/helpdesk',
+    createHelpdeskAdminRouter({ env, db, clock: deps.clock, service: helpdeskAdmin }),
+  );
+
+  const dashboardService = createDashboardService({ db, clock: deps.clock });
+  app.use(
+    '/api/v1/dashboard',
+    createDashboardRouter({ env, db, clock: deps.clock, service: dashboardService }),
+  );
+  app.use(
+    '/api/v1/admin/dashboard',
+    createAdminDashboardRouter({ env, db, clock: deps.clock, service: dashboardService }),
+  );
+
+  app.use(
+    '/api/v1/search',
+    createSearchRouter({
+      env,
+      db,
+      clock: deps.clock,
+      service: createSearchService({ db, clock: deps.clock, storage: deps.storage }),
+    }),
+  );
+  const fileDeps = { db, clock: deps.clock, storage: deps.storage, logger };
+  app.use(
+    '/api/v1/documents',
+    createDocumentsRouter({
+      env,
+      db,
+      clock: deps.clock,
+      service: createDocumentsService(fileDeps),
+    }),
+  );
+  app.use(
+    '/api/v1/admin/documents',
+    createDocumentsAdminRouter({
+      env,
+      db,
+      clock: deps.clock,
+      service: createDocumentsAdminService(fileDeps),
+    }),
   );
 
   app.use(

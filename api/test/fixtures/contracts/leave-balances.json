@@ -1,0 +1,75 @@
+{
+  "year": 2026,
+  "items": [
+    {
+      "leaveType": {
+        "id": "09e739d0-44e6-473a-bf86-830efc65694a",
+        "name": "Annual",
+        "colour": "#2563EB",
+        "isPaid": true,
+        "tracksBalance": true
+      },
+      "year": 2026,
+      "entitled": 20,
+      "approved": 3,
+      "pending": 0,
+      "available": 17
+    },
+    {
+      "leaveType": {
+        "id": "c96f8234-1b6c-47c4-8ae8-1088afe5d338",
+        "name": "Casual",
+        "colour": "#16A34A",
+        "isPaid": true,
+        "tracksBalance": true
+      },
+      "year": 2026,
+      "entitled": 5,
+      "approved": 0,
+      "pending": 0,
+      "available": 5
+    },
+    {
+      "leaveType": {
+        "id": "0f31d1b1-36ef-4c1a-9044-158665ed34a5",
+        "name": "Sick",
+        "colour": "#DC2626",
+        "isPaid": true,
+        "tracksBalance": true
+      },
+      "year": 2026,
+      "entitled": 10,
+      "approved": 0,
+      "pending": 0,
+      "available": 10
+    },
+    {
+      "leaveType": {
+        "id": "6a5a5995-cfa5-43b0-b39f-291e1140218c",
+        "name": "Study",
+        "colour": "#9333EA",
+        "isPaid": true,
+        "tracksBalance": true
+      },
+      "year": 2026,
+      "entitled": 5,
+      "approved": 0,
+      "pending": 0,
+      "available": 5
+    },
+    {
+      "leaveType": {
+        "id": "9c82362b-9e74-4239-a575-c55ab6039600",
+        "name": "Unpaid",
+        "colour": "#6B7280",
+        "isPaid": false,
+        "tracksBalance": false
+      },
+      "year": 2026,
+      "entitled": 0,
+      "approved": 0,
+      "pending": 0,
+      "available": null
+    }
+  ]
+}

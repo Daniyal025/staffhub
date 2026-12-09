@@ -1,0 +1,43 @@
+{
+  "items": [
+    {
+      "id": "b93cdf04-09cc-484e-ad71-38429c18096a",
+      "type": "created",
+      "actor": {
+        "id": "2672652e-205e-4d37-8a21-5f370c74195d",
+        "fullName": "Sam Rivera",
+        "jobTitle": "Service Desk Analyst",
+        "avatarUrl": null
+      },
+      "from": null,
+      "to": "medium",
+      "createdAt": "2026-10-23T00:59:43.705Z"
+    },
+    {
+      "id": "13a66c9b-c3d8-4c8d-9249-26bfd830ffce",
+      "type": "assigned",
+      "actor": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "from": null,
+      "to": "Alex Morgan",
+      "createdAt": "2026-11-27T07:59:29.533Z"
+    },
+    {
+      "id": "7528ee6f-abad-452a-8de0-f8ca081a4ddc",
+      "type": "status_changed",
+      "actor": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "from": "open",
+      "to": "in_progress",
+      "createdAt": "2026-12-08T18:20:11.422Z"
+    }
+  ]
+}

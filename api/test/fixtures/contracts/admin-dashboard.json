@@ -1,0 +1,109 @@
+{
+  "pendingLeave": 7,
+  "ticketsByStatus": {
+    "open": 10,
+    "inProgress": 8,
+    "resolved": 12,
+    "closed": 10
+  },
+  "openTicketsByPriority": {
+    "low": 5,
+    "medium": 8,
+    "high": 4,
+    "urgent": 1
+  },
+  "overdueTickets": 18,
+  "unassignedTickets": 6,
+  "headcountByDepartment": [
+    {
+      "department": {
+        "id": "d2da80ee-3954-4d21-ad5f-ac702c682241",
+        "name": "Facilities"
+      },
+      "count": 7
+    },
+    {
+      "department": {
+        "id": "cf32947d-0100-41f1-9cc6-2b15d7c3dbf5",
+        "name": "Finance"
+      },
+      "count": 7
+    },
+    {
+      "department": {
+        "id": "4ae1dd8b-4370-44eb-8d36-b2dd5bcc6f5c",
+        "name": "IT Services"
+      },
+      "count": 10
+    },
+    {
+      "department": {
+        "id": "ad530830-091e-48d0-8f3c-c20651f1871a",
+        "name": "Nursing"
+      },
+      "count": 12
+    },
+    {
+      "department": {
+        "id": "59282c34-ff2c-4d34-bdf8-d52b25f0c312",
+        "name": "Patient Services"
+      },
+      "count": 8
+    },
+    {
+      "department": {
+        "id": "4b8b2506-3d8b-4dd7-afb6-147ac04c6685",
+        "name": "People & Culture"
+      },
+      "count": 7
+    },
+    {
+      "department": {
+        "id": "07278e93-e20e-4979-90f1-c62a6b426390",
+        "name": "Pharmacy"
+      },
+      "count": 7
+    },
+    {
+      "department": {
+        "id": "a98638cb-3a69-4413-91c6-c68c41c2c1f6",
+        "name": "Radiology"
+      },
+      "count": 7
+    }
+  ],
+  "leaveTrend": [
+    {
+      "month": "2026-07",
+      "workingDays": 0
+    },
+    {
+      "month": "2026-08",
+      "workingDays": 0
+    },
+    {
+      "month": "2026-09",
+      "workingDays": 14
+    },
+    {
+      "month": "2026-10",
+      "workingDays": 24
+    },
+    {
+      "month": "2026-11",
+      "workingDays": 20
+    },
+    {
+      "month": "2026-12",
+      "workingDays": 15
+    }
+  ],
+  "storage": {
+    "usedBytes": 4729,
+    "quotaBytes": 524288000
+  },
+  "users": {
+    "active": 65,
+    "max": 50
+  }
+}

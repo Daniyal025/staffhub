@@ -1,0 +1,16 @@
+{
+  "items": [
+    {
+      "id": "4a3a2452-278d-4f21-ab35-2c06c595daea",
+      "author": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "body": "Thanks for reporting this. We are looking into it.",
+      "isInternal": false,
+      "createdAt": "2026-11-27T21:34:41.960Z"
+    }
+  ]
+}

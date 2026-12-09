@@ -1,0 +1,317 @@
+{
+  "items": [
+    {
+      "id": "16230cc7-d92c-4cf1-8df0-186b0f1f29b8",
+      "kind": "announcement",
+      "title": "Welcome to the staff intranet",
+      "summary": "News, announcements, the staff directory and requests, all in one place.",
+      "coverUrl": null,
+      "department": null,
+      "isPinned": true,
+      "requiresAck": false,
+      "publishedAt": "2026-12-07T13:56:00.000Z",
+      "author": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "acknowledgedAt": null
+    },
+    {
+      "id": "fde9d35f-f771-48e0-936c-3ca7beaa3825",
+      "kind": "news",
+      "title": "Welcome to our new starters",
+      "summary": "Say hello to the colleagues who joined us this month.",
+      "coverUrl": null,
+      "department": null,
+      "isPinned": false,
+      "requiresAck": false,
+      "publishedAt": "2026-12-05T11:59:00.000Z",
+      "author": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "acknowledgedAt": null
+    },
+    {
+      "id": "2329eadb-8f87-44f3-8e32-a3f5877111f3",
+      "kind": "news",
+      "title": "Our sustainability goals",
+      "summary": "How we are cutting waste and energy use this year.",
+      "coverUrl": null,
+      "department": null,
+      "isPinned": false,
+      "requiresAck": false,
+      "publishedAt": "2026-11-29T15:14:00.000Z",
+      "author": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "acknowledgedAt": null
+    },
+    {
+      "id": "ba7274b5-7380-4035-b3f2-3d14f9718f60",
+      "kind": "announcement",
+      "title": "Office closure for the public holiday",
+      "summary": "Offices are closed on the public holiday. Essential services run as usual.",
+      "coverUrl": null,
+      "department": null,
+      "isPinned": false,
+      "requiresAck": false,
+      "publishedAt": "2026-11-27T04:49:00.000Z",
+      "author": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "acknowledgedAt": null
+    },
+    {
+      "id": "c9c2ae77-83a3-4be6-ba4d-813dd7683bec",
+      "kind": "news",
+      "title": "New menu in the staff canteen",
+      "summary": "More seasonal dishes and more vegetarian options.",
+      "coverUrl": null,
+      "department": null,
+      "isPinned": false,
+      "requiresAck": false,
+      "publishedAt": "2026-11-24T16:43:00.000Z",
+      "author": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "acknowledgedAt": null
+    },
+    {
+      "id": "42ada335-434a-4eb9-ae63-7405f20f653f",
+      "kind": "news",
+      "title": "Volunteer day sign-ups are open",
+      "summary": "Spend a paid day volunteering with a local charity.",
+      "coverUrl": null,
+      "department": null,
+      "isPinned": false,
+      "requiresAck": false,
+      "publishedAt": "2026-11-18T16:21:00.000Z",
+      "author": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "acknowledgedAt": null
+    },
+    {
+      "id": "573fa658-2f46-41a0-8845-2a1eb494b2be",
+      "kind": "news",
+      "title": "Recognition awards: nominations open",
+      "summary": "Nominate a colleague who made a difference.",
+      "coverUrl": null,
+      "department": null,
+      "isPinned": false,
+      "requiresAck": false,
+      "publishedAt": "2026-11-18T01:05:00.000Z",
+      "author": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "acknowledgedAt": null
+    },
+    {
+      "id": "1082a47e-38fa-4dad-8296-d3c50c27434c",
+      "kind": "news",
+      "title": "Upgraded meeting rooms",
+      "summary": "Meeting rooms on two floors now have new screens and cameras.",
+      "coverUrl": null,
+      "department": null,
+      "isPinned": false,
+      "requiresAck": false,
+      "publishedAt": "2026-11-10T04:22:00.000Z",
+      "author": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "acknowledgedAt": null
+    },
+    {
+      "id": "991334b5-e999-4146-9a55-b3936377f80f",
+      "kind": "announcement",
+      "title": "Planned network maintenance this weekend",
+      "summary": "Some systems may be briefly unavailable on Saturday night.",
+      "coverUrl": null,
+      "department": null,
+      "isPinned": false,
+      "requiresAck": false,
+      "publishedAt": "2026-11-08T17:10:00.000Z",
+      "author": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "acknowledgedAt": null
+    },
+    {
+      "id": "b8bcee0d-f46a-4080-94b7-dc63e42d8d99",
+      "kind": "announcement",
+      "title": "Security awareness training is due",
+      "summary": "All IT Services staff must complete this year’s security awareness module.",
+      "coverUrl": null,
+      "department": {
+        "id": "4ae1dd8b-4370-44eb-8d36-b2dd5bcc6f5c",
+        "name": "IT Services",
+        "slug": "it-services"
+      },
+      "isPinned": false,
+      "requiresAck": true,
+      "publishedAt": "2026-11-06T15:22:00.000Z",
+      "author": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "acknowledgedAt": null
+    },
+    {
+      "id": "d90155f9-dfb9-4b23-99ad-710b3b60da73",
+      "kind": "announcement",
+      "title": "Updated code of conduct",
+      "summary": "Please read the updated code of conduct and confirm you have read it.",
+      "coverUrl": null,
+      "department": null,
+      "isPinned": false,
+      "requiresAck": true,
+      "publishedAt": "2026-10-28T10:08:00.000Z",
+      "author": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "acknowledgedAt": null
+    },
+    {
+      "id": "903dd07c-e9e6-40ae-98cb-16238777134d",
+      "kind": "announcement",
+      "title": "New expense policy",
+      "summary": "Expense claims now need a receipt photo and must be submitted within 60 days.",
+      "coverUrl": null,
+      "department": null,
+      "isPinned": false,
+      "requiresAck": false,
+      "publishedAt": "2026-10-27T02:29:00.000Z",
+      "author": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "acknowledgedAt": null
+    },
+    {
+      "id": "3e5740ab-217e-4dc5-b648-ac7001a11707",
+      "kind": "news",
+      "title": "Wellbeing week starts Monday",
+      "summary": "Talks, walks and workshops to help you recharge.",
+      "coverUrl": null,
+      "department": null,
+      "isPinned": false,
+      "requiresAck": false,
+      "publishedAt": "2026-10-25T04:06:00.000Z",
+      "author": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "acknowledgedAt": null
+    },
+    {
+      "id": "29bd05e1-c17c-40d0-a4ce-659c47db5905",
+      "kind": "news",
+      "title": "Book club picks for the season",
+      "summary": "This season’s reading list and meeting dates.",
+      "coverUrl": null,
+      "department": null,
+      "isPinned": false,
+      "requiresAck": false,
+      "publishedAt": "2026-10-13T15:00:00.000Z",
+      "author": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "acknowledgedAt": null
+    },
+    {
+      "id": "cfe749df-2ed4-47b5-9085-380b9664e52d",
+      "kind": "news",
+      "title": "Charity run raises record total",
+      "summary": "Thank you to everyone who ran, walked and cheered.",
+      "coverUrl": null,
+      "department": null,
+      "isPinned": false,
+      "requiresAck": false,
+      "publishedAt": "2026-09-30T10:50:00.000Z",
+      "author": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "acknowledgedAt": null
+    },
+    {
+      "id": "4d9cdd6e-1e23-44b2-8044-3b4841375161",
+      "kind": "announcement",
+      "title": "Fire evacuation procedure",
+      "summary": "Know your nearest exit and assembly point. Please confirm you have read the procedure.",
+      "coverUrl": null,
+      "department": null,
+      "isPinned": false,
+      "requiresAck": true,
+      "publishedAt": "2026-09-30T02:21:00.000Z",
+      "author": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "acknowledgedAt": null
+    },
+    {
+      "id": "a70d67ca-1bff-4898-b3d8-8c8f6873ed11",
+      "kind": "announcement",
+      "title": "Changes to leave requests",
+      "summary": "Leave requests now go to your manager for approval through the intranet.",
+      "coverUrl": null,
+      "department": null,
+      "isPinned": false,
+      "requiresAck": false,
+      "publishedAt": "2026-09-25T12:42:00.000Z",
+      "author": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "acknowledgedAt": null
+    }
+  ],
+  "page": 1,
+  "pageSize": 20,
+  "total": 17
+}

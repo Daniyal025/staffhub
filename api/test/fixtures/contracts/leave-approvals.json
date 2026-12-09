@@ -1,0 +1,196 @@
+{
+  "items": [
+    {
+      "id": "371a9f50-289b-4c98-9e6e-de761d4b966d",
+      "user": {
+        "id": "72fcff04-6f2e-4589-9a9e-222b69657d49",
+        "fullName": "Aiko Sandoval",
+        "jobTitle": "Support Technician",
+        "avatarUrl": null
+      },
+      "leaveType": {
+        "id": "6a5a5995-cfa5-43b0-b39f-291e1140218c",
+        "name": "Study",
+        "colour": "#9333EA",
+        "isPaid": true
+      },
+      "startDate": "2026-12-18",
+      "endDate": "2026-12-21",
+      "halfDay": false,
+      "workingDays": 2,
+      "reason": "Exam preparation",
+      "status": "pending",
+      "decidedBy": null,
+      "decidedAt": null,
+      "decisionNote": "",
+      "createdAt": "2026-11-20T07:00:00.000Z",
+      "canDecide": true,
+      "canCancel": false
+    },
+    {
+      "id": "9e98097b-5f8e-45c1-8496-548623aaf9de",
+      "user": {
+        "id": "2672652e-205e-4d37-8a21-5f370c74195d",
+        "fullName": "Sam Rivera",
+        "jobTitle": "Service Desk Analyst",
+        "avatarUrl": null
+      },
+      "leaveType": {
+        "id": "c96f8234-1b6c-47c4-8ae8-1088afe5d338",
+        "name": "Casual",
+        "colour": "#16A34A",
+        "isPaid": true
+      },
+      "startDate": "2027-01-07",
+      "endDate": "2027-01-07",
+      "halfDay": false,
+      "workingDays": 1,
+      "reason": "Personal errand",
+      "status": "pending",
+      "decidedBy": null,
+      "decidedAt": null,
+      "decisionNote": "",
+      "createdAt": "2026-11-23T04:00:00.000Z",
+      "canDecide": true,
+      "canCancel": false
+    },
+    {
+      "id": "74e99582-0786-41d1-90f5-d0973b7357a2",
+      "user": {
+        "id": "f29cd989-4ae0-4eb8-9993-e03dbfea45c9",
+        "fullName": "Emeka Eriksen",
+        "jobTitle": "HR Advisor",
+        "avatarUrl": null
+      },
+      "leaveType": {
+        "id": "6a5a5995-cfa5-43b0-b39f-291e1140218c",
+        "name": "Study",
+        "colour": "#9333EA",
+        "isPaid": true
+      },
+      "startDate": "2026-12-28",
+      "endDate": "2026-12-28",
+      "halfDay": false,
+      "workingDays": 1,
+      "reason": "Exam preparation",
+      "status": "pending",
+      "decidedBy": null,
+      "decidedAt": null,
+      "decisionNote": "",
+      "createdAt": "2026-11-24T19:00:00.000Z",
+      "canDecide": true,
+      "canCancel": false
+    },
+    {
+      "id": "aefc97a3-0437-49bb-abca-7d15e585f947",
+      "user": {
+        "id": "97d0c969-d2c4-4e58-a23e-7af175884488",
+        "fullName": "Rania Gunawardena",
+        "jobTitle": "Service Desk Manager",
+        "avatarUrl": null
+      },
+      "leaveType": {
+        "id": "6a5a5995-cfa5-43b0-b39f-291e1140218c",
+        "name": "Study",
+        "colour": "#9333EA",
+        "isPaid": true
+      },
+      "startDate": "2027-01-05",
+      "endDate": "2027-01-07",
+      "halfDay": false,
+      "workingDays": 3,
+      "reason": "Course workshop",
+      "status": "pending",
+      "decidedBy": null,
+      "decidedAt": null,
+      "decisionNote": "",
+      "createdAt": "2026-11-26T16:00:00.000Z",
+      "canDecide": true,
+      "canCancel": false
+    },
+    {
+      "id": "26449067-8423-401d-b47b-969e5bc882e6",
+      "user": {
+        "id": "95d2fe91-01b0-403e-9f5a-1e05aa1846fb",
+        "fullName": "Rafael Espinoza",
+        "jobTitle": "Maintenance Manager",
+        "avatarUrl": null
+      },
+      "leaveType": {
+        "id": "09e739d0-44e6-473a-bf86-830efc65694a",
+        "name": "Annual",
+        "colour": "#2563EB",
+        "isPaid": true
+      },
+      "startDate": "2027-01-06",
+      "endDate": "2027-01-08",
+      "halfDay": false,
+      "workingDays": 3,
+      "reason": "Long weekend away",
+      "status": "pending",
+      "decidedBy": null,
+      "decidedAt": null,
+      "decisionNote": "",
+      "createdAt": "2026-11-28T11:00:00.000Z",
+      "canDecide": true,
+      "canCancel": false
+    },
+    {
+      "id": "c4b6d2a5-b6c1-4602-ac4e-e10c67b5f4b8",
+      "user": {
+        "id": "941ae404-706f-4894-8fa3-c8bb945de8cd",
+        "fullName": "Amara Tanaka",
+        "jobTitle": "Recruitment Manager",
+        "avatarUrl": null
+      },
+      "leaveType": {
+        "id": "c96f8234-1b6c-47c4-8ae8-1088afe5d338",
+        "name": "Casual",
+        "colour": "#16A34A",
+        "isPaid": true
+      },
+      "startDate": "2027-01-05",
+      "endDate": "2027-01-05",
+      "halfDay": false,
+      "workingDays": 1,
+      "reason": "Moving house",
+      "status": "pending",
+      "decidedBy": null,
+      "decidedAt": null,
+      "decisionNote": "",
+      "createdAt": "2026-12-03T03:00:00.000Z",
+      "canDecide": true,
+      "canCancel": false
+    },
+    {
+      "id": "95e4956f-28e3-4f0b-b477-5b6f66d24ad1",
+      "user": {
+        "id": "b906e2c0-b9ad-402b-9dfa-7b7d2d191222",
+        "fullName": "Meera Nakamura",
+        "jobTitle": "Maintenance Technician",
+        "avatarUrl": null
+      },
+      "leaveType": {
+        "id": "c96f8234-1b6c-47c4-8ae8-1088afe5d338",
+        "name": "Casual",
+        "colour": "#16A34A",
+        "isPaid": true
+      },
+      "startDate": "2027-01-12",
+      "endDate": "2027-01-14",
+      "halfDay": false,
+      "workingDays": 3,
+      "reason": "Personal errand",
+      "status": "pending",
+      "decidedBy": null,
+      "decidedAt": null,
+      "decisionNote": "",
+      "createdAt": "2026-12-05T22:00:00.000Z",
+      "canDecide": true,
+      "canCancel": false
+    }
+  ],
+  "page": 1,
+  "pageSize": 20,
+  "total": 7
+}

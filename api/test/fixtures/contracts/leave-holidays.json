@@ -1,0 +1,24 @@
+{
+  "items": [
+    {
+      "id": "f4798117-1081-4711-adf3-ae4ecdfa82cd",
+      "date": "2026-01-01",
+      "name": "New Year's Day"
+    },
+    {
+      "id": "06c82657-c317-4556-a33c-b6b1471a639e",
+      "date": "2026-05-01",
+      "name": "Labour Day"
+    },
+    {
+      "id": "fe7c9e7e-78ac-45d3-a465-ca7505ce9e5e",
+      "date": "2026-12-25",
+      "name": "Christmas Day"
+    },
+    {
+      "id": "9c8ea03d-8901-4b0e-b9b4-6b5d29f6050e",
+      "date": "2026-12-26",
+      "name": "Boxing Day"
+    }
+  ]
+}

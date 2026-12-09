@@ -1,0 +1,28 @@
+{
+  "id": "31432d75-855c-476a-a195-cc02b3440fea",
+  "fullName": "Alex Morgan",
+  "jobTitle": "Intranet Administrator",
+  "avatarUrl": null,
+  "email": "admin@staffhub.test",
+  "departmentId": "4b8b2506-3d8b-4dd7-afb6-147ac04c6685",
+  "departmentName": "People & Culture",
+  "phone": null,
+  "extension": null,
+  "location": null,
+  "hiredOn": null,
+  "manager": null,
+  "directReports": [
+    {
+      "id": "941ae404-706f-4894-8fa3-c8bb945de8cd",
+      "fullName": "Amara Tanaka",
+      "jobTitle": "Recruitment Manager",
+      "avatarUrl": null
+    },
+    {
+      "id": "7209f5bd-9dc8-40f5-ba6a-2e42811504de",
+      "fullName": "Callum Tanaka",
+      "jobTitle": "Employee Relations Manager",
+      "avatarUrl": null
+    }
+  ]
+}

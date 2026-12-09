@@ -1,0 +1,36 @@
+{
+  "id": "78a754f0-3b67-4c25-b4eb-9883f007e455",
+  "reference": "HD-1017",
+  "subject": "Cannot sign in to the rostering system",
+  "category": {
+    "id": "742d23cf-b3df-49a0-a853-cf63e77676c9",
+    "name": "IT"
+  },
+  "priority": "medium",
+  "status": "in_progress",
+  "requester": {
+    "id": "2672652e-205e-4d37-8a21-5f370c74195d",
+    "fullName": "Sam Rivera",
+    "jobTitle": "Service Desk Analyst",
+    "avatarUrl": null
+  },
+  "assignee": {
+    "id": "31432d75-855c-476a-a195-cc02b3440fea",
+    "fullName": "Alex Morgan",
+    "jobTitle": "Intranet Administrator",
+    "avatarUrl": null
+  },
+  "dueAt": "2026-10-26T00:59:43.705Z",
+  "isOverdue": true,
+  "resolvedAt": null,
+  "satisfaction": null,
+  "ratedAt": null,
+  "createdAt": "2026-10-23T00:59:43.705Z",
+  "updatedAt": "2026-12-08T18:20:11.422Z",
+  "canComment": true,
+  "canReopen": false,
+  "canClose": false,
+  "canRate": false,
+  "canManage": false,
+  "description": "My password was reset but the login page still refuses it."
+}

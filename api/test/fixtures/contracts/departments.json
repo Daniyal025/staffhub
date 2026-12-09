@@ -1,0 +1,108 @@
+{
+  "items": [
+    {
+      "id": "d2da80ee-3954-4d21-ad5f-ac702c682241",
+      "name": "Facilities",
+      "slug": "facilities",
+      "description": "Buildings, maintenance, security and parking.",
+      "memberCount": 7,
+      "head": {
+        "id": "5cdb7d7b-1914-4e54-b90a-f7fd4907c480",
+        "fullName": "Anders Nakamura",
+        "jobTitle": "Head of Facilities",
+        "avatarUrl": null
+      }
+    },
+    {
+      "id": "cf32947d-0100-41f1-9cc6-2b15d7c3dbf5",
+      "name": "Finance",
+      "slug": "finance",
+      "description": "Budgets, payroll, procurement and reporting.",
+      "memberCount": 7,
+      "head": {
+        "id": "52570456-658e-4976-b1c4-a5477a4f0e26",
+        "fullName": "Farah Sandoval",
+        "jobTitle": "Finance Director",
+        "avatarUrl": null
+      }
+    },
+    {
+      "id": "4ae1dd8b-4370-44eb-8d36-b2dd5bcc6f5c",
+      "name": "IT Services",
+      "slug": "it-services",
+      "description": "Devices, accounts, network and the service desk.",
+      "memberCount": 10,
+      "head": {
+        "id": "70c5fecf-14b5-466d-906c-9b07a8a45268",
+        "fullName": "Lena Whitlock",
+        "jobTitle": "Head of IT Services",
+        "avatarUrl": null
+      }
+    },
+    {
+      "id": "ad530830-091e-48d0-8f3c-c20651f1871a",
+      "name": "Nursing",
+      "slug": "nursing",
+      "description": "Ward nursing, rosters and clinical practice.",
+      "memberCount": 12,
+      "head": {
+        "id": "79c41105-d357-4634-9352-05dcfd68e98f",
+        "fullName": "Kavya Petrovic",
+        "jobTitle": "Chief Nursing Officer",
+        "avatarUrl": null
+      }
+    },
+    {
+      "id": "59282c34-ff2c-4d34-bdf8-d52b25f0c312",
+      "name": "Patient Services",
+      "slug": "patient-services",
+      "description": "Reception, appointments, referrals and patient feedback.",
+      "memberCount": 8,
+      "head": {
+        "id": "253d5496-be77-46c2-a982-a0cb36f77213",
+        "fullName": "Tomasz Lamberti",
+        "jobTitle": "Head of Patient Services",
+        "avatarUrl": null
+      }
+    },
+    {
+      "id": "4b8b2506-3d8b-4dd7-afb6-147ac04c6685",
+      "name": "People & Culture",
+      "slug": "people-culture",
+      "description": "HR, recruitment and staff wellbeing.",
+      "memberCount": 7,
+      "head": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      }
+    },
+    {
+      "id": "07278e93-e20e-4979-90f1-c62a6b426390",
+      "name": "Pharmacy",
+      "slug": "pharmacy",
+      "description": "Medicines supply, dispensing and clinical pharmacy advice.",
+      "memberCount": 7,
+      "head": {
+        "id": "dc33e1a7-8458-4bfa-a320-105b9c4b00e2",
+        "fullName": "Hamid Vasquez",
+        "jobTitle": "Chief Pharmacist",
+        "avatarUrl": null
+      }
+    },
+    {
+      "id": "a98638cb-3a69-4413-91c6-c68c41c2c1f6",
+      "name": "Radiology",
+      "slug": "radiology",
+      "description": "Imaging services, scheduling and reporting.",
+      "memberCount": 7,
+      "head": {
+        "id": "99095056-04a8-4ca8-afbe-24c53c6589cb",
+        "fullName": "Naomi Abara",
+        "jobTitle": "Head of Radiology",
+        "avatarUrl": null
+      }
+    }
+  ]
+}

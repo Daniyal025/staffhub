@@ -1,0 +1,24 @@
+{
+  "items": [
+    {
+      "id": "742d23cf-b3df-49a0-a853-cf63e77676c9",
+      "name": "IT"
+    },
+    {
+      "id": "8ee11a5c-85c1-4c70-a0cb-20b551c81eeb",
+      "name": "HR"
+    },
+    {
+      "id": "f99b65d7-1a6f-40fb-9f0b-7df45a7ca22e",
+      "name": "Facilities"
+    },
+    {
+      "id": "b94ec6dc-e7b4-46d4-a30d-5d3560239a86",
+      "name": "Biomedical equipment"
+    },
+    {
+      "id": "7af38448-cefe-4662-92d2-c429b5fedd74",
+      "name": "Finance"
+    }
+  ]
+}

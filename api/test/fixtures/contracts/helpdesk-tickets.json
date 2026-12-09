@@ -1,0 +1,77 @@
+{
+  "items": [
+    {
+      "id": "78a754f0-3b67-4c25-b4eb-9883f007e455",
+      "reference": "HD-1017",
+      "subject": "Cannot sign in to the rostering system",
+      "category": {
+        "id": "742d23cf-b3df-49a0-a853-cf63e77676c9",
+        "name": "IT"
+      },
+      "priority": "medium",
+      "status": "in_progress",
+      "requester": {
+        "id": "2672652e-205e-4d37-8a21-5f370c74195d",
+        "fullName": "Sam Rivera",
+        "jobTitle": "Service Desk Analyst",
+        "avatarUrl": null
+      },
+      "assignee": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "dueAt": "2026-10-26T00:59:43.705Z",
+      "isOverdue": true,
+      "resolvedAt": null,
+      "satisfaction": null,
+      "ratedAt": null,
+      "createdAt": "2026-10-23T00:59:43.705Z",
+      "updatedAt": "2026-12-08T18:20:11.422Z",
+      "canComment": true,
+      "canReopen": false,
+      "canClose": false,
+      "canRate": false,
+      "canManage": false
+    },
+    {
+      "id": "0e262b83-fd51-4a1f-9e6c-383818ad9aff",
+      "reference": "HD-1005",
+      "subject": "Ward printer jams on every second page",
+      "category": {
+        "id": "742d23cf-b3df-49a0-a853-cf63e77676c9",
+        "name": "IT"
+      },
+      "priority": "medium",
+      "status": "resolved",
+      "requester": {
+        "id": "2672652e-205e-4d37-8a21-5f370c74195d",
+        "fullName": "Sam Rivera",
+        "jobTitle": "Service Desk Analyst",
+        "avatarUrl": null
+      },
+      "assignee": {
+        "id": "31432d75-855c-476a-a195-cc02b3440fea",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "dueAt": "2026-09-23T10:37:23.268Z",
+      "isOverdue": false,
+      "resolvedAt": "2026-11-30T00:21:37.491Z",
+      "satisfaction": null,
+      "ratedAt": null,
+      "createdAt": "2026-09-20T10:37:23.268Z",
+      "updatedAt": "2026-11-30T00:21:37.491Z",
+      "canComment": true,
+      "canReopen": true,
+      "canClose": true,
+      "canRate": true,
+      "canManage": false
+    }
+  ],
+  "page": 1,
+  "pageSize": 20,
+  "total": 2
+}

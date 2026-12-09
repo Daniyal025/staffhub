@@ -1,0 +1,53 @@
+/* Generated from design/tokens.json by `npm run tokens -w web`. Do not edit. */
+@theme static {
+  --color-*: initial;
+  --color-canvas: #F3F5F7;
+  --color-surface: #FFFFFF;
+  --color-ink: #17202B;
+  --color-ink-muted: #5A6675;
+  --color-line: #D8DEE5;
+  --color-primary: #2F3FA0;
+  --color-on-primary: #FFFFFF;
+  --color-primary-soft: #E7E9F8;
+  --color-success: #1E7A4C;
+  --color-warning: #9A5B00;
+  --color-danger: #B3261E;
+  --color-focus: #2F3FA0;
+  --font-sans: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.3125rem;
+  --text-2xl: 1.5rem;
+  --text-3xl: 2rem;
+  --radius-control: 6px;
+  --radius-panel: 10px;
+  --radius-overlay: 12px;
+  --spacing-unit: 4px;
+  --spacing-panel: 24px;
+  --spacing-gutter: 32px;
+  --spacing-gutter-narrow: 16px;
+  --spacing-section: 32px;
+  --shadow-overlay: 0 8px 24px rgb(16 21 29 / 0.16);
+}
+
+:root {
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-canvas: #10151D;
+  --color-surface: #171E28;
+  --color-ink: #E6EAF0;
+  --color-ink-muted: #9AA6B4;
+  --color-line: #2A3442;
+  --color-primary: #9AA5F5;
+  --color-on-primary: #10151D;
+  --color-primary-soft: #232B4A;
+  --color-success: #5CC08A;
+  --color-warning: #E3A43A;
+  --color-danger: #F08A80;
+  --color-focus: #9AA5F5;
+}

@@ -34,7 +34,6 @@ export interface SeedLeaveRequest {
 }
 
 const HOUR_MS = 3_600_000;
-const DAY_MS = 24 * HOUR_MS;
 const PAST_DAYS = 90;
 const UPCOMING_DAYS = 60;
 const PENDING_COUNT = 6;

@@ -32,11 +32,14 @@ export interface SessionState {
 }
 
 export interface SessionValue extends SessionState {
-  signIn(session: Session): Promise<Organization>;
+  /** Starts a session from a login-shaped answer (login, verify, demo, persona switch). */
+  signIn(session: SignedIn): Promise<Organization>;
   refreshUser(): Promise<void>;
   signOut(): Promise<void>;
   signOutEverywhere(): Promise<void>;
 }
+
+type SignedIn = Pick<Session, 'user' | 'accessToken'>;
 
 const SessionContext = createContext<SessionValue | null>(null);
 
@@ -94,7 +97,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const signIn = useCallback(
-    async (session: Session) => {
+    async (session: SignedIn) => {
       tokenStore.set(session.accessToken);
       const organization = await loadOrganization();
       queryClient.clear();

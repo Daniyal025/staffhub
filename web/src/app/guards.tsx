@@ -3,6 +3,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { FullPageLoading } from '@/components/layout/full-page-loading';
 import { PageTitle, PublicLayout } from '@/components/layout/public-layout';
 import type { Organization } from '@/api/types';
+import { SandboxBanner } from '@/features/demo/SandboxBanner';
 import { useSession } from './session';
 import { WorkspaceClosedPage } from './WorkspaceClosedPage';
 
@@ -50,7 +51,12 @@ export function RequireSession() {
       />
     );
   }
-  return <Outlet />;
+  return (
+    <>
+      <SandboxBanner />
+      <Outlet />
+    </>
+  );
 }
 
 /** One workspace per browser: opening another one asks before signing out of this one. */

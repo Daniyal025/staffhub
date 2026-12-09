@@ -6,6 +6,7 @@ import { SetPasswordPage } from '@/features/auth/SetPasswordPage';
 import { CheckEmailPage } from '@/features/signup/CheckEmailPage';
 import { SignupPage } from '@/features/signup/SignupPage';
 import { VerifyEmailPage } from '@/features/signup/VerifyEmailPage';
+import { TryDemoPage } from '@/features/demo/TryDemoPage';
 import { StartPage } from '@/features/start/StartPage';
 import { RequireSession, WorkspaceIndex, WorkspaceRoot } from './guards';
 import { NotFoundPage, RouteErrorPage } from './NotFoundPage';
@@ -38,7 +39,7 @@ export const routes: RouteObject[] = [
       { path: '/verify-email', element: <VerifyEmailPage /> },
       { path: '/set-password', element: <SetPasswordPage /> },
       { path: '/reset-password', element: <SetPasswordPage /> },
-      page('/try', 'Try StaffHub'),
+      { path: '/try', element: <TryDemoPage /> },
       page('/delete-account', 'Delete your account'),
       {
         path: '/w/:slug',

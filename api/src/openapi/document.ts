@@ -19,6 +19,7 @@ import '../modules/leave/leave.openapi';
 import '../modules/helpdesk/helpdesk.openapi';
 import '../modules/documents/documents.openapi';
 import '../modules/dashboard/dashboard.openapi';
+import '../modules/search/search.openapi';
 import '../platform/platform.openapi';
 import '../platform/operator/operator.openapi';
 import '../platform/abuse/abuse.openapi';

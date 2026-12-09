@@ -194,6 +194,8 @@ function queryVariants(key: string): Record<string, string>[] {
       ];
     case 'GET /api/v1/helpdesk/tickets':
       return [{}, { status: 'open' }];
+    case 'GET /api/v1/search':
+      return [{ q: 'Alpha' }, { q: 'Bravo' }, { q: 'bravo' }];
     case 'GET /api/v1/documents':
       return [{}, { folderId: b.folderId }, { q: 'Bravo' }, { q: 'bravo' }];
     case 'GET /api/v1/leave/working-days':

@@ -33,6 +33,8 @@ import {
   createDashboardRouter,
 } from './modules/dashboard/dashboard.routes';
 import { createDashboardService } from './modules/dashboard/dashboard.service';
+import { createSearchRouter } from './modules/search/search.routes';
+import { createSearchService } from './modules/search/search.service';
 import { createDocumentsAdminRouter } from './modules/documents/documents.admin.routes';
 import { createDocumentsAdminService } from './modules/documents/documents.admin.service';
 import { createDocumentsRouter } from './modules/documents/documents.routes';
@@ -204,6 +206,15 @@ export function createApp(deps: AppDeps): Express {
     createAdminDashboardRouter({ env, db, clock: deps.clock, service: dashboardService }),
   );
 
+  app.use(
+    '/api/v1/search',
+    createSearchRouter({
+      env,
+      db,
+      clock: deps.clock,
+      service: createSearchService({ db, clock: deps.clock, storage: deps.storage }),
+    }),
+  );
   const fileDeps = { db, clock: deps.clock, storage: deps.storage, logger };
   app.use(
     '/api/v1/documents',

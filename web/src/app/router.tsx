@@ -1,4 +1,8 @@
 import { Outlet, type RouteObject } from 'react-router';
+import { FindWorkspacePage } from '@/features/auth/FindWorkspacePage';
+import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
+import { LoginPage } from '@/features/auth/LoginPage';
+import { SetPasswordPage } from '@/features/auth/SetPasswordPage';
 import { StartPage } from '@/features/start/StartPage';
 import { RequireSession, WorkspaceIndex, WorkspaceRoot } from './guards';
 import { NotFoundPage, RouteErrorPage } from './NotFoundPage';
@@ -25,12 +29,12 @@ export const routes: RouteObject[] = [
     errorElement: <RouteErrorPage />,
     children: [
       { path: '/', element: <StartPage /> },
-      page('/find-workspace', 'Find your workspace'),
+      { path: '/find-workspace', element: <FindWorkspacePage /> },
       page('/signup', 'Create a workspace'),
       page('/signup/check-email', 'Check your email'),
       page('/verify-email', 'Confirm your email'),
-      page('/set-password', 'Set your password'),
-      page('/reset-password', 'Choose a new password'),
+      { path: '/set-password', element: <SetPasswordPage /> },
+      { path: '/reset-password', element: <SetPasswordPage /> },
       page('/try', 'Try StaffHub'),
       page('/delete-account', 'Delete your account'),
       {
@@ -38,8 +42,8 @@ export const routes: RouteObject[] = [
         element: <WorkspaceRoot />,
         children: [
           { index: true, element: <WorkspaceIndex /> },
-          page('login', 'Sign in'),
-          page('forgot-password', 'Reset your password'),
+          { path: 'login', element: <LoginPage /> },
+          { path: 'forgot-password', element: <ForgotPasswordPage /> },
           {
             element: <RequireSession />,
             children: [

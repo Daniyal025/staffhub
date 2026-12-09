@@ -1,6 +1,11 @@
 import { z } from 'zod';
 import { bearerSecurity, problemResponses, registry } from '../../openapi/registry';
 import {
+  adminBalancesQuery,
+  adminRequestsQuery,
+  calendarQuery,
+  calendarSchema,
+  exportAdminRequestsQuery,
   approvalsQuery,
   approveLeaveBody,
   rejectLeaveBody,
@@ -337,5 +342,76 @@ registry.registerPath({
   responses: {
     200: { description: 'The rejected request', ...json(leaveRequestSchema) },
     ...problemResponses(400, 401, 403, 404, 409),
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: `${ADMIN}/requests`,
+  tags: adminTags,
+  summary: 'Every leave request of the workspace, newest start date first',
+  description:
+    "`departmentId` is the requester's current department; `from` and `to` keep requests overlapping that range.",
+  security,
+  request: { query: adminRequestsQuery },
+  responses: {
+    200: { description: 'A page of requests', ...json(leaveRequestPageSchema) },
+    ...problemResponses(400, 401, 403),
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: `${ADMIN}/requests/export.csv`,
+  tags: adminTags,
+  summary: 'Export leave requests as CSV',
+  description:
+    'Same filters as the list, no paging, at most 5,000 rows. UTF-8 with a BOM; cells that would run as spreadsheet formulas are prefixed with an apostrophe. Audited as `leave_request.exported`.',
+  security,
+  request: { query: exportAdminRequestsQuery },
+  responses: {
+    200: { description: 'The CSV file', content: { 'text/csv': { schema: z.string() } } },
+    ...problemResponses(400, 401, 403),
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: `${ADMIN}/balances`,
+  tags: adminTags,
+  summary: "One person's leave balances for one year",
+  security,
+  request: { query: adminBalancesQuery },
+  responses: {
+    200: { description: 'The balances', ...json(leaveBalancesSchema) },
+    ...problemResponses(400, 401, 403, 404),
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: `${LEAVE}/calendar`,
+  tags,
+  summary: 'Who is away: approved leave of active people, with public holidays',
+  description:
+    'Entries overlapping the range, by start date then name. They never show the leave type or reason. `to` before `from`, or a range over 62 days, answers 422 at `to`.',
+  security,
+  request: { query: calendarQuery },
+  responses: {
+    200: { description: 'The calendar', ...json(calendarSchema) },
+    ...problemResponses(400, 401, 422),
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: `${LEAVE}/holidays`,
+  tags,
+  summary: 'Public holidays of one year, by date',
+  security,
+  request: { query: holidaysQuery },
+  responses: {
+    200: { description: 'The holidays', ...json(holidayListSchema) },
+    ...problemResponses(400, 401),
   },
 });

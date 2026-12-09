@@ -212,3 +212,55 @@ export const rejectLeaveBody = z.object({
 export type ApprovalsQuery = z.infer<typeof approvalsQuery>;
 export type ApproveLeaveBody = z.infer<typeof approveLeaveBody>;
 export type RejectLeaveBody = z.infer<typeof rejectLeaveBody>;
+
+export const calendarQuery = z.object({
+  from: z.iso.date().optional().meta({ description: 'Defaults to today' }),
+  to: z.iso
+    .date()
+    .optional()
+    .meta({ description: 'Defaults to from + 13 days; at most 62 days including both ends' }),
+  departmentId: z.uuid().optional().meta({ description: "The person's current department" }),
+});
+
+export const adminRequestsQuery = pageQuery.extend({
+  status: z.enum(LEAVE_STATUSES).optional(),
+  userId: z.uuid().optional(),
+  departmentId: z.uuid().optional().meta({ description: "The requester's current department" }),
+  leaveTypeId: z.uuid().optional(),
+  from: z.iso.date().optional().meta({ description: 'Keep requests ending on or after this date' }),
+  to: z.iso
+    .date()
+    .optional()
+    .meta({ description: 'Keep requests starting on or before this date' }),
+});
+
+export const exportAdminRequestsQuery = adminRequestsQuery.omit({ page: true, pageSize: true });
+
+export const adminBalancesQuery = z.object({
+  userId: z.uuid(),
+  year: year.optional().meta({ description: 'Defaults to the current year' }),
+});
+
+export const calendarEntrySchema = z
+  .object({
+    user: userSummarySchema,
+    department: z.union([z.object({ id: z.uuid(), name: z.string(), slug: z.string() }), z.null()]),
+    startDate: z.iso.date(),
+    endDate: z.iso.date(),
+    halfDay: z.boolean(),
+  })
+  .meta({ id: 'CalendarEntry' });
+
+export const calendarSchema = z
+  .object({
+    from: z.iso.date(),
+    to: z.iso.date(),
+    items: z.array(calendarEntrySchema),
+    holidays: z.array(holidaySchema),
+  })
+  .meta({ id: 'LeaveCalendar' });
+
+export type CalendarQuery = z.infer<typeof calendarQuery>;
+export type AdminRequestsQuery = z.infer<typeof adminRequestsQuery>;
+export type ExportAdminRequestsQuery = z.infer<typeof exportAdminRequestsQuery>;
+export type AdminBalancesQuery = z.infer<typeof adminBalancesQuery>;

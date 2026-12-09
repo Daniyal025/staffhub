@@ -146,6 +146,20 @@ function queryVariants(key: string): Record<string, string>[] {
         byDepartment,
         { status: 'published' },
       ];
+    case 'GET /api/v1/admin/leave/requests':
+    case 'GET /api/v1/admin/leave/requests/export.csv':
+      return [
+        {},
+        byDepartment,
+        { userId: b.reportId },
+        { leaveTypeId: b.leaveTypeId },
+        { status: 'pending' },
+      ];
+    case 'GET /api/v1/admin/leave/balances':
+      // userId is required; a B user answers 404, which the admin leave tests cover.
+      return [{ userId: aRefs.user }];
+    case 'GET /api/v1/leave/calendar':
+      return [{}, byDepartment, { from: '2026-12-01', to: '2026-12-31' }];
     case 'GET /api/v1/leave/working-days':
       return [{ startDate: '2026-12-07', endDate: '2026-12-08' }];
     default:

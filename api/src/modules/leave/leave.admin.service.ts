@@ -2,13 +2,18 @@ import type { Db, Queryable } from '../../db/db';
 import type { Actor } from '../../lib/actor';
 import { diffFields, recordAudit } from '../../lib/audit';
 import type { Clock } from '../../lib/clock';
+import { toCsv } from '../../lib/csv';
 import { AppError } from '../../lib/errors';
 import type { Page } from '../../lib/pagination';
 import type { FileStorage } from '../../lib/storage';
 import { utcToday, yearOf } from '../../lib/working-days';
 import { lockUser } from '../users/users.repository';
+import { viewRequest } from './leave.service';
 import {
+  presentBalance,
   presentEntitlement,
+  type LeaveBalanceView,
+  type LeaveRequestView,
   presentHoliday,
   presentLeaveType,
   type EntitlementView,
@@ -17,6 +22,9 @@ import {
 } from './leave.presenter';
 import * as repo from './leave.repository';
 import type {
+  AdminBalancesQuery,
+  AdminRequestsQuery,
+  ExportAdminRequestsQuery,
   CreateHolidayBody,
   CreateLeaveTypeBody,
   EntitlementsQuery,
@@ -33,6 +41,24 @@ interface Deps {
 }
 
 const DEFAULT_COLOUR = '#2563EB';
+/** The most rows one CSV export holds, as for the people export. */
+export const LEAVE_EXPORT_MAX_ROWS = 5_000;
+const CSV_HEADER = [
+  'Employee',
+  'Email',
+  'Department',
+  'Leave type',
+  'Start',
+  'End',
+  'Half day',
+  'Working days',
+  'Status',
+  'Decided by',
+  'Decided at',
+  'Decision note',
+  'Reason',
+  'Requested at',
+];
 const TYPE_FIELDS = [
   'name',
   'defaultDays',
@@ -81,6 +107,76 @@ export function createLeaveAdminService({ db, clock, storage }: Deps) {
   }
 
   return {
+    async listRequests(actor: Actor, query: AdminRequestsQuery): Promise<Page<LeaveRequestView>> {
+      const { page, pageSize, ...filter } = query;
+      const { rows, total } = await repo.listAdminRequests(db.forOrg(actor.orgId), filter, {
+        page,
+        pageSize,
+      });
+      // Admins see requests as admins: they may decide any but their own.
+      const viewer = { userId: actor.id, role: 'admin' as const };
+      return {
+        items: rows.map((row) => viewRequest(presenter, viewer, row)),
+        page,
+        pageSize,
+        total,
+      };
+    },
+
+    async exportRequestsCsv(
+      actor: Actor,
+      filter: ExportAdminRequestsQuery,
+    ): Promise<{ csv: string; filename: string }> {
+      const now = clock.now();
+      const rows = await db.forOrg(actor.orgId).withTransaction(async (tx) => {
+        const found = await repo.listAdminRequestsForExport(tx, filter, LEAVE_EXPORT_MAX_ROWS);
+        await recordAudit(tx, {
+          actorId: actor.id,
+          action: 'leave_request.exported',
+          entityType: 'leave_request',
+          entityId: null,
+          changes: { count: found.length },
+          ip: actor.ip,
+          at: now,
+        });
+        return found;
+      });
+      const body = rows.map((r) => [
+        r.user.fullName,
+        r.email,
+        r.department?.name ?? '',
+        r.leaveType.name,
+        r.startDate,
+        r.endDate,
+        r.halfDay ? 'Yes' : 'No',
+        String(r.workingDays),
+        r.status,
+        r.decidedBy?.fullName ?? '',
+        r.decidedAt ? r.decidedAt.toISOString() : '',
+        r.decisionNote,
+        r.reason,
+        r.createdAt.toISOString(),
+      ]);
+      return {
+        csv: `\uFEFF${toCsv([CSV_HEADER, ...body])}`,
+        filename: `leave-requests-${utcToday(now)}.csv`,
+      };
+    },
+
+    async balances(
+      orgId: string,
+      query: AdminBalancesQuery,
+    ): Promise<{ year: number; items: LeaveBalanceView[] }> {
+      const year = query.year ?? yearOf(utcToday(clock.now()));
+      return db.forOrg(orgId).withTransaction(async (tx) => {
+        if (!(await repo.userExists(tx, query.userId))) {
+          throw new AppError(404, 'NOT_FOUND', 'Person not found');
+        }
+        const rows = await repo.balancesFor(tx, query.userId, year);
+        return { year, items: rows.map(presentBalance) };
+      });
+    },
+
     async listTypes(orgId: string): Promise<{ items: LeaveTypeView[] }> {
       const rows = await repo.listLeaveTypes(db.forOrg(orgId), { activeOnly: false });
       return { items: rows.map(presentLeaveType) };

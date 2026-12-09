@@ -11,7 +11,12 @@ import { notifyApprovers, notifyDecision } from './leave-notifications';
 import {
   leaveTypeRef,
   presentBalance,
+  presentCalendarEntry,
+  presentHoliday,
   presentRequest,
+  type CalendarEntry,
+  type HolidayView,
+  type PresenterDeps,
   type LeaveBalanceView,
   type LeaveRequestView,
   type LeaveTypeRef,
@@ -20,6 +25,8 @@ import * as repo from './leave.repository';
 import type {
   ApprovalsQuery,
   BalancesQuery,
+  CalendarQuery,
+  HolidaysQuery,
   OwnRequestsQuery,
   SubmitLeaveBody,
   WorkingDaysQuery,
@@ -116,19 +123,31 @@ export interface Decider extends Viewer {
   ip: string | null;
 }
 
-/** Employee leave: requests, balances, the preview and approvals (spec §7.4, §6.2). */
+/** A request as the viewer sees it, with what they may do to it now. */
+export function viewRequest(
+  deps: PresenterDeps,
+  viewer: Pick<Viewer, 'userId' | 'role'>,
+  row: repo.LeaveRequestRow,
+): LeaveRequestView {
+  const today = utcToday(deps.clock.now());
+  const own = row.userId === viewer.userId;
+  return presentRequest(deps, row, {
+    canDecide: row.status === 'pending' && canDecide(viewer, row),
+    canCancel:
+      own && (row.status === 'pending' || (row.status === 'approved' && row.startDate > today)),
+  });
+}
+
+/** The longest team calendar range, in days including both ends. */
+export const CALENDAR_MAX_DAYS = 62;
+const CALENDAR_DEFAULT_DAYS = 14;
+
+/** Employee leave: requests, balances, the preview, approvals and the calendar (spec §7.4, §6.2). */
 export function createLeaveService({ db, clock, storage }: Deps) {
   const presenter = { storage, clock };
 
-  function view(viewer: Viewer, row: repo.LeaveRequestRow): LeaveRequestView {
-    const today = utcToday(clock.now());
-    const own = row.userId === viewer.userId;
-    return presentRequest(presenter, row, {
-      canDecide: row.status === 'pending' && canDecide(viewer, row),
-      canCancel:
-        own && (row.status === 'pending' || (row.status === 'approved' && row.startDate > today)),
-    });
-  }
+  const view = (viewer: Viewer, row: repo.LeaveRequestRow): LeaveRequestView =>
+    viewRequest(presenter, viewer, row);
 
   async function reload(q: Queryable, viewer: Viewer, id: string): Promise<LeaveRequestView> {
     const row = await repo.findRequest(q, id);
@@ -195,6 +214,38 @@ export function createLeaveService({ db, clock, storage }: Deps) {
 
   return {
     view,
+
+    async calendar(
+      viewer: Viewer,
+      query: CalendarQuery,
+    ): Promise<{ from: string; to: string; items: CalendarEntry[]; holidays: HolidayView[] }> {
+      const from = query.from ?? utcToday(clock.now());
+      const to = query.to ?? addDays(from, CALENDAR_DEFAULT_DAYS - 1);
+      if (to < from) throw invalid('to', 'Must be on or after from');
+      if (to > addDays(from, CALENDAR_MAX_DAYS - 1)) {
+        throw invalid('to', `The range is at most ${CALENDAR_MAX_DAYS} days`);
+      }
+      return db.forOrg(viewer.orgId).withTransaction(async (tx) => {
+        const rows = await repo.calendarEntries(tx, { from, to, departmentId: query.departmentId });
+        const holidays = await repo.listHolidays(tx, from, to);
+        return {
+          from,
+          to,
+          items: rows.map((row) => presentCalendarEntry(presenter, row)),
+          holidays: holidays.map(presentHoliday),
+        };
+      });
+    },
+
+    async holidays(viewer: Viewer, query: HolidaysQuery): Promise<{ items: HolidayView[] }> {
+      const year = query.year ?? yearOf(utcToday(clock.now()));
+      const rows = await repo.listHolidays(
+        db.forOrg(viewer.orgId),
+        `${year}-01-01`,
+        `${year}-12-31`,
+      );
+      return { items: rows.map(presentHoliday) };
+    },
 
     async listApprovals(viewer: Viewer, query: ApprovalsQuery): Promise<Page<LeaveRequestView>> {
       const { rows, total } = await repo.listApprovals(

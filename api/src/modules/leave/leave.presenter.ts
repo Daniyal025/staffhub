@@ -3,6 +3,7 @@ import type { FileStorage } from '../../lib/storage';
 import { presentUserSummary, type UserSummary } from '../users/user-presenter';
 import type {
   BalanceRow,
+  CalendarRow,
   EntitlementRow,
   HolidayRow,
   LeaveRequestRow,
@@ -125,5 +126,24 @@ export function presentBalance(row: BalanceRow): LeaveBalanceView {
     approved: row.approved,
     pending: row.pending,
     available: row.leaveType.tracksBalance ? row.available : null,
+  };
+}
+
+export interface CalendarEntry {
+  user: UserSummary;
+  department: { id: string; name: string; slug: string } | null;
+  startDate: string;
+  endDate: string;
+  halfDay: boolean;
+}
+
+/** A calendar entry: who is away and when, never the leave type or reason. */
+export function presentCalendarEntry(deps: PresenterDeps, row: CalendarRow): CalendarEntry {
+  return {
+    user: presentUserSummary(deps, row.user),
+    department: row.department,
+    startDate: row.startDate,
+    endDate: row.endDate,
+    halfDay: row.halfDay,
   };
 }

@@ -6,6 +6,10 @@ import { authOf, createRequireAuth } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
 import type { Decider, LeaveService, Viewer } from './leave.service';
 import {
+  calendarQuery,
+  holidaysQuery,
+  type CalendarQuery,
+  type HolidaysQuery,
   approvalsQuery,
   approveLeaveBody,
   rejectLeaveBody,
@@ -66,6 +70,14 @@ export function createLeaveRouter({ env, db, clock, service }: Deps): Router {
 
   router.get('/requests/:id', validate({ params: idParams }), async (req, res) => {
     res.json(await service.get(viewerOf(req), idOf(req.params)));
+  });
+
+  router.get('/calendar', validate({ query: calendarQuery }), async (req, res) => {
+    res.json(await service.calendar(viewerOf(req), req.validatedQuery as CalendarQuery));
+  });
+
+  router.get('/holidays', validate({ query: holidaysQuery }), async (req, res) => {
+    res.json(await service.holidays(viewerOf(req), req.validatedQuery as HolidaysQuery));
   });
 
   router.get('/approvals', validate({ query: approvalsQuery }), async (req, res) => {

@@ -7,6 +7,12 @@ import { authOf, createRequireAuth, requireAdmin } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
 import type { LeaveAdminService } from './leave.admin.service';
 import {
+  adminBalancesQuery,
+  adminRequestsQuery,
+  exportAdminRequestsQuery,
+  type AdminBalancesQuery,
+  type AdminRequestsQuery,
+  type ExportAdminRequestsQuery,
   createHolidayBody,
   createLeaveTypeBody,
   entitlementsQuery,
@@ -37,6 +43,28 @@ const idOf = (params: unknown): string => (params as { id: string }).id;
 export function createLeaveAdminRouter({ env, db, clock, service }: Deps): Router {
   const router = Router();
   router.use(createRequireAuth({ db, clock, env }), requireAdmin());
+
+  router.get('/requests', validate({ query: adminRequestsQuery }), async (req, res) => {
+    res.json(await service.listRequests(actorOf(req), req.validatedQuery as AdminRequestsQuery));
+  });
+
+  router.get(
+    '/requests/export.csv',
+    validate({ query: exportAdminRequestsQuery }),
+    async (req, res) => {
+      const filter = req.validatedQuery as ExportAdminRequestsQuery;
+      const { csv, filename } = await service.exportRequestsCsv(actorOf(req), filter);
+      res
+        .status(200)
+        .set('Content-Type', 'text/csv; charset=utf-8')
+        .set('Content-Disposition', `attachment; filename="${filename}"`)
+        .send(csv);
+    },
+  );
+
+  router.get('/balances', validate({ query: adminBalancesQuery }), async (req, res) => {
+    res.json(await service.balances(authOf(req).orgId, req.validatedQuery as AdminBalancesQuery));
+  });
 
   router.get('/types', async (req, res) => {
     res.json(await service.listTypes(authOf(req).orgId));

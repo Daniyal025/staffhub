@@ -622,3 +622,120 @@ export async function listApprovals(
   );
   return { rows: rows.map(mapRequest), total: counted[0]?.total ?? 0 };
 }
+
+export interface AdminRequestFilter {
+  status?: LeaveStatus | undefined;
+  userId?: string | undefined;
+  departmentId?: string | undefined;
+  leaveTypeId?: string | undefined;
+  /** Keep requests ending on or after this date. */
+  from?: string | undefined;
+  /** Keep requests starting on or before this date. */
+  to?: string | undefined;
+}
+
+const ADMIN_REQUEST_WHERE = `
+  where ($1::text is null or r.status = $1)
+    and ($2::uuid is null or r.user_id = $2)
+    and ($3::uuid is null or u.department_id = $3)
+    and ($4::uuid is null or r.leave_type_id = $4)
+    and ($5::date is null or r.end_date >= $5)
+    and ($6::date is null or r.start_date <= $6)`;
+
+function adminRequestParams(filter: AdminRequestFilter): unknown[] {
+  return [
+    filter.status ?? null,
+    filter.userId ?? null,
+    filter.departmentId ?? null,
+    filter.leaveTypeId ?? null,
+    filter.from ?? null,
+    filter.to ?? null,
+  ];
+}
+
+const ADMIN_REQUEST_ORDER = 'order by r.start_date desc, r.created_at desc, r.id';
+
+/** Every request of the workspace, newest start date first. */
+export async function listAdminRequests(
+  q: Queryable,
+  filter: AdminRequestFilter,
+  page: PageQuery,
+): Promise<{ rows: LeaveRequestRow[]; total: number }> {
+  const params = adminRequestParams(filter);
+  const { rows } = await q.query<LeaveRequestRecord>(
+    `${REQUEST_SELECT} ${ADMIN_REQUEST_WHERE} ${ADMIN_REQUEST_ORDER} limit $7 offset $8`,
+    [...params, page.pageSize, offsetOf(page)],
+  );
+  const { rows: counted } = await q.query<{ total: number }>(
+    `select count(*)::int as total from leave_requests r join users u on u.id = r.user_id
+      ${ADMIN_REQUEST_WHERE}`,
+    params,
+  );
+  return { rows: rows.map(mapRequest), total: counted[0]?.total ?? 0 };
+}
+
+/** The same requests without paging, up to `limit`, for the CSV export. */
+export async function listAdminRequestsForExport(
+  q: Queryable,
+  filter: AdminRequestFilter,
+  limit: number,
+): Promise<LeaveRequestRow[]> {
+  const { rows } = await q.query<LeaveRequestRecord>(
+    `${REQUEST_SELECT} ${ADMIN_REQUEST_WHERE} ${ADMIN_REQUEST_ORDER} limit $7`,
+    [...adminRequestParams(filter), limit],
+  );
+  return rows.map(mapRequest);
+}
+
+export interface CalendarRow {
+  user: UserSummarySource;
+  department: { id: string; name: string; slug: string } | null;
+  startDate: string;
+  endDate: string;
+  halfDay: boolean;
+}
+
+/**
+ * Approved leave of active people overlapping the range, by start date then name. Selects no leave
+ * type or reason: the calendar is for everyone, and sick leave is health information.
+ */
+export async function calendarEntries(
+  q: Queryable,
+  range: { from: string; to: string; departmentId?: string | undefined },
+): Promise<CalendarRow[]> {
+  const { rows } = await q.query<{
+    userId: string;
+    fullName: string;
+    jobTitle: string;
+    avatarKey: string | null;
+    departmentId: string | null;
+    departmentName: string | null;
+    departmentSlug: string | null;
+    startDate: string;
+    endDate: string;
+    halfDay: boolean;
+  }>(
+    `select u.id as "userId", u.full_name as "fullName", u.job_title as "jobTitle",
+            u.avatar_key as "avatarKey", dep.id as "departmentId", dep.name as "departmentName",
+            dep.slug as "departmentSlug", r.start_date::text as "startDate",
+            r.end_date::text as "endDate", r.half_day as "halfDay"
+       from leave_requests r
+       join users u on u.id = r.user_id
+       left join departments dep on dep.id = u.department_id
+      where r.status = 'approved' and u.is_active
+        and r.start_date <= $2::date and r.end_date >= $1::date
+        and ($3::uuid is null or u.department_id = $3)
+      order by r.start_date, u.full_name, r.id`,
+    [range.from, range.to, range.departmentId ?? null],
+  );
+  return rows.map((r) => ({
+    user: { id: r.userId, fullName: r.fullName, jobTitle: r.jobTitle, avatarKey: r.avatarKey },
+    department:
+      r.departmentId && r.departmentName && r.departmentSlug
+        ? { id: r.departmentId, name: r.departmentName, slug: r.departmentSlug }
+        : null,
+    startDate: r.startDate,
+    endDate: r.endDate,
+    halfDay: r.halfDay,
+  }));
+}

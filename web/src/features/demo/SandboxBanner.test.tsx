@@ -56,7 +56,8 @@ describe('demo banner', () => {
       expect(router.state.location.pathname).toBe('/w/demo-ab12cd34/home');
     });
     expect(body).toEqual({ persona: 'employee' });
-    expect(queryClient.getQueryData(['dashboard'])).toBeUndefined();
+    // The cache was cleared: whatever is there now was loaded for the new person.
+    expect(queryClient.getQueryData(['dashboard'])).not.toEqual({ cached: true });
     expect(await screen.findByRole('button', { name: 'Switch to admin view' })).toBeVisible();
   });
 

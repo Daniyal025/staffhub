@@ -1,4 +1,4 @@
-import { Link, useRouteError } from 'react-router';
+import { Link, useParams, useRouteError } from 'react-router';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { PageTitle, PublicLayout } from '@/components/layout/public-layout';
 
@@ -35,5 +35,19 @@ export function RouteErrorPage() {
         Reload the page
       </Button>
     </PublicLayout>
+  );
+}
+
+/** A missing page inside a workspace, shown within the app's frame. */
+export function WorkspaceNotFound() {
+  const { slug = '' } = useParams();
+  return (
+    <div className="flex flex-col items-start gap-4">
+      <h1 className="text-3xl">We couldn't find that page.</h1>
+      <p className="text-ink-muted">The link may be out of date, or the page may have moved.</p>
+      <Link to={`/w/${slug}/home`} className={buttonVariants({ variant: 'secondary' })}>
+        Go to Home
+      </Link>
+    </div>
   );
 }

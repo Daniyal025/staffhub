@@ -7,9 +7,12 @@ import { CheckEmailPage } from '@/features/signup/CheckEmailPage';
 import { SignupPage } from '@/features/signup/SignupPage';
 import { VerifyEmailPage } from '@/features/signup/VerifyEmailPage';
 import { TryDemoPage } from '@/features/demo/TryDemoPage';
+import { NotificationsPage } from '@/features/notifications/NotificationsPage';
+import { SearchPage } from '@/features/search/SearchPage';
 import { StartPage } from '@/features/start/StartPage';
 import { RequireSession, WorkspaceIndex, WorkspaceRoot } from './guards';
-import { NotFoundPage, RouteErrorPage } from './NotFoundPage';
+import { NotFoundPage, RouteErrorPage, WorkspaceNotFound } from './NotFoundPage';
+import { AppShell } from './shell/AppShell';
 import { Placeholder } from './Placeholder';
 import { SessionProvider } from './session';
 
@@ -51,28 +54,33 @@ export const routes: RouteObject[] = [
           {
             element: <RequireSession />,
             children: [
-              page('home', 'Home'),
-              page('get-started', 'Get started'),
-              page('posts', 'News'),
-              page('posts/:postId', 'Post'),
-              page('directory', 'Directory'),
-              page('directory/:userId', 'Profile'),
-              page('departments', 'Departments'),
-              page('departments/:deptSlug', 'Department'),
-              page('leave', 'Leave'),
-              page('leave/new', 'Request leave'),
-              page('leave/requests/:requestId', 'Leave request'),
-              page('leave/approvals', 'Approvals'),
-              page('leave/calendar', 'Team calendar'),
-              page('helpdesk', 'Helpdesk'),
-              page('helpdesk/new', 'Raise a ticket'),
-              page('helpdesk/tickets/:ticketId', 'Ticket'),
-              page('documents', 'Documents'),
-              page('documents/:documentId', 'Document'),
-              page('notifications', 'Notifications'),
-              page('search', 'Search'),
-              page('profile', 'Your profile'),
-              { path: '*', element: <NotFoundPage /> },
+              {
+                element: <AppShell />,
+                children: [
+                  page('home', 'Home'),
+                  page('get-started', 'Get started'),
+                  page('posts', 'News'),
+                  page('posts/:postId', 'Post'),
+                  page('directory', 'Directory'),
+                  page('directory/:userId', 'Profile'),
+                  page('departments', 'Departments'),
+                  page('departments/:deptSlug', 'Department'),
+                  page('leave', 'Leave'),
+                  page('leave/new', 'Request leave'),
+                  page('leave/requests/:requestId', 'Leave request'),
+                  page('leave/approvals', 'Approvals'),
+                  page('leave/calendar', 'Team calendar'),
+                  page('helpdesk', 'Helpdesk'),
+                  page('helpdesk/new', 'Raise a ticket'),
+                  page('helpdesk/tickets/:ticketId', 'Ticket'),
+                  page('documents', 'Documents'),
+                  page('documents/:documentId', 'Document'),
+                  { path: 'notifications', element: <NotificationsPage /> },
+                  { path: 'search', element: <SearchPage /> },
+                  page('profile', 'Your profile'),
+                  { path: '*', element: <WorkspaceNotFound /> },
+                ],
+              },
             ],
           },
         ],

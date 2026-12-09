@@ -1,4 +1,6 @@
 import type { Queryable } from '../../db/db';
+import { TEMPLATES } from '../../lib/templates';
+import { insertLeaveType } from '../../modules/leave/leave.repository';
 import { ANNOUNCEMENT_NOTIFICATION_TYPE } from '../../modules/posts/announcement-notifications';
 import {
   DEMO_ADMIN_EMAIL,
@@ -8,6 +10,7 @@ import {
   mulberry32,
   type SeedPerson,
 } from './people';
+import { generateLeave, seedHolidayDates } from './leave';
 import { generatePosts } from './posts';
 
 /** What one run added to the workspace. Zero everywhere when it was already seeded. */
@@ -18,6 +21,9 @@ export interface SeedResult {
   heads: number;
   owners: number;
   posts: number;
+  leaveTypes: number;
+  holidays: number;
+  leaveRequests: number;
 }
 
 export interface SeedWorkspaceInput {
@@ -279,10 +285,112 @@ async function seedPosts(q: Queryable, seed: number, now: Date): Promise<number>
   return inserted.length;
 }
 
+/** The healthcare template's leave types (the demo departments are a hospital's), where missing. */
+async function seedLeaveTypes(q: Queryable): Promise<number> {
+  const { rows } = await q.query<{ name: string }>('select lower(name) as name from leave_types');
+  const existing = new Set(rows.map((r) => r.name));
+  let created = 0;
+  for (const type of TEMPLATES.healthcare.leaveTypes) {
+    if (existing.has(type.name.toLowerCase())) continue;
+    await insertLeaveType(q, type);
+    created += 1;
+  }
+  return created;
+}
+
+async function seedHolidays(q: Queryable, now: Date): Promise<number> {
+  const holidays = seedHolidayDates(now);
+  const res = await q.query(
+    `insert into public_holidays (date, name)
+     select * from unnest($1::date[], $2::text[])
+     on conflict on constraint public_holidays_date_key do nothing`,
+    [holidays.map((h) => h.date), holidays.map((h) => h.name)],
+  );
+  return res.rowCount ?? 0;
+}
+
+/**
+ * About three months of leave (see generateLeave), in one insert, plus a read leave.approved
+ * notification for the demo employee's past approved request. Runs only on a workspace with no
+ * leave requests yet.
+ */
+async function seedLeaveRequests(
+  q: Queryable,
+  seed: number,
+  now: Date,
+  people: SeedPerson[],
+): Promise<number> {
+  const { rows: existing } = await q.query('select 1 from leave_requests limit 1');
+  if (existing.length > 0) return 0;
+  const { rows: holidayRows } = await q.query<{ date: string }>(
+    'select date::text as date from public_holidays',
+  );
+  const leave = generateLeave(seed, now, people, new Set(holidayRows.map((h) => h.date)));
+  const { rows: inserted } = await q.query<{
+    id: string;
+    email: string;
+    status: string;
+    typeName: string;
+    startDate: string;
+    endDate: string;
+    decidedAt: Date | null;
+  }>(
+    `insert into leave_requests
+       (user_id, leave_type_id, start_date, end_date, half_day, working_days, reason, status,
+        decided_by, decided_at, cancelled_at, created_at)
+     select u.id, t.id, r.start_date, r.end_date, r.half_day, r.working_days, r.reason, r.status,
+            d.id, r.decided_at,
+            case when r.status = 'cancelled' then r.created_at + interval '1 day' end,
+            r.created_at
+       from unnest($1::text[], $2::text[], $3::date[], $4::date[], $5::boolean[], $6::numeric[],
+                   $7::text[], $8::text[], $9::timestamptz[], $10::timestamptz[], $11::text[])
+            as r(email, type_name, start_date, end_date, half_day, working_days, reason, status,
+                 created_at, decided_at, decided_by_email)
+       join users u on u.email = r.email
+       join leave_types t on lower(t.name) = lower(r.type_name)
+       left join users d on d.email = r.decided_by_email
+     returning id, (select email::text from users where id = user_id) as email, status,
+               (select name from leave_types where id = leave_type_id) as "typeName",
+               start_date::text as "startDate", end_date::text as "endDate",
+               decided_at as "decidedAt"`,
+    [
+      leave.map((r) => r.email),
+      leave.map((r) => r.leaveTypeName),
+      leave.map((r) => r.startDate),
+      leave.map((r) => r.endDate),
+      leave.map((r) => r.halfDay),
+      leave.map((r) => r.workingDays),
+      leave.map((r) => r.reason),
+      leave.map((r) => r.status),
+      leave.map((r) => r.createdAt),
+      leave.map((r) => r.decidedAt),
+      leave.map((r) => r.decidedByEmail),
+    ],
+  );
+  const approvedPast = inserted.find(
+    (r) => r.email === DEMO_EMPLOYEE_EMAIL && r.status === 'approved' && r.decidedAt !== null,
+  );
+  if (approvedPast?.decidedAt) {
+    await q.query(
+      `insert into notifications (user_id, type, title, body, link, created_at, read_at)
+       select id, 'leave.approved', $2, $3, $4, $5, $5::timestamptz + interval '1 hour'
+         from users where email = $1`,
+      [
+        DEMO_EMPLOYEE_EMAIL,
+        `Your ${approvedPast.typeName} leave was approved`,
+        `${approvedPast.startDate} to ${approvedPast.endDate}`,
+        `/leave/requests/${approvedPast.id}`,
+        approvedPast.decidedAt,
+      ],
+    );
+  }
+  return inserted.length;
+}
+
 /**
  * Fills a workspace with eight departments, the two demo accounts (the demo admin becomes the
- * owner), about sixty generated people with reporting lines and department heads, and the demo
- * posts (see seedPosts). Run it on a
+ * owner), about sixty generated people with reporting lines and department heads, the demo
+ * posts (see seedPosts), leave types, holidays and about three months of leave. Run it on a
  * transaction scoped to the workspace (db.forOrg(id).withTransaction). Safe to run again: rows
  * that already exist are left alone, and links and the owner are only filled in where still empty.
  */
@@ -294,5 +402,17 @@ export async function seedWorkspace(q: Queryable, input: SeedWorkspaceInput): Pr
   const links = await linkPeople(q, people, inserted);
   const owners = await setOwner(q);
   const posts = await seedPosts(q, input.seed, input.now);
-  return { departments, users: demoUsers + inserted.size, ...links, owners, posts };
+  const leaveTypes = await seedLeaveTypes(q);
+  const holidays = await seedHolidays(q, input.now);
+  const leaveRequests = await seedLeaveRequests(q, input.seed, input.now, people);
+  return {
+    departments,
+    users: demoUsers + inserted.size,
+    ...links,
+    owners,
+    posts,
+    leaveTypes,
+    holidays,
+    leaveRequests,
+  };
 }

@@ -8,6 +8,9 @@ import {
   type SeedPerson,
 } from '../src/platform/demo-data/people';
 import { generatePosts } from '../src/platform/demo-data/posts';
+import { generateLeave, seedHolidayDates } from '../src/platform/demo-data/leave';
+import { createLeaveService } from '../src/modules/leave/leave.service';
+import { countWorkingDays, utcToday, yearOf } from '../src/lib/working-days';
 import { FixedClock } from '../src/lib/clock';
 import { createPostFeedService } from '../src/modules/posts/posts.feed.service';
 import { SEED_ORGANIZATIONS, seedOrganization, type SeedOrganizationResult } from '../db/seed/seed';
@@ -136,6 +139,64 @@ describe('generatePosts', () => {
   });
 });
 
+describe('generateLeave', () => {
+  const people = generatePeople(42);
+  const holidays = new Set(seedHolidayDates(SEED_NOW).map((h) => h.date));
+  const leave = generateLeave(42, SEED_NOW, people, holidays);
+
+  it('generateLeave is deterministic for one seed and time, and varies with the seed', () => {
+    expect(generateLeave(42, SEED_NOW, people, holidays)).toEqual(leave);
+    expect(generateLeave(43, SEED_NOW, people, holidays)).not.toEqual(leave);
+  });
+
+  it('generated leave keeps the rules', () => {
+    const today = utcToday(SEED_NOW);
+    const managers = new Map(people.map((p) => [p.email, p.managerEmail ?? DEMO_ADMIN_EMAIL]));
+    const itManager = people.find((p) => p.departmentSlug === 'it-services' && p.isManager)!;
+    managers.set(DEMO_EMPLOYEE_EMAIL, itManager.email);
+    const byPerson = new Map<string, typeof leave>();
+    for (const r of leave) byPerson.set(r.email, [...(byPerson.get(r.email) ?? []), r]);
+
+    for (const r of leave) {
+      expect(yearOf(r.startDate)).toBe(yearOf(r.endDate));
+      expect(r.endDate >= r.startDate).toBe(true);
+      expect(r.workingDays).toBe(countWorkingDays(r.startDate, r.endDate, holidays, r.halfDay));
+      expect(r.workingDays).toBeGreaterThan(0);
+      expect(r.workingDays).toBeLessThanOrEqual(3);
+      expect(r.createdAt.getTime()).toBeLessThanOrEqual(SEED_NOW.getTime());
+      expect(r.startDate >= utcToday(new Date(SEED_NOW.getTime() - 91 * DAY_MS))).toBe(true);
+      if (r.status === 'approved' || r.status === 'rejected') {
+        expect(r.decidedByEmail).toBe(managers.get(r.email));
+        expect(r.decidedAt!.getTime()).toBeGreaterThanOrEqual(r.createdAt.getTime());
+        expect(r.decidedAt!.getTime()).toBeLessThanOrEqual(Date.parse(`${r.startDate}T00:00:00Z`));
+      } else {
+        expect(r.decidedAt).toBeNull();
+        expect(r.decidedByEmail).toBeNull();
+      }
+      if (r.status === 'pending') expect(r.startDate > today).toBe(true);
+    }
+    for (const requests of byPerson.values()) {
+      const types = requests.map((r) => r.leaveTypeName);
+      expect(new Set(types).size).toBe(types.length);
+      const sorted = [...requests].sort((x, y) => (x.startDate < y.startDate ? -1 : 1));
+      for (let i = 1; i < sorted.length; i += 1) {
+        expect(sorted[i]!.startDate > sorted[i - 1]!.endDate).toBe(true);
+      }
+    }
+    expect(leave.filter((r) => r.status === 'pending').length).toBeGreaterThanOrEqual(6);
+    expect(
+      leave.filter((r) => r.status === 'approved' && r.startDate > today).length,
+    ).toBeGreaterThan(0);
+    expect(leave.filter((r) => r.status === 'rejected').length).toBeGreaterThan(0);
+    const demo = byPerson.get(DEMO_EMPLOYEE_EMAIL) ?? [];
+    expect(demo.map((r) => [r.leaveTypeName, r.status]).sort()).toEqual([
+      ['Annual', 'approved'],
+      ['Casual', 'pending'],
+    ]);
+    expect(byPerson.size).toBeGreaterThan(people.length / 3);
+  });
+});
+
 describe('seedOrganization', () => {
   const platform = getPlatformTestDb();
   const db = getTestDb();
@@ -187,6 +248,9 @@ describe('seedOrganization', () => {
         heads: 0,
         owners: 0,
         posts: 0,
+        leaveTypes: 0,
+        holidays: 0,
+        leaveRequests: 0,
       })),
     );
     expect(await counts()).toEqual(before);
@@ -233,7 +297,7 @@ describe('seedOrganization', () => {
         `select read_at as "readAt" from notifications where org_id = $1 and user_id = $2`,
         [orgId, employee.id],
       );
-      expect(notes).toHaveLength(3);
+      expect(notes).toHaveLength(4);
       expect(notes.filter((n) => n.readAt === null)).toHaveLength(1);
       const { rows: acks } = await platform.query<{ n: number }>(
         `select count(*)::int as n from post_acknowledgements a join posts p on p.id = a.post_id
@@ -247,6 +311,58 @@ describe('seedOrganization', () => {
       );
       expect(allAcks[0]?.n).toBeGreaterThan(0);
       expect(acks[0]?.n).toBe(allAcks[0]?.n);
+    }
+  });
+
+  it('seeding twice creates no new leave', async () => {
+    expect(first.map((r) => r.leaveTypes)).toEqual([5, 5]);
+    expect(first.map((r) => r.holidays)).toEqual([8, 8]);
+    expect(first.every((r) => r.leaveRequests > 20)).toBe(true);
+    const total = async () =>
+      (await platform.query<{ n: number }>('select count(*)::int as n from leave_requests')).rows[0]
+        ?.n;
+    const before = await total();
+    await seedAll();
+    expect(await total()).toBe(before);
+  });
+
+  it('seeded balances are never negative', async () => {
+    for (const { orgId } of first) {
+      const { rows } = await db.forOrg(orgId).query<{ n: number }>(
+        `select count(*)::int as n from leave_balances($1) b
+           join leave_types t on t.id = b.leave_type_id
+          where t.tracks_balance and b.available < 0`,
+        [yearOf(utcToday(SEED_NOW))],
+      );
+      expect(rows[0]?.n).toBe(0);
+    }
+  });
+
+  it("the demo employee's manager sees their pending request in approvals", async () => {
+    const leave = createLeaveService({
+      db,
+      clock: new FixedClock(SEED_NOW.toISOString()),
+      storage: createTestStorage(),
+    });
+    for (const { orgId } of first) {
+      const { rows } = await platform.query<{ id: string; managerId: string }>(
+        `select id, manager_id as "managerId" from users where org_id = $1 and email = $2`,
+        [orgId, DEMO_EMPLOYEE_EMAIL],
+      );
+      const employee = rows[0]!;
+      const page = await leave.listApprovals(
+        { orgId, userId: employee.managerId, role: 'employee' },
+        { page: 1, pageSize: 100 },
+      );
+      expect(page.items.filter((r) => r.user.id === employee.id)).toEqual([
+        expect.objectContaining({ status: 'pending', canDecide: true }),
+      ]);
+      const { rows: notes } = await platform.query<{ type: string; readAt: Date | null }>(
+        `select type, read_at as "readAt" from notifications where org_id = $1 and user_id = $2
+          and type like 'leave.%'`,
+        [orgId, employee.id],
+      );
+      expect(notes).toEqual([{ type: 'leave.approved', readAt: expect.any(Date) }]);
     }
   });
 

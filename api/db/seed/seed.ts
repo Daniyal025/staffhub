@@ -23,7 +23,7 @@ export interface SeedOrganizationInput {
   name: string;
   seed: number;
   demoPassword: string;
-  /** Posts are dated relative to this time; the script uses the current time. */
+  /** Posts and leave are dated relative to this time; the script uses the current time. */
   now?: Date;
 }
 
@@ -83,7 +83,8 @@ async function main(): Promise<void> {
       console.log(
         `Seeded ${org.slug}: ${result.departments} new departments, ${result.users} new users, ` +
           `${result.managers} reporting lines and ${result.heads} department heads set, ` +
-          `${result.posts} posts; ` +
+          `${result.posts} posts, ${result.leaveTypes} leave types, ${result.holidays} holidays, ` +
+          `${result.leaveRequests} leave requests; ` +
           (result.owners > 0 ? 'the demo admin is now the owner' : 'owner unchanged'),
       );
     }

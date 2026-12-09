@@ -129,3 +129,53 @@ export const updateTicketBody = z.object({
 
 export type QueueQuery = z.infer<typeof queueQuery>;
 export type UpdateTicketBody = z.infer<typeof updateTicketBody>;
+
+export const createCommentBody = z.object({
+  body: z.string().trim().min(1).max(5000),
+  isInternal: z
+    .boolean()
+    .optional()
+    .meta({ description: 'An internal note, seen only by admins; only admins may send one' }),
+});
+
+export const ratingBody = z.object({
+  rating: z.number().int().min(1).max(5).meta({ description: '1 (poor) to 5 (excellent)' }),
+});
+
+export const ticketCommentSchema = z
+  .object({
+    id: z.uuid(),
+    author: userSummarySchema.nullable().meta({ description: 'Null once the author is deleted' }),
+    body: z.string(),
+    isInternal: z.boolean(),
+    createdAt: z.iso.datetime(),
+  })
+  .meta({ id: 'TicketComment' });
+
+export const ticketEventSchema = z
+  .object({
+    id: z.uuid(),
+    type: z.enum([
+      'created',
+      'status_changed',
+      'priority_changed',
+      'category_changed',
+      'assigned',
+      'attachment_added',
+      'rated',
+    ]),
+    actor: userSummarySchema.nullable(),
+    from: z
+      .string()
+      .nullable()
+      .meta({ description: 'Category or person names for category and assignment changes' }),
+    to: z.string().nullable(),
+    createdAt: z.iso.datetime(),
+  })
+  .meta({ id: 'TicketEvent' });
+
+export const ticketCommentListSchema = z.object({ items: z.array(ticketCommentSchema) });
+export const ticketEventListSchema = z.object({ items: z.array(ticketEventSchema) });
+
+export type CreateCommentBody = z.infer<typeof createCommentBody>;
+export type RatingBody = z.infer<typeof ratingBody>;

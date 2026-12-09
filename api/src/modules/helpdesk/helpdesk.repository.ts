@@ -353,3 +353,146 @@ export async function updateTicketFields(
     [id, t.status, t.priority, t.categoryId, t.assigneeId, t.dueAt, t.resolvedAt],
   );
 }
+
+export interface TicketCommentRow {
+  id: string;
+  author: UserSummarySource | null;
+  body: string;
+  isInternal: boolean;
+  createdAt: Date;
+}
+
+interface AuthorRecord {
+  authorId: string | null;
+  authorFullName: string | null;
+  authorJobTitle: string | null;
+  authorAvatarKey: string | null;
+}
+
+const summaryOf = (r: AuthorRecord): UserSummarySource | null =>
+  r.authorId && r.authorFullName !== null
+    ? {
+        id: r.authorId,
+        fullName: r.authorFullName,
+        jobTitle: r.authorJobTitle ?? '',
+        avatarKey: r.authorAvatarKey,
+      }
+    : null;
+
+export async function insertComment(
+  tx: Queryable,
+  c: { ticketId: string; authorId: string; body: string; isInternal: boolean; at: Date },
+): Promise<string> {
+  const { rows } = await tx.query<{ id: string }>(
+    `insert into ticket_comments (ticket_id, author_id, body, is_internal, created_at)
+     values ($1, $2, $3, $4, $5) returning id`,
+    [c.ticketId, c.authorId, c.body, c.isInternal, c.at],
+  );
+  const row = rows[0];
+  if (!row) throw new Error('insertComment returned no row');
+  return row.id;
+}
+
+/** Oldest first; internal notes only when asked for. */
+export async function listComments(
+  q: Queryable,
+  ticketId: string,
+  { includeInternal, id }: { includeInternal: boolean; id?: string },
+): Promise<TicketCommentRow[]> {
+  const { rows } = await q.query<
+    AuthorRecord & { id: string; body: string; isInternal: boolean; createdAt: Date }
+  >(
+    `select c.id, c.body, c.is_internal as "isInternal", c.created_at as "createdAt",
+            c.author_id as "authorId", u.full_name as "authorFullName",
+            u.job_title as "authorJobTitle", u.avatar_key as "authorAvatarKey"
+       from ticket_comments c
+       left join users u on u.id = c.author_id
+      where c.ticket_id = $1 and ($2::boolean or not c.is_internal)
+        and ($3::uuid is null or c.id = $3)
+      order by c.created_at, c.id`,
+    [ticketId, includeInternal, id ?? null],
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    author: summaryOf(r),
+    body: r.body,
+    isInternal: r.isInternal,
+    createdAt: r.createdAt,
+  }));
+}
+
+export interface TicketEventRow {
+  id: string;
+  type: TicketEventType;
+  actor: UserSummarySource | null;
+  /** Category or person names for category_changed and assigned; the stored value otherwise. */
+  from: string | null;
+  to: string | null;
+  createdAt: Date;
+}
+
+/** Oldest first, with category and person names looked up as they are now. */
+export async function listEvents(q: Queryable, ticketId: string): Promise<TicketEventRow[]> {
+  const { rows } = await q.query<
+    AuthorRecord & {
+      id: string;
+      type: TicketEventType;
+      from: string | null;
+      to: string | null;
+      createdAt: Date;
+    }
+  >(
+    `select e.id, e.type, e.created_at as "createdAt",
+            e.actor_id as "authorId", a.full_name as "authorFullName",
+            a.job_title as "authorJobTitle", a.avatar_key as "authorAvatarKey",
+            case e.type when 'category_changed' then fc.name
+                        when 'assigned' then fu.full_name
+                        else e.from_value end as "from",
+            case e.type when 'category_changed' then tc.name
+                        when 'assigned' then tu.full_name
+                        else e.to_value end as "to"
+       from ticket_events e
+       left join users a on a.id = e.actor_id
+       left join ticket_categories fc on e.type = 'category_changed' and fc.id::text = e.from_value
+       left join ticket_categories tc on e.type = 'category_changed' and tc.id::text = e.to_value
+       left join users fu on e.type = 'assigned' and fu.id::text = e.from_value
+       left join users tu on e.type = 'assigned' and tu.id::text = e.to_value
+      where e.ticket_id = $1
+      order by e.created_at, e.id`,
+    [ticketId],
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    type: r.type,
+    actor: summaryOf(r),
+    from: r.from,
+    to: r.to,
+    createdAt: r.createdAt,
+  }));
+}
+
+export async function setTicketStatus(
+  tx: Queryable,
+  id: string,
+  status: TicketStatus,
+  resolvedAt: Date | null,
+): Promise<void> {
+  await tx.query(`update tickets set status = $2, resolved_at = $3 where id = $1`, [
+    id,
+    status,
+    resolvedAt,
+  ]);
+}
+
+export async function setTicketRating(
+  tx: Queryable,
+  id: string,
+  rating: number,
+  at: Date,
+): Promise<void> {
+  await tx.query(`update tickets set satisfaction = $2, rated_at = $3 where id = $1`, [
+    id,
+    rating,
+    at,
+  ]);
+}

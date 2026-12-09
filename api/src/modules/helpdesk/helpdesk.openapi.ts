@@ -2,6 +2,11 @@ import { z } from 'zod';
 import { bearerSecurity, problemResponses, registry } from '../../openapi/registry';
 import {
   createCategoryBody,
+  createCommentBody,
+  ratingBody,
+  ticketCommentListSchema,
+  ticketCommentSchema,
+  ticketEventListSchema,
   createTicketBody,
   idParams,
   ownTicketsQuery,
@@ -159,5 +164,89 @@ registry.registerPath({
   responses: {
     200: { description: 'The ticket', ...json(ticketSchema) },
     ...problemResponses(400, 401, 403, 404, 409, 422),
+  },
+});
+
+const NOT_YOURS = 'Only its requester and admins can see a ticket; anyone else gets 404.';
+const REQUESTER_ONLY =
+  'Only the person who raised the ticket can do this: an admin who can see it gets 403.';
+
+registry.registerPath({
+  method: 'get',
+  path: `${BASE}/tickets/{id}/comments`,
+  tags,
+  summary: 'The comments on a ticket, oldest first',
+  description: `Internal notes are included for admins only. ${NOT_YOURS}`,
+  security,
+  request: { params: idParams },
+  responses: {
+    200: { description: 'The comments', ...json(ticketCommentListSchema) },
+    ...problemResponses(400, 401, 404),
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: `${BASE}/tickets/{id}/comments`,
+  tags,
+  summary: 'Comment on a ticket',
+  description:
+    'Only admins may add internal notes (403 otherwise). A closed ticket answers 409 ' +
+    'TICKET_CLOSED. The requester hears about public comments by others, and the assignee ' +
+    `about any comment by someone else. ${NOT_YOURS}`,
+  security,
+  request: { params: idParams, body: json(createCommentBody) },
+  responses: {
+    201: { description: 'The new comment', ...json(ticketCommentSchema) },
+    ...problemResponses(400, 401, 403, 404, 409),
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: `${BASE}/tickets/{id}/events`,
+  tags,
+  summary: 'The timeline of a ticket, oldest first',
+  description: NOT_YOURS,
+  security,
+  request: { params: idParams },
+  responses: {
+    200: { description: 'The timeline', ...json(ticketEventListSchema) },
+    ...problemResponses(400, 401, 404),
+  },
+});
+
+for (const [action, summary, from] of [
+  ['reopen', 'Reopen a resolved ticket', 'resolved'],
+  ['close', 'Close a resolved ticket for good', 'resolved'],
+] as const) {
+  registry.registerPath({
+    method: 'post',
+    path: `${BASE}/tickets/{id}/${action}`,
+    tags,
+    summary,
+    description: `Only from ${from} (409 TICKET_INVALID_TRANSITION otherwise). ${REQUESTER_ONLY}`,
+    security,
+    request: { params: idParams },
+    responses: {
+      200: { description: 'The ticket', ...json(ticketSchema) },
+      ...problemResponses(400, 401, 403, 404, 409),
+    },
+  });
+}
+
+registry.registerPath({
+  method: 'post',
+  path: `${BASE}/tickets/{id}/rating`,
+  tags,
+  summary: 'Rate how a ticket was handled',
+  description:
+    'Once, when the ticket is resolved or closed (409 TICKET_ALREADY_RATED, or 409 ' +
+    `TICKET_INVALID_TRANSITION before it is resolved). ${REQUESTER_ONLY}`,
+  security,
+  request: { params: idParams, body: json(ratingBody) },
+  responses: {
+    200: { description: 'The ticket', ...json(ticketSchema) },
+    ...problemResponses(400, 401, 403, 404, 409),
   },
 });

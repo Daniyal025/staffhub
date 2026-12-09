@@ -3,7 +3,14 @@ import type { Role } from '../../lib/tokens';
 import { isOverdue, ticketReference, type Priority } from '../../lib/sla';
 import type { FileStorage } from '../../lib/storage';
 import { presentUserSummary, type UserSummary } from '../users/user-presenter';
-import type { TicketCategoryRow, TicketRow, TicketStatus } from './helpdesk.repository';
+import type {
+  TicketCategoryRow,
+  TicketCommentRow,
+  TicketEventRow,
+  TicketEventType,
+  TicketRow,
+  TicketStatus,
+} from './helpdesk.repository';
 
 export interface TicketCategoryView {
   id: string;
@@ -115,4 +122,42 @@ export function presentTicket(
   viewer: HelpdeskViewer,
 ): TicketView {
   return { ...presentTicketListItem(deps, row, viewer), description: row.description };
+}
+
+export interface TicketComment {
+  id: string;
+  author: UserSummary | null;
+  body: string;
+  isInternal: boolean;
+  createdAt: string;
+}
+
+export interface TicketEvent {
+  id: string;
+  type: TicketEventType;
+  actor: UserSummary | null;
+  from: string | null;
+  to: string | null;
+  createdAt: string;
+}
+
+export function presentComment(deps: PresenterDeps, row: TicketCommentRow): TicketComment {
+  return {
+    id: row.id,
+    author: row.author ? presentUserSummary(deps, row.author) : null,
+    body: row.body,
+    isInternal: row.isInternal,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+export function presentEvent(deps: PresenterDeps, row: TicketEventRow): TicketEvent {
+  return {
+    id: row.id,
+    type: row.type,
+    actor: row.actor ? presentUserSummary(deps, row.actor) : null,
+    from: row.from,
+    to: row.to,
+    createdAt: row.createdAt.toISOString(),
+  };
 }

@@ -55,3 +55,79 @@ export async function notifyAssigned(
     now,
   );
 }
+
+const BODY_MAX = 200;
+
+/**
+ * Tells the requester about something another person added in public, and the assignee about
+ * anything someone else added. Comments and attachments share this; only the titles differ.
+ */
+export async function notifyActivity(
+  q: Queryable,
+  ticket: TicketRow,
+  activity: {
+    actorId: string;
+    isInternal: boolean;
+    body: string;
+    requesterTitle: string;
+    assigneeTitle: string;
+  },
+  now: Date,
+): Promise<number> {
+  const body = cut(activity.body, BODY_MAX);
+  let sent = 0;
+  const toRequester = !activity.isInternal && ticket.requesterId !== activity.actorId;
+  if (toRequester) {
+    sent += await notify(
+      q,
+      {
+        userIds: [ticket.requesterId],
+        type: 'ticket.commented',
+        title: cut(activity.requesterTitle),
+        body,
+        link: linkTo(ticket),
+      },
+      now,
+    );
+  }
+  const assignee = ticket.assigneeId;
+  if (
+    assignee &&
+    assignee !== activity.actorId &&
+    !(toRequester && assignee === ticket.requesterId)
+  ) {
+    sent += await notify(
+      q,
+      {
+        userIds: [assignee],
+        type: 'ticket.commented',
+        title: cut(activity.assigneeTitle),
+        body,
+        link: linkTo(ticket),
+      },
+      now,
+    );
+  }
+  return sent;
+}
+
+export function notifyCommented(
+  q: Queryable,
+  ticket: TicketRow,
+  comment: { authorId: string; body: string; isInternal: boolean },
+  now: Date,
+): Promise<number> {
+  const reference = ticketReference(ticket.number);
+  return notifyActivity(
+    q,
+    ticket,
+    {
+      actorId: comment.authorId,
+      isInternal: comment.isInternal,
+      body: comment.body,
+      requesterTitle: `New reply on ${reference}`,
+      assigneeTitle: `New comment on ${reference}`,
+    },
+    now,
+  );
+}

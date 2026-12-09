@@ -6,11 +6,15 @@ import { authOf, createRequireAuth } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
 import type { HelpdeskViewer } from './helpdesk.presenter';
 import {
+  createCommentBody,
   createTicketBody,
   idParams,
   ownTicketsQuery,
+  ratingBody,
+  type CreateCommentBody,
   type CreateTicketBody,
   type OwnTicketsQuery,
+  type RatingBody,
 } from './helpdesk.schemas';
 import type { HelpdeskService } from './helpdesk.service';
 
@@ -48,6 +52,46 @@ export function createHelpdeskRouter({ env, db, clock, service }: Deps): Router 
   router.get('/tickets/:id', validate({ params: idParams }), async (req, res) => {
     res.json(await service.get(helpdeskViewerOf(req), idOf(req.params)));
   });
+
+  router.get('/tickets/:id/comments', validate({ params: idParams }), async (req, res) => {
+    res.json(await service.listComments(helpdeskViewerOf(req), idOf(req.params)));
+  });
+
+  router.post(
+    '/tickets/:id/comments',
+    validate({ params: idParams, body: createCommentBody }),
+    async (req, res) => {
+      res
+        .status(201)
+        .json(
+          await service.addComment(
+            helpdeskViewerOf(req),
+            idOf(req.params),
+            req.body as CreateCommentBody,
+          ),
+        );
+    },
+  );
+
+  router.get('/tickets/:id/events', validate({ params: idParams }), async (req, res) => {
+    res.json(await service.listEvents(helpdeskViewerOf(req), idOf(req.params)));
+  });
+
+  router.post('/tickets/:id/reopen', validate({ params: idParams }), async (req, res) => {
+    res.json(await service.changeOwnStatus(helpdeskViewerOf(req), idOf(req.params), 'open'));
+  });
+
+  router.post('/tickets/:id/close', validate({ params: idParams }), async (req, res) => {
+    res.json(await service.changeOwnStatus(helpdeskViewerOf(req), idOf(req.params), 'closed'));
+  });
+
+  router.post(
+    '/tickets/:id/rating',
+    validate({ params: idParams, body: ratingBody }),
+    async (req, res) => {
+      res.json(await service.rate(helpdeskViewerOf(req), idOf(req.params), req.body as RatingBody));
+    },
+  );
 
   return router;
 }

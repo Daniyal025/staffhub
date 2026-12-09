@@ -9,7 +9,9 @@ describe('App', () => {
   });
 
   it('index.html and robots.txt keep the portal out of search engines', () => {
-    expect(readFileSync('index.html', 'utf8')).toMatch(/<meta name="robots" content="noindex"s*/?>/);
+    expect(readFileSync('index.html', 'utf8')).toMatch(
+      /<meta name="robots" content="noindex"\s*\/?>/,
+    );
     expect(readFileSync('public/robots.txt', 'utf8')).toMatch(/User-agent: \*\s+Disallow: \//);
   });
 });

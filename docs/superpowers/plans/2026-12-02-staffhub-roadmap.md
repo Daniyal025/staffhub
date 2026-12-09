@@ -18,6 +18,8 @@
 > 8 Dec 2026: Plan 05 (lifecycle and operator) is merged. Plan 06 (posts and notifications) is built: each workspace has news and announcements with scheduling, acknowledgements and read statistics, and in-app notifications; demo and sample workspaces come with posts.
 >
 > 9 Dec 2026: Plan 06 is merged. Plan 07 (leave) is built: each workspace has its own leave types, entitlements and public holidays; people request and cancel leave with a live working-day count; line managers or admins approve or reject it; admins list, export and see balances; everyone sees a team calendar of who is away. Demo and sample workspaces come with three months of leave.
+>
+> 9 Dec 2026: Plan 07 is merged. Plan 08 (helpdesk, documents, dashboards and search) is built: each workspace has its own ticket categories and `HD-####` numbers, tickets with SLA due times, assignment, comments, internal notes, attachments and ratings; a document library with department-scoped folders, versions and signed downloads within a storage quota; employee and admin dashboards; and one search across people, posts and documents. Demo and sample workspaces come with tickets and documents, and the API exports contract fixtures for the mobile app.
 
 The spec covers four subsystems, so it ships as eleven plans. Each plan ends in working, tested software on `main`. Only Plan 01 is written in full now. Each later plan is written in detail when the one before it is merged, so it can use the real interfaces rather than guessed ones. The outlines below fix each plan's scope, its exit criteria and the skills that govern it.
 

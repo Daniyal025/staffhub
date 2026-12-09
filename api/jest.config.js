@@ -7,4 +7,6 @@ module.exports = {
   setupFilesAfterEnv: ['<rootDir>/test/helpers/setup-after-env.ts'],
   globalSetup: '<rootDir>/test/global-setup.js',
   clearMocks: true,
+  // Database hooks under full-suite load have taken longer than the 5 s default.
+  testTimeout: 15000,
 };

@@ -214,6 +214,8 @@ const A_DEPARTMENT_NAME = 'Alpha Front Office';
 const A_LEAVE_TYPE_NAME = 'Alpha Leave';
 const A_CATEGORY_NAME = 'Alpha IT';
 const A_FOLDER_NAME = 'Alpha Policies';
+const A_TICKET_SUBJECT = 'Alpha printer';
+const A_DOCUMENT_TITLE = 'Alpha Handbook';
 const A_HOLIDAY_NAME = 'Alpha Day';
 const A_REQUESTER_NAME = 'Alpha Requester';
 const A_POST_TITLE = 'Alpha Notice';
@@ -237,6 +239,16 @@ const LIST_MARKERS: Record<string, string> = {
   'GET /api/v1/admin/leave/requests': A_REQUESTER_NAME,
   'GET /api/v1/admin/leave/entitlements': A_LEAVE_TYPE_NAME,
   'GET /api/v1/admin/leave/requests/export.csv': A_REQUESTER_NAME,
+  'GET /api/v1/helpdesk/categories': A_CATEGORY_NAME,
+  'GET /api/v1/admin/helpdesk/categories': A_CATEGORY_NAME,
+  'GET /api/v1/helpdesk/tickets': A_TICKET_SUBJECT,
+  'GET /api/v1/admin/helpdesk/tickets': A_TICKET_SUBJECT,
+  'GET /api/v1/documents/folders': A_FOLDER_NAME,
+  'GET /api/v1/documents': A_DOCUMENT_TITLE,
+  'GET /api/v1/dashboard': A_LEAVE_TYPE_NAME,
+  'GET /api/v1/admin/dashboard': A_DEPARTMENT_NAME,
+  // Search needs a query; the marker is checked on its first variant, q=Alpha.
+  'GET /api/v1/search': A_OWNER_NAME,
 };
 
 /** The rows seedBravo creates in each table with org_id, so the side-effect snapshot is not vacuous. */
@@ -620,6 +632,23 @@ beforeAll(async () => {
     .query<{ id: string }>(`insert into ticket_categories (name) values ($1) returning id`, [
       A_CATEGORY_NAME,
     ]);
+  // A's own ticket, raised by the owner, and a document at the top level with its one version.
+  await db.forOrg(TEST_ORG_ID).withTransaction(async (tx) => {
+    await tx.query(
+      `insert into tickets (number, requester_id, category_id, priority, subject, description, due_at)
+       values (1001, $1, $2, 'medium', $3, 'Alpha jam', '2026-12-10T09:00:00Z')`,
+      [owner.id, aCategories[0]!.id, A_TICKET_SUBJECT],
+    );
+    const { rows: aDocs } = await tx.query<{ id: string }>(
+      `insert into documents (title, created_by) values ($1, $2) returning id`,
+      [A_DOCUMENT_TITLE, owner.id],
+    );
+    await tx.query(
+      `insert into document_versions (document_id, version_no, storage_key, file_name, mime, size_bytes)
+       values ($1, 1, $2, 'alpha.pdf', 'application/pdf', 100)`,
+      [aDocs[0]!.id, `orgs/${TEST_ORG_ID}/documents/${aDocs[0]!.id}/alpha.pdf`],
+    );
+  });
   const { user: requester } = await createUser(db, { fullName: A_REQUESTER_NAME });
   await db.forOrg(TEST_ORG_ID).withTransaction(async (tx) => {
     await tx.query(`insert into public_holidays (date, name) values ('2026-12-31', $1)`, [
@@ -831,12 +860,13 @@ describe("cross-organisation sweep: A's owner against B", () => {
     for (const route of sweptRoutes()) {
       if (route.method !== 'get' || route.pathParams.length > 0) continue;
       routes += 1;
-      for (const query of queryVariants(route.key)) {
+      for (const [index, query] of queryVariants(route.key).entries()) {
         const res = await call(route, route.template, null, query);
         const problems = leaks(res);
         if (res.status < 200 || res.status > 299) problems.push('expected 2xx');
         const marker = LIST_MARKERS[route.key];
-        if (marker && Object.keys(query).length === 0 && !res.text.includes(marker)) {
+        // The first variant is the plain list, or for a route that needs a query, its first one.
+        if (marker && index === 0 && !res.text.includes(marker)) {
           problems.push(`A's own "${marker}" is missing from the list`);
         }
         if (problems.length > 0) {

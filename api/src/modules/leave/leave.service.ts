@@ -6,7 +6,7 @@ import type { Page } from '../../lib/pagination';
 import type { FileStorage } from '../../lib/storage';
 import type { Role } from '../../lib/tokens';
 import { addDays, countWorkingDays, utcToday, yearOf } from '../../lib/working-days';
-import { lockUser } from '../users/users.repository';
+import { findUserById, lockUser } from '../users/users.repository';
 import { notifyApprovers, notifyDecision } from './leave-notifications';
 import {
   leaveTypeRef,
@@ -322,6 +322,10 @@ export function createLeaveService({ db, clock, storage }: Deps) {
       return db.forOrg(viewer.orgId).withTransaction(async (tx) => {
         // One person's leave writes run one at a time, so no two can overdraw a balance.
         await lockUser(tx, viewer.userId, 'update');
+        // Deactivation takes the same lock, so this read sees one that landed after sign-in.
+        if (!(await findUserById(tx, viewer.userId))?.isActive) {
+          throw new AppError(401, 'ACCOUNT_DISABLED', 'This account has been deactivated');
+        }
         const type = await repo.findLeaveType(tx, input.leaveTypeId);
         if (!type?.isActive) {
           throw invalid('leaveTypeId', 'Must be an active leave type in this workspace');

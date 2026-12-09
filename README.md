@@ -62,15 +62,33 @@ All routes are under `/api/v1` and documented in full at `/docs`.
 - `directory`: search staff and read a profile with manager and direct reports.
 - `me`: edit your own contact details (`PATCH /me/profile`), upload or remove your avatar (`/me/avatar`), and delete your own account (`DELETE /me`, with your password). A deleted account is anonymised: the name becomes "Deleted user", the contact details and avatar go, and the organisation's records (audit entries, documents, tickets) stay. The owner must transfer ownership first.
 - `admin/users` (admin only): list, invite, edit, deactivate, reactivate, reset a password, and export CSV (`/admin/users/export.csv`).
-- `admin/departments` (admin only): create, edit and delete departments and manage their links. A department that still has posts cannot be deleted (409 `DEPARTMENT_HAS_POSTS`).
+- `admin/departments` (admin only): create, edit and delete departments and manage their links. A department that still has posts or document folders cannot be deleted (409 `DEPARTMENT_HAS_POSTS` or `DEPARTMENT_HAS_DOCUMENTS`).
 - `posts`: the news and announcements feed (`GET /posts`, with `kind`, `q` and paging), one post with its body (`GET /posts/{id}`), and acknowledging an announcement that asks for it (`POST /posts/{id}/acknowledge`, idempotent). The feed shows published posts whose time has come, for everyone or for your department; pinned posts come first.
 - `admin/posts` (admin only): write news and announcements as drafts, edit them, publish now or schedule up to a year ahead (`/publish`), unpublish, archive, delete, set or remove a cover image (`/cover`), and see who has acknowledged an announcement (`/acknowledgements`). Every change is in the audit log.
 - `notifications`: your in-app notifications (`GET /notifications`, optionally only unread), the unread count (`/notifications/unread-count`), and marking one or all as read. An announcement's audience is notified once, when it goes live.
 - `leave`: active leave types, a working-day count for a date range (`/leave/working-days`), your balances for a year (`/leave/balances`), your requests (list, submit, read, `/cancel`), the requests you may decide (`/leave/approvals`, with `/approve` and `/reject`), public holidays (`/leave/holidays`), and the team calendar of who is away (`/leave/calendar`, at most 62 days, which never shows the leave type or reason). Working days skip Saturdays, Sundays and public holidays; a request cannot overlap another of yours or exceed your balance. A request is decided by the requester's line manager, or by any admin; with no active manager, an admin decides. Nobody decides their own request; an admin or owner whom nobody else could decide for (for example the owner of a new workspace) is approved at once, and the audit log records it. Approvers and the requester get notifications.
 - `admin/leave` (admin only): leave types (`/types`; a type with requests cannot be deleted, 409 `LEAVE_TYPE_IN_USE`), public holidays (`/holidays`), per-person entitlements that override a type's default days (`/entitlements`), every request with filters (`/requests`) and as CSV (`/requests/export.csv`, at most 5,000 rows, audited), and anyone's balances (`/balances`). Every change is in the audit log.
+- `helpdesk`: active ticket categories, your own tickets (list, raise, read), and on a ticket you raised (or any ticket, for an admin) its comments, events timeline and attachments, plus `/reopen`, `/close` and `/rating` (1–5, once resolved or closed). Tickets are numbered `HD-1001`, `HD-1002` and so on in each workspace. The priority sets the due time, counted in calendar hours from creation:
+
+  | Priority | Due after |
+  | -------- | --------- |
+  | urgent   | 4 hours   |
+  | high     | 1 day     |
+  | medium   | 3 days    |
+  | low      | 5 days    |
+
+  Internal notes are seen and written only by admins. A closed ticket takes no comments or attachments (409 `TICKET_CLOSED`); at most 10 attachments per ticket. The requester and the assignee are notified of replies, status changes and attachments (never the person who made the change), and an admin is notified when a ticket is assigned to them.
+
+- `admin/helpdesk` (admin only): ticket categories (`/categories`; a category with tickets cannot be deleted, 409 `TICKET_CATEGORY_IN_USE`), the queue of every ticket with filters for status, priority, category, assignee, unassigned, overdue and text (`/tickets`), and changing a ticket's status, priority, category or assignee (`PATCH /tickets/{id}`; only admins can be assigned). Someone who stops being an admin, is deactivated or deletes their account is unassigned from their open tickets. Every change is in the audit log.
+- `documents`: the folders you may see (`/documents/folders`), documents in a folder, at the top level or by text search (`GET /documents`), one document with its version history (`/documents/{id}`), and a signed download link for the current or an older version (`/documents/{id}/download`). Department scope is set on top-level folders and applies to everything inside them: people see unscoped folders and their own department's; admins see everything.
+- `admin/documents` (admin only): create, rename, re-scope and delete folders (`/admin/documents/folders`; a folder with subfolders or documents cannot be deleted, 409 `FOLDER_NOT_EMPTY`), upload a document (`POST /admin/documents`, multipart), edit its title, description or folder, upload a new version (`/versions`), and delete it with all its files. Every change is in the audit log.
+- `dashboard`: your leave balances, your ticket counts, pinned posts, upcoming holidays, leave requests waiting for you and unread notifications. `admin/dashboard` (admin only): pending leave, tickets by status, open tickets by priority, overdue and unassigned tickets, headcount by department, working days of leave taken per month, storage used against the quota, and active users against the limit.
+- `search`: one query across people, posts you may see and documents you may see (`GET /search?q=`, 5 of each by default and at most 20).
 - `admin/organization/deletion` (owner only): schedule the workspace for deletion (`POST`, with the password and the workspace name typed again) or cancel (`DELETE`). For 7 days only the owner can sign in, to cancel; then the workspace and all its files are removed.
 - `abuse-reports`: anyone can report a workspace (`POST /abuse-reports`, with a Turnstile token; 5 per IP per hour).
 - `operator`: the deployment operator's console, with its own sign-in (`/operator/auth/login`, email, password and an authenticator code) and its own token. It shows counts and workspace metadata (never members' names or emails), suspends and reactivates workspaces, resolves abuse reports, and reads the platform audit log. Every operator action is recorded. A workspace token never opens an operator route, and the reverse.
+
+Ticket attachments and documents may be PDF, Word, Excel, PowerPoint, PNG, JPEG or WebP, recognised from the file's bytes (415 otherwise), at most 20 MB each (1 MB in a demo workspace). Every workspace has a 500 MB storage quota across attachments and document versions (413 `STORAGE_QUOTA_EXCEEDED` once full).
 
 ### Operator setup
 
@@ -108,6 +126,7 @@ An announcement published now notifies its audience at once. A scheduled one is 
 - The abuse report form, which needs a Turnstile token.
 - The news feed, the post editor and the notification bell.
 - The leave pages and approvals.
+- The helpdesk, document library, dashboards and search pages.
 
 ## Tests and checks
 
@@ -116,6 +135,7 @@ npm test -w api            # Jest + Supertest against the test database (migrati
 npm run lint -w api        # ESLint (typescript-eslint strict)
 npm run typecheck -w api   # tsc --noEmit
 npm run format:check       # Prettier
+npm run contracts:export -w api   # rewrite api/test/fixtures/contracts (the mobile app's fixtures) from a seeded test database
 ```
 
 CI runs all of these on every push, against a PostgreSQL 18 service container, and checks that `api/openapi.json` matches the code.

@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
+import { FixedClock } from '../src/lib/clock';
 import { buildTestApp } from './helpers/app';
 import { createOrg, getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
 import { testEnv } from './helpers/env';
@@ -14,6 +15,9 @@ const creds = {
   password: DEFAULT_PASSWORD,
 };
 const { app } = buildTestApp();
+// supertest's cookie jar drops a cookie whose Expires is past the real date, so the tests that rely
+// on it run on a clock set to now: the refresh cookie then outlives the test, whatever the date.
+const { app: liveApp } = buildTestApp({ clock: new FixedClock(new Date().toISOString()) });
 
 beforeEach(async () => {
   await truncateAll();
@@ -306,7 +310,7 @@ describe('rate limits', () => {
 
 describe('POST /api/v1/auth/refresh', () => {
   it('web refresh uses the cookie and rotates it', async () => {
-    const agent = request.agent(app);
+    const agent = request.agent(liveApp);
     const login = await agent.post('/api/v1/auth/login').send(creds).expect(200);
     const res = await agent.post('/api/v1/auth/refresh').expect(200);
     expect(res.body.accessToken).toEqual(expect.any(String));
@@ -375,7 +379,7 @@ describe('POST /api/v1/auth/refresh', () => {
 
 describe('logout and session endpoints', () => {
   it('logout clears the cookie and a later refresh fails', async () => {
-    const agent = request.agent(app);
+    const agent = request.agent(liveApp);
     await agent.post('/api/v1/auth/login').send(creds).expect(200);
     const res = await agent.post('/api/v1/auth/logout').expect(204);
     expect(setCookieHeader(res)).toMatch(/Expires=Thu, 01 Jan 1970/);
@@ -415,11 +419,11 @@ describe('logout and session endpoints', () => {
   });
 
   it('logout-all ends every web session for the user', async () => {
-    const a = request.agent(app);
-    const b = request.agent(app);
+    const a = request.agent(liveApp);
+    const b = request.agent(liveApp);
     const login = await a.post('/api/v1/auth/login').send(creds).expect(200);
     await b.post('/api/v1/auth/login').send(creds).expect(200);
-    await request(app)
+    await request(liveApp)
       .post('/api/v1/auth/logout-all')
       .set('Authorization', `Bearer ${login.body.accessToken}`)
       .expect(204);

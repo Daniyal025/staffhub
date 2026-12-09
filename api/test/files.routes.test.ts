@@ -21,6 +21,35 @@ beforeEach(async () => {
 });
 
 describe('GET /files/*key', () => {
+  it('serves a PDF as a download with its signed name', async () => {
+    await storage.put('orgs/o1/documents/d1/v.pdf', Buffer.from('%PDF-1.4'), 'application/pdf');
+    const url = storage.signedUrl('orgs/o1/documents/d1/v.pdf', {
+      ttlSeconds: 300,
+      now: clock.now(),
+      downloadName: 'Policy.pdf',
+    });
+    const res = await request(app).get(pathOf(url)).responseType('blob');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toBe('application/pdf');
+    expect(res.headers['content-disposition']).toBe('attachment; filename=Policy.pdf');
+  });
+
+  it('serves an office file without a name as a download named after the key', async () => {
+    await storage.put('orgs/o1/tickets/t1/abc.docx', Buffer.from('PK'), 'application/x');
+    const res = await request(app).get(signed('orgs/o1/tickets/t1/abc.docx')).responseType('blob');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toBe(
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    );
+    expect(res.headers['content-disposition']).toBe('attachment; filename=abc.docx');
+  });
+
+  it('still serves an image without a download disposition', async () => {
+    await storage.put('avatars/u9/a.png', png, 'image/png');
+    const res = await request(app).get(signed('avatars/u9/a.png')).responseType('blob');
+    expect(res.headers['content-disposition']).toBeUndefined();
+  });
+
   it('serves a stored file with a valid signature', async () => {
     await storage.put('avatars/u1/a.png', png, 'image/png');
     const res = await request(app).get(signed('avatars/u1/a.png')).responseType('blob');

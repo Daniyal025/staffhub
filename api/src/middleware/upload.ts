@@ -42,6 +42,45 @@ export function createImageUpload(field: string): RequestHandler {
   };
 }
 
+/** The largest ticket attachment or document version (multi-organisation spec §6.3). */
+export const MAX_FILE_BYTES = 20 * 1024 * 1024;
+
+/**
+ * Accepts one multipart file in the given field plus up to `textFields` short text fields, held in
+ * memory. Too large becomes 413 FILE_TOO_LARGE; every other upload problem is a 400.
+ */
+export function createFileUpload(field: string, opts: { textFields: number }): RequestHandler {
+  const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: {
+      fileSize: MAX_FILE_BYTES,
+      files: 1,
+      fields: opts.textFields,
+      fieldSize: 5000,
+      parts: opts.textFields + 1,
+      headerPairs: 20,
+    },
+  }).single(field);
+
+  return (req, res, next) => {
+    upload(req, res, (error: unknown) => {
+      if (!error) {
+        next();
+      } else if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') {
+        next(new AppError(413, 'FILE_TOO_LARGE', 'The file must be 20 MB or smaller'));
+      } else if (error instanceof AppError) {
+        next(error);
+      } else {
+        next(
+          new AppError(400, 'VALIDATION_FAILED', `Send one file in the "${field}" field`, [
+            { path: field, message: `Send one file in the "${field}" form field` },
+          ]),
+        );
+      }
+    });
+  };
+}
+
 /** One image in the `avatar` field. */
 export function createAvatarUpload(): RequestHandler {
   return createImageUpload('avatar');

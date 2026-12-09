@@ -13,6 +13,10 @@ const TENANT_TABLES = [
   'posts',
   'post_acknowledgements',
   'notifications',
+  'leave_types',
+  'leave_entitlements',
+  'public_holidays',
+  'leave_requests',
 ];
 
 /**
@@ -46,6 +50,7 @@ interface OrgRows {
   departmentId: string;
   userId: string;
   postId: string;
+  leaveTypeId: string;
 }
 
 let a: OrgRows;
@@ -100,7 +105,23 @@ async function seedOrg(slug: string): Promise<OrgRows> {
        values ($1, 'announcement.published', 'Notice', $2, now())`,
       [userId, `/posts/${postId}`],
     );
-    return { orgId: org.id, departmentId, userId, postId };
+    const leaveType = await tx.query<{ id: string }>(
+      `insert into leave_types (name, default_days) values ('Annual', 20) returning id`,
+    );
+    const leaveTypeId = leaveType.rows[0]!.id;
+    await tx.query(
+      `insert into leave_entitlements (user_id, leave_type_id, year, days) values ($1, $2, 2026, 22)`,
+      [userId, leaveTypeId],
+    );
+    await tx.query(
+      `insert into public_holidays (date, name) values ('2026-12-25', 'Christmas Day')`,
+    );
+    await tx.query(
+      `insert into leave_requests (user_id, leave_type_id, start_date, end_date, working_days)
+       values ($1, $2, '2026-12-14', '2026-12-15', 2)`,
+      [userId, leaveTypeId],
+    );
+    return { orgId: org.id, departmentId, userId, postId, leaveTypeId };
   });
 }
 
@@ -505,6 +526,125 @@ describe('tenancy', () => {
         [a.userId],
       ),
     ).rejects.toMatchObject({ code: '23514' });
+  });
+
+  it("leave rows cannot reference another organisation's user or leave type", async () => {
+    const scoped = db.forOrg(a.orgId);
+    await expect(
+      scoped.query(
+        `insert into leave_requests (user_id, leave_type_id, start_date, end_date, working_days)
+         values ($1, $2, '2026-11-02', '2026-11-02', 1)`,
+        [a.userId, b.leaveTypeId],
+      ),
+    ).rejects.toMatchObject({ code: '23503' });
+    await expect(
+      scoped.query(
+        `insert into leave_entitlements (user_id, leave_type_id, year, days) values ($1, $2, 2026, 5)`,
+        [b.userId, a.leaveTypeId],
+      ),
+    ).rejects.toMatchObject({ code: '23503' });
+  });
+
+  it('the leave checks hold', async () => {
+    const scoped = db.forOrg(a.orgId);
+    const insertRequest = (start: string, end: string, halfDay: boolean, days: number) =>
+      scoped.query(
+        `insert into leave_requests (user_id, leave_type_id, start_date, end_date, half_day, working_days)
+         values ($1, $2, $3, $4, $5, $6)`,
+        [a.userId, a.leaveTypeId, start, end, halfDay, days],
+      );
+    await expect(insertRequest('2026-11-02', '2026-11-03', true, 0.5)).rejects.toMatchObject({
+      code: '23514',
+    });
+    await expect(insertRequest('2026-12-30', '2027-01-04', false, 3)).rejects.toMatchObject({
+      code: '23514',
+    });
+    await expect(insertRequest('2026-11-02', '2026-11-02', false, 0)).rejects.toMatchObject({
+      code: '23514',
+    });
+    await expect(
+      scoped.query(`insert into leave_types (name, colour) values ('Odd', '#abc')`),
+    ).rejects.toMatchObject({ code: '23514' });
+  });
+
+  it('two overlapping pending requests of one person are refused, and a cancelled one does not block', async () => {
+    const scoped = db.forOrg(a.orgId);
+    const insert = () =>
+      scoped.query<{ id: string }>(
+        `insert into leave_requests (user_id, leave_type_id, start_date, end_date, working_days)
+         values ($1, $2, '2026-12-15', '2026-12-16', 2) returning id`,
+        [a.userId, a.leaveTypeId],
+      );
+    // seedOrg already holds a pending request for 2026-12-14 to 2026-12-15.
+    await expect(insert()).rejects.toMatchObject({ code: '23P01' });
+    await scoped.query(
+      `update leave_requests set status = 'cancelled', cancelled_at = now() where user_id = $1`,
+      [a.userId],
+    );
+    await expect(insert()).resolves.toMatchObject({ rowCount: 1 });
+  });
+
+  it("leave_balances falls back to the type's default and subtracts approved and pending in that year only", async () => {
+    await db.forOrg(a.orgId).withTransaction(async (tx) => {
+      const type = await tx.query<{ id: string }>(
+        `insert into leave_types (name, default_days) values ('Study', 20) returning id`,
+      );
+      const typeId = type.rows[0]!.id;
+      const people = await tx.query<{ id: string }>(
+        `insert into users (email, password_hash, full_name)
+         values ('one@org-a.test', 'h', 'One'), ('two@org-a.test', 'h', 'Two') returning id`,
+      );
+      const [one, two] = people.rows.map((row) => row.id);
+      await tx.query(
+        `insert into leave_entitlements (user_id, leave_type_id, year, days) values ($1, $2, 2026, 25)`,
+        [one, typeId],
+      );
+      await tx.query(
+        `insert into leave_requests
+           (user_id, leave_type_id, start_date, end_date, working_days, status, decided_at)
+         values ($1, $2, '2026-03-02', '2026-03-04', 3, 'approved', now()),
+                ($1, $2, '2026-04-06', '2026-04-07', 2, 'pending', null),
+                ($1, $2, '2027-03-01', '2027-03-04', 4, 'approved', now())`,
+        [one, typeId],
+      );
+      const { rows } = await tx.query<{
+        user_id: string;
+        entitled: number;
+        approved: number;
+        pending: number;
+        available: number;
+      }>(
+        `select user_id, entitled::float8 as entitled, approved::float8 as approved,
+                pending::float8 as pending, available::float8 as available
+           from leave_balances(2026) where leave_type_id = $1 order by user_id = $2 desc`,
+        [typeId, one],
+      );
+      const byUser = new Map(rows.map((row) => [row.user_id, row]));
+      expect(byUser.get(one!)).toMatchObject({
+        entitled: 25,
+        approved: 3,
+        pending: 2,
+        available: 20,
+      });
+      expect(byUser.get(two!)).toMatchObject({
+        entitled: 20,
+        approved: 0,
+        pending: 0,
+        available: 20,
+      });
+    });
+  });
+
+  it('leave_balances respects row-level security', async () => {
+    const { rows } = await db
+      .forOrg(a.orgId)
+      .query<{ user_id: string; leave_type_id: string }>(
+        'select user_id, leave_type_id from leave_balances(2026)',
+      );
+    expect(rows.length).toBeGreaterThan(0);
+    expect(
+      rows.some((row) => row.user_id === b.userId || row.leave_type_id === b.leaveTypeId),
+    ).toBe(false);
   });
 
   it('deleting a manager nulls manager_id but keeps org_id', async () => {

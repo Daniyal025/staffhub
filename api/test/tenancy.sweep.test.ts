@@ -150,10 +150,14 @@ const BRAVO_ROW_COUNTS: Record<string, number> = {
   department_links: 1,
   departments: 1,
   email_outbox: 1,
+  leave_entitlements: 1,
+  leave_requests: 1,
+  leave_types: 1,
   notifications: 1,
   password_tokens: 1,
   post_acknowledgements: 1,
   posts: 1,
+  public_holidays: 1,
   refresh_tokens: 1,
   users: 3,
 };
@@ -176,6 +180,10 @@ interface Bravo {
   postId: string;
   acknowledgementId: string;
   notificationId: string;
+  leaveTypeId: string;
+  entitlementId: string;
+  holidayId: string;
+  leaveRequestId: string;
 }
 
 let b: Bravo;
@@ -261,6 +269,22 @@ async function seedBravo(): Promise<Bravo> {
        values ($1, 'announcement.published', 'Bravo notice', $2, '2026-12-01T08:00:00Z') returning id`,
       [report.user.id, `/posts/${post.rows[0]!.id}`],
     );
+    const leaveType = await tx.query<{ id: string }>(
+      `insert into leave_types (name, default_days) values ('Bravo Leave', 20) returning id`,
+    );
+    const entitlement = await tx.query<{ id: string }>(
+      `insert into leave_entitlements (user_id, leave_type_id, year, days)
+       values ($1, $2, 2026, 22) returning id`,
+      [report.user.id, leaveType.rows[0]!.id],
+    );
+    const holiday = await tx.query<{ id: string }>(
+      `insert into public_holidays (date, name) values ('2026-12-28', 'Bravo Day') returning id`,
+    );
+    const leaveRequest = await tx.query<{ id: string }>(
+      `insert into leave_requests (user_id, leave_type_id, start_date, end_date, working_days, reason)
+       values ($1, $2, '2026-12-14', '2026-12-15', 2, 'Bravo trip') returning id`,
+      [report.user.id, leaveType.rows[0]!.id],
+    );
     await enqueueEmail(
       tx,
       {
@@ -284,6 +308,10 @@ async function seedBravo(): Promise<Bravo> {
       postId: post.rows[0]!.id,
       acknowledgementId: acknowledgement.rows[0]!.id,
       notificationId: notification.rows[0]!.id,
+      leaveTypeId: leaveType.rows[0]!.id,
+      entitlementId: entitlement.rows[0]!.id,
+      holidayId: holiday.rows[0]!.id,
+      leaveRequestId: leaveRequest.rows[0]!.id,
     };
   });
 }
@@ -418,6 +446,10 @@ beforeAll(async () => {
     b.postId,
     b.acknowledgementId,
     b.notificationId,
+    b.leaveTypeId,
+    b.entitlementId,
+    b.holidayId,
+    b.leaveRequestId,
   ];
   before = await snapshotBravo();
   const { organizations, ...tables } = before;

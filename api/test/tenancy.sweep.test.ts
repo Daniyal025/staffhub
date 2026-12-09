@@ -34,7 +34,7 @@ const B_EMAIL_DOMAIN = '@bravo.test';
 const B_REF = '<b-id>';
 
 /** Body fields that hold ids, and the kind of B row each one must point at. */
-type IdKind = 'user' | 'department' | 'leaveType' | 'ticketCategory';
+type IdKind = 'user' | 'department' | 'leaveType' | 'ticketCategory' | 'folder';
 const ID_FIELDS: Record<string, IdKind> = {
   departmentId: 'department',
   managerId: 'user',
@@ -43,6 +43,8 @@ const ID_FIELDS: Record<string, IdKind> = {
   leaveTypeId: 'leaveType',
   categoryId: 'ticketCategory',
   assigneeId: 'user',
+  parentId: 'folder',
+  folderId: 'folder',
 };
 
 /** Minimal valid bodies, by `METHOD template`. null means the route takes no body. */
@@ -98,6 +100,9 @@ const VALID_BODIES: Record<string, Record<string, unknown> | null> = {
     endDate: '2026-12-14',
   },
   'PATCH /api/v1/admin/helpdesk/tickets/{id}': { priority: 'high' },
+  'POST /api/v1/admin/documents/folders': { name: 'Sweep', parentId: B_REF },
+  'PATCH /api/v1/admin/documents/folders/{id}': { name: 'Sweep' },
+  'DELETE /api/v1/admin/documents/folders/{id}': null,
   'POST /api/v1/helpdesk/tickets/{id}/comments': { body: 'Sweep' },
   'POST /api/v1/helpdesk/tickets/{id}/attachments': null,
   'POST /api/v1/helpdesk/tickets/{id}/reopen': null,
@@ -200,6 +205,7 @@ const A_OWNER_NAME = 'Alpha Owner';
 const A_DEPARTMENT_NAME = 'Alpha Front Office';
 const A_LEAVE_TYPE_NAME = 'Alpha Leave';
 const A_CATEGORY_NAME = 'Alpha IT';
+const A_FOLDER_NAME = 'Alpha Policies';
 const A_HOLIDAY_NAME = 'Alpha Day';
 const A_REQUESTER_NAME = 'Alpha Requester';
 const A_POST_TITLE = 'Alpha Notice';
@@ -596,6 +602,11 @@ beforeAll(async () => {
       A_LEAVE_TYPE_NAME,
     ]);
   const aLeaveTypeId = aLeaveTypes[0]!.id;
+  const { rows: aFolders } = await db
+    .forOrg(TEST_ORG_ID)
+    .query<{ id: string }>(`insert into document_folders (name) values ($1) returning id`, [
+      A_FOLDER_NAME,
+    ]);
   const { rows: aCategories } = await db
     .forOrg(TEST_ORG_ID)
     .query<{ id: string }>(`insert into ticket_categories (name) values ($1) returning id`, [
@@ -629,6 +640,7 @@ beforeAll(async () => {
     department: aDepts[0]!.id,
     leaveType: aLeaveTypeId,
     ticketCategory: aCategories[0]!.id,
+    folder: aFolders[0]!.id,
   };
   b = await seedBravo();
   // An abuse report about B lives outside every organisation; no workspace route may touch it.

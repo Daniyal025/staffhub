@@ -7,6 +7,7 @@ import { CheckEmailPage } from '@/features/signup/CheckEmailPage';
 import { SignupPage } from '@/features/signup/SignupPage';
 import { VerifyEmailPage } from '@/features/signup/VerifyEmailPage';
 import { TryDemoPage } from '@/features/demo/TryDemoPage';
+import { GetStartedPage } from '@/features/get-started/GetStartedPage';
 import { NotificationsPage } from '@/features/notifications/NotificationsPage';
 import { SearchPage } from '@/features/search/SearchPage';
 import { StartPage } from '@/features/start/StartPage';
@@ -58,7 +59,7 @@ export const routes: RouteObject[] = [
                 element: <AppShell />,
                 children: [
                   page('home', 'Home'),
-                  page('get-started', 'Get started'),
+                  { path: 'get-started', element: <GetStartedPage /> },
                   page('posts', 'News'),
                   page('posts/:postId', 'Post'),
                   page('directory', 'Directory'),

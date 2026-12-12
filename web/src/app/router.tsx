@@ -18,6 +18,9 @@ import { RequestLeavePage } from '@/features/leave/RequestLeavePage';
 import { RequestPage } from '@/features/leave/RequestPage';
 import { ApprovalsPage } from '@/features/leave/ApprovalsPage';
 import { CalendarPage } from '@/features/leave/CalendarPage';
+import { TicketsPage } from '@/features/helpdesk/TicketsPage';
+import { NewTicketPage } from '@/features/helpdesk/NewTicketPage';
+import { TicketPage } from '@/features/helpdesk/TicketPage';
 import { HomePage } from '@/features/home/HomePage';
 import { GetStartedPage } from '@/features/get-started/GetStartedPage';
 import { NotificationsPage } from '@/features/notifications/NotificationsPage';
@@ -83,9 +86,9 @@ export const routes: RouteObject[] = [
                   { path: 'leave/requests/:requestId', element: <RequestPage /> },
                   { path: 'leave/approvals', element: <ApprovalsPage /> },
                   { path: 'leave/calendar', element: <CalendarPage /> },
-                  page('helpdesk', 'Helpdesk'),
-                  page('helpdesk/new', 'Raise a ticket'),
-                  page('helpdesk/tickets/:ticketId', 'Ticket'),
+                  { path: 'helpdesk', element: <TicketsPage /> },
+                  { path: 'helpdesk/new', element: <NewTicketPage /> },
+                  { path: 'helpdesk/tickets/:ticketId', element: <TicketPage /> },
                   page('documents', 'Documents'),
                   page('documents/:documentId', 'Document'),
                   { path: 'notifications', element: <NotificationsPage /> },

@@ -21,7 +21,9 @@ export default defineConfig({
     globals: true,
     setupFiles: ['src/test/setup.ts'],
     css: false,
-    // Page tests render real routes against a mock API; parallel runs on CI are slow to start.
-    testTimeout: 15_000,
+    // Page tests render real routes against a mock API and type like a person, so each is
+    // CPU-heavy: half the cores keeps every worker fed when dev servers share the machine.
+    maxWorkers: '50%',
+    testTimeout: 30_000,
   },
 });

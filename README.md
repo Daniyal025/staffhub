@@ -11,7 +11,7 @@ StaffHub is an employee services platform for a fictional organisation. One Node
 | Folder    | What it holds                                                           |
 | --------- | ----------------------------------------------------------------------- |
 | `api/`    | Express + TypeScript REST API, SQL migrations, seed data, tests         |
-| `web/`    | React portal (coming next)                                              |
+| `web/`    | React portal: Vite, TypeScript, TanStack Query, Tailwind                |
 | `mobile/` | Flutter app                                                             |
 | `docs/`   | Design, plans, and (later) requirements, user and admin guides, runbook |
 
@@ -50,6 +50,31 @@ The API listens on `http://localhost:4000`. Interactive API docs are at `http://
 No request sends mail itself. Messages are queued in the `email_outbox` table, and a dispatcher started with the API sends them in the background, under the daily caps in `api/.env.example`. A message whose link has died while it waited (a reset link lasts 1 hour) is marked `expired` and never sent. The only mailer so far is a console mailer, in every environment, so a queued message appears in the API log instead of being delivered; the real transport arrives with deployment, and until then the API logs a warning when it starts in production. Links and tokens in it are redacted unless you set `MAIL_LOG_FULL_TEXT=true` in `api/.env` (refused when `NODE_ENV=production`). Set it to read a verification or password-reset link while testing sign-up.
 
 Without `TURNSTILE_SECRET_KEY`, sign-up and demo sandboxes use an allow-all bot check and the API logs a warning the first time one of those requests is made. The key is required in production.
+
+## Run the web portal
+
+Start the API first (above), then, from the repository root:
+
+```bash
+npm run dev -w web
+```
+
+and open <http://localhost:5173>. The dev server forwards `/api` and `/files` to the API on port 4000, so the refresh cookie and every file link stay on one origin, as they do behind Vercel in production.
+
+- In `api/.env`, set `APP_WEB_URL=http://localhost:5173` so emailed links open the portal, and `PUBLIC_API_URL=http://localhost:5173` so signed file links go through the same origin.
+- `VITE_TURNSTILE_SITE_KEY` (in `web/.env.local`) is optional. Without it, local development skips the bot check: the API accepts every request when `TURNSTILE_SECRET_KEY` is unset. Other builds without a key use Cloudflare's test key.
+- Open **Try a demo** on the start page for a private 24-hour workspace with sample people, leave, tickets and documents. Each address can open three demos an hour.
+- `npm run api:types -w web` regenerates `web/src/api/schema.d.ts` from `api/openapi.json`; run it after changing an API route. CI fails if the two differ.
+- `npm run tokens -w web` rebuilds the Tailwind theme from `design/tokens.json`.
+
+Checks for the portal:
+
+```bash
+npm run lint -w web        # ESLint
+npm run typecheck -w web   # tsc --noEmit
+npm test -w web            # Vitest + Testing Library against a mock API (MSW)
+npm run build -w web       # production build into web/dist
+```
 
 ## API endpoints
 
@@ -120,13 +145,10 @@ An announcement published now notifies its audience at once. A scheduled one is 
 
 ### Still to come in the web plans
 
-- The public account-deletion page: it signs the person in, then calls `DELETE /api/v1/me`.
+- The admin pages: users and the CSV invite import, departments, the post editor, leave setup, the ticket queue, the documents admin, the audit log and the admin dashboard.
+- Owner settings (logo, ownership transfer, deleting the workspace) and the operator console UI.
 - The privacy policy, stating the data-retention and lifecycle rules above.
-- The operator console UI.
 - The abuse report form, which needs a Turnstile token.
-- The news feed, the post editor and the notification bell.
-- The leave pages and approvals.
-- The helpdesk, document library, dashboards and search pages.
 
 ## Tests and checks
 

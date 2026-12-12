@@ -21,6 +21,8 @@ import { CalendarPage } from '@/features/leave/CalendarPage';
 import { TicketsPage } from '@/features/helpdesk/TicketsPage';
 import { NewTicketPage } from '@/features/helpdesk/NewTicketPage';
 import { TicketPage } from '@/features/helpdesk/TicketPage';
+import { DocumentsPage } from '@/features/documents/DocumentsPage';
+import { DocumentPage } from '@/features/documents/DocumentPage';
 import { HomePage } from '@/features/home/HomePage';
 import { GetStartedPage } from '@/features/get-started/GetStartedPage';
 import { NotificationsPage } from '@/features/notifications/NotificationsPage';
@@ -89,8 +91,8 @@ export const routes: RouteObject[] = [
                   { path: 'helpdesk', element: <TicketsPage /> },
                   { path: 'helpdesk/new', element: <NewTicketPage /> },
                   { path: 'helpdesk/tickets/:ticketId', element: <TicketPage /> },
-                  page('documents', 'Documents'),
-                  page('documents/:documentId', 'Document'),
+                  { path: 'documents', element: <DocumentsPage /> },
+                  { path: 'documents/:documentId', element: <DocumentPage /> },
                   { path: 'notifications', element: <NotificationsPage /> },
                   { path: 'search', element: <SearchPage /> },
                   page('profile', 'Your profile'),

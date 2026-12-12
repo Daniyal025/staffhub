@@ -1,12 +1,30 @@
 import { QueryClient } from '@tanstack/react-query';
 import { render, type RenderResult } from '@testing-library/react';
 import type { RequestHandler } from 'msw';
-import { createMemoryRouter } from 'react-router';
+import { createMemoryRouter, type RouteObject } from 'react-router';
 import { tokenStore } from '@/api/client';
 import type { Organization, PublicUser } from '@/api/types';
 import { AppProviders } from '@/app/providers';
 import { routes } from '@/app/router';
 import { server } from './server';
+
+/**
+ * The app loads each page on first visit; tests resolve every page once, up front, so a test can
+ * query the page as soon as it renders.
+ */
+async function resolvePages(tree: RouteObject[]): Promise<RouteObject[]> {
+  return Promise.all(
+    tree.map(async (route) => {
+      const { lazy, children, ...rest } = route;
+      const loaded = typeof lazy === 'function' ? await lazy() : {};
+      const resolved = { ...rest, ...loaded } as RouteObject;
+      if (children) resolved.children = await resolvePages(children);
+      return resolved;
+    }),
+  );
+}
+/** The route tree with every page loaded, for tests that build their own router. */
+export const pages = await resolvePages(routes);
 
 export interface RenderRouteOptions {
   /** undefined: boot as the app does (refresh). null: signed out. Otherwise signed in. */
@@ -26,7 +44,7 @@ export function renderRoute(path: string, options: RenderRouteOptions = {}): Ren
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } },
   });
-  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  const router = createMemoryRouter(pages, { initialEntries: [path] });
   const initial =
     options.session === undefined
       ? undefined

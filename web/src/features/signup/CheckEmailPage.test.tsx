@@ -4,14 +4,13 @@ import { QueryClient } from '@tanstack/react-query';
 import { http, HttpResponse } from 'msw';
 import { createMemoryRouter } from 'react-router';
 import { AppProviders } from '@/app/providers';
-import { routes } from '@/app/router';
-import { renderRoute } from '@/test/render';
+import { pages, renderRoute } from '@/test/render';
 import { server } from '@/test/server';
 
 vi.mock('@/components/bot-check', () => import('@/test/mock-bot-check'));
 
 function renderWithState() {
-  const router = createMemoryRouter(routes, {
+  const router = createMemoryRouter(pages, {
     initialEntries: [
       {
         pathname: '/signup/check-email',

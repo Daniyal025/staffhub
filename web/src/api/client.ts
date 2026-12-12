@@ -87,6 +87,21 @@ export function refreshSession(): Promise<Session | null> {
 }
 
 const EXPIRED_CODES = new Set(['TOKEN_EXPIRED', 'TOKEN_INVALID', 'UNAUTHENTICATED']);
+/** A signed-in request refused for good: the workspace closed or the account was disabled. */
+const SESSION_CLOSED_CODES = new Set([
+  'WORKSPACE_SUSPENDED',
+  'WORKSPACE_EXPIRED',
+  'WORKSPACE_PENDING_DELETION',
+  'ACCOUNT_DISABLED',
+]);
+
+function endSession(problem: ApiError | null): void {
+  tokenStore.set(null);
+  refreshProblem = problem;
+  signedOutListeners.forEach((listener) => {
+    listener();
+  });
+}
 
 function withToken(request: Request): { request: Request; token: string | null } {
   const token = tokenStore.get();
@@ -99,19 +114,23 @@ export async function authFetch(input: Request): Promise<Response> {
   const spare = input.clone();
   const first = withToken(input);
   const response = await send(first.request);
-  if (response.status !== 401) return response;
+  if (response.status !== 401 && response.status !== 403) return response;
 
-  const problem = ApiError.from(await readBody(response.clone()), 401);
-  if (!EXPIRED_CODES.has(problem.code)) return response;
+  const problem = ApiError.from(await readBody(response.clone()), response.status);
+  // A demo that expired (or a workspace suspended) while open: its access token still verifies,
+  // so every request says so until the session ends here.
+  if (first.token && SESSION_CLOSED_CODES.has(problem.code)) {
+    endSession(problem);
+    return response;
+  }
+  if (response.status !== 401 || !EXPIRED_CODES.has(problem.code)) return response;
 
   // Another request may already have refreshed while this one was in flight.
   const current = tokenStore.get();
   const renewed =
     current && current !== first.token ? current : (await refreshSession())?.accessToken;
   if (!renewed) {
-    signedOutListeners.forEach((listener) => {
-      listener();
-    });
+    endSession(lastRefreshProblem());
     return response;
   }
   return send(withToken(spare).request);

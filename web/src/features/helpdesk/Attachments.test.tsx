@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
+import { browser } from '@/lib/browser';
 import { acme, employee, problem } from '@/test/fixtures';
 import { people, ticket } from '@/test/helpdesk';
 import { renderRoute } from '@/test/render';
@@ -52,6 +53,33 @@ describe('attachments', () => {
     expect(await within(region).findByRole('link', { name: /rota\.pdf/ })).toBeVisible();
     expect(within(region).getByText('1.5 MB')).toBeVisible();
     expect(received).toBe('%PDF-1.7');
+  });
+
+  it('clicking a file asks for a fresh signed link first, since each lasts 5 minutes', async () => {
+    vi.spyOn(browser, 'open').mockImplementation(() => undefined);
+    let signed = 0;
+    renderRoute('/w/acme/helpdesk/tickets/t1', {
+      session: signedIn,
+      handlers: [
+        http.get('/api/v1/helpdesk/tickets/:id/attachments', () => {
+          signed += 1;
+          return HttpResponse.json({
+            items: [
+              {
+                ...attachment('a1', 'screenshot.png', 2048),
+                downloadUrl: `/files/a1?sig=${signed}`,
+              },
+            ],
+          });
+        }),
+        ...base(),
+      ],
+    });
+    const region = await screen.findByRole('region', { name: 'Attachments' });
+    await userEvent.click(await within(region).findByRole('link', { name: /screenshot\.png/ }));
+    await waitFor(() => {
+      expect(browser.open).toHaveBeenCalledWith('/files/a1?sig=2');
+    });
   });
 
   it.each([

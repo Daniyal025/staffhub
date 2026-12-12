@@ -32,6 +32,13 @@ describe('demo banner', () => {
     expect(await screen.findByText('This demo workspace closes in 40 minutes.')).toBeVisible();
   });
 
+  it('once the closing time has passed it says the demo has closed', async () => {
+    vi.spyOn(clock, 'now').mockReturnValue(new Date('2026-12-10T09:03:00.000Z'));
+    renderRoute('/w/demo-ab12cd34/home', { session: { user: owner, organization: demo } });
+    expect(await screen.findByText('This demo workspace has closed.')).toBeVisible();
+    expect(screen.queryByText(/closes in/)).toBeNull();
+  });
+
   it('a real workspace shows no banner', async () => {
     renderRoute('/w/acme/home', { session: { user: owner, organization: acme } });
     await screen.findByRole('region', { name: 'Your leave' });

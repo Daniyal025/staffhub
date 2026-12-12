@@ -49,6 +49,45 @@ describe('session', () => {
     ).toBeVisible();
   });
 
+  it('a request refused mid-session with WORKSPACE_EXPIRED ends the session and shows "This demo has closed"', async () => {
+    const demo = { ...acme, slug: 'demo-ab12cd34', isSandbox: true };
+    renderRoute('/w/demo-ab12cd34/home', {
+      session: { user: employee, organization: demo },
+      handlers: [http.get('/api/v1/dashboard', () => problem(403, 'WORKSPACE_EXPIRED'))],
+    });
+    expect(await screen.findByRole('heading', { name: 'This demo has closed.' })).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Start a new demo' })).toHaveAttribute('href', '/try');
+  });
+
+  it('a request refused mid-session with WORKSPACE_SUSPENDED shows the suspended message', async () => {
+    renderRoute('/w/acme/home', {
+      session: { user: employee, organization: acme },
+      handlers: [http.get('/api/v1/dashboard', () => problem(403, 'WORKSPACE_SUSPENDED'))],
+    });
+    expect(
+      await screen.findByRole('heading', { name: 'This workspace has been suspended.' }),
+    ).toBeVisible();
+  });
+
+  it('a request refused mid-session with ACCOUNT_DISABLED signs out to the sign-in page', async () => {
+    const { router } = renderRoute('/w/acme/home', {
+      session: { user: employee, organization: acme },
+      handlers: [http.get('/api/v1/dashboard', () => problem(401, 'ACCOUNT_DISABLED'))],
+    });
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/w/acme/login');
+    });
+  });
+
+  it('a 403 for something else (FORBIDDEN) keeps the session', async () => {
+    const { router } = renderRoute('/w/acme/home', {
+      session: { user: employee, organization: acme },
+      handlers: [http.get('/api/v1/dashboard', () => problem(403, 'FORBIDDEN'))],
+    });
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeVisible();
+    expect(router.state.location.pathname).toBe('/w/acme/home');
+  });
+
   it('a sign-out fired by the client mid-session lands on the sign-in page with next= set to the current page', async () => {
     const { router } = renderRoute('/w/acme/leave?year=2026', {
       session: { user: employee, organization: acme },

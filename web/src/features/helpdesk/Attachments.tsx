@@ -4,6 +4,8 @@ import { ErrorState } from '@/components/error-state';
 import { FileUpload, fileSize } from '@/components/file-upload';
 import { FormError } from '@/components/form-error';
 import { LoadingRows } from '@/components/ui/skeleton';
+import { browser } from '@/lib/browser';
+import { safeUrl } from '@/lib/safe-url';
 import { useTicketAttachments, useUploadAttachment } from './api';
 
 export const ATTACHMENT_TYPES =
@@ -38,6 +40,18 @@ export function Attachments({ ticketId, canUpload }: { ticketId: string; canUplo
                   href={a.downloadUrl}
                   className="truncate font-semibold text-primary underline"
                   download={a.fileName}
+                  onClick={(event) => {
+                    // Each link is signed for 5 minutes: a plain click asks for a fresh one.
+                    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) {
+                      return;
+                    }
+                    event.preventDefault();
+                    void attachments.refetch().then((fresh) => {
+                      const link = fresh.data?.find((x) => x.id === a.id)?.downloadUrl;
+                      const url = link ? safeUrl(link) : '';
+                      if (url) browser.open(url);
+                    });
+                  }}
                 >
                   {a.fileName}
                 </a>

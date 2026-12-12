@@ -28,15 +28,20 @@ export function SandboxBanner() {
   const organization = session.organization;
   if (!organization?.isSandbox || !session.user) return null;
   const asEmployee = session.user.role === 'employee';
-  const closesIn = organization.expiresAt
-    ? formatDistanceStrict(new Date(organization.expiresAt), now, { roundingMethod: 'floor' })
-    : null;
+  const expiresAt = organization.expiresAt ? new Date(organization.expiresAt) : null;
+  const closed = expiresAt !== null && expiresAt <= now;
+  const closesIn =
+    expiresAt && !closed ? formatDistanceStrict(expiresAt, now, { roundingMethod: 'floor' }) : null;
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-primary/20 bg-primary-soft px-gutter-narrow py-2 sm:px-gutter">
       <p className="flex items-center gap-2 text-sm">
         <Clock aria-hidden="true" className="size-4 shrink-0 text-primary" />
-        {closesIn ? `This demo workspace closes in ${closesIn}.` : 'This is a demo workspace.'}{' '}
+        {closed
+          ? 'This demo workspace has closed.'
+          : closesIn
+            ? `This demo workspace closes in ${closesIn}.`
+            : 'This is a demo workspace.'}{' '}
         <span className="text-ink-muted">
           {asEmployee ? 'You are seeing what staff see.' : 'You are seeing the admin view.'}
         </span>

@@ -29,13 +29,15 @@ export interface SessionState {
   closed?: ClosedReason;
   /** True after the person signed out themselves (no "return to this page" afterwards). */
   signedOutByChoice?: boolean;
+  /** Said on the sign-in page after signing out, such as "Your account has been deleted." */
+  notice?: string;
 }
 
 export interface SessionValue extends SessionState {
   /** Starts a session from a login-shaped answer (login, verify, demo, persona switch). */
   signIn(session: SignedIn): Promise<Organization>;
   refreshUser(): Promise<void>;
-  signOut(): Promise<void>;
+  signOut(options?: { notice?: string }): Promise<void>;
   signOutEverywhere(): Promise<void>;
 }
 
@@ -112,20 +114,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setState((current) => ({ ...current, user }));
   }, []);
 
-  const finishSignOut = useCallback(() => {
-    tokenStore.set(null);
-    queryClient.clear();
-    setState({ status: 'signedOut', signedOutByChoice: true });
-  }, [queryClient]);
+  const finishSignOut = useCallback(
+    (notice?: string) => {
+      tokenStore.set(null);
+      queryClient.clear();
+      setState({ status: 'signedOut', signedOutByChoice: true, ...(notice ? { notice } : {}) });
+    },
+    [queryClient],
+  );
 
-  const signOut = useCallback(async () => {
-    try {
-      await api.POST('/api/v1/auth/logout');
-    } catch {
-      // Signed out on this device either way; the cookie expires on its own.
-    }
-    finishSignOut();
-  }, [finishSignOut]);
+  const signOut = useCallback(
+    async (options?: { notice?: string }) => {
+      try {
+        await api.POST('/api/v1/auth/logout');
+      } catch {
+        // Signed out on this device either way; the cookie expires on its own.
+      }
+      finishSignOut(options?.notice);
+    },
+    [finishSignOut],
+  );
 
   const signOutEverywhere = useCallback(async () => {
     unwrap(await api.POST('/api/v1/auth/logout-all'));

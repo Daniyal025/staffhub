@@ -23,6 +23,8 @@ import { NewTicketPage } from '@/features/helpdesk/NewTicketPage';
 import { TicketPage } from '@/features/helpdesk/TicketPage';
 import { DocumentsPage } from '@/features/documents/DocumentsPage';
 import { DocumentPage } from '@/features/documents/DocumentPage';
+import { DeleteAccountPage } from '@/features/account-deletion/DeleteAccountPage';
+import { MyProfilePage } from '@/features/profile/ProfilePage';
 import { HomePage } from '@/features/home/HomePage';
 import { GetStartedPage } from '@/features/get-started/GetStartedPage';
 import { NotificationsPage } from '@/features/notifications/NotificationsPage';
@@ -31,7 +33,6 @@ import { StartPage } from '@/features/start/StartPage';
 import { RequireSession, WorkspaceIndex, WorkspaceRoot } from './guards';
 import { NotFoundPage, RouteErrorPage, WorkspaceNotFound } from './NotFoundPage';
 import { AppShell } from './shell/AppShell';
-import { Placeholder } from './Placeholder';
 import { SessionProvider } from './session';
 
 function SessionRoot() {
@@ -41,11 +42,6 @@ function SessionRoot() {
     </SessionProvider>
   );
 }
-
-const page = (path: string, title: string): RouteObject => ({
-  path,
-  element: <Placeholder title={title} />,
-});
 
 /** Every page of the portal. Paths mirror the links the API puts in emails and notifications. */
 export const routes: RouteObject[] = [
@@ -61,7 +57,7 @@ export const routes: RouteObject[] = [
       { path: '/set-password', element: <SetPasswordPage /> },
       { path: '/reset-password', element: <SetPasswordPage /> },
       { path: '/try', element: <TryDemoPage /> },
-      page('/delete-account', 'Delete your account'),
+      { path: '/delete-account', element: <DeleteAccountPage /> },
       {
         path: '/w/:slug',
         element: <WorkspaceRoot />,
@@ -95,7 +91,7 @@ export const routes: RouteObject[] = [
                   { path: 'documents/:documentId', element: <DocumentPage /> },
                   { path: 'notifications', element: <NotificationsPage /> },
                   { path: 'search', element: <SearchPage /> },
-                  page('profile', 'Your profile'),
+                  { path: 'profile', element: <MyProfilePage /> },
                   { path: '*', element: <WorkspaceNotFound /> },
                 ],
               },

@@ -3,6 +3,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { FullPageLoading } from '@/components/layout/full-page-loading';
 import { PageTitle, PublicLayout } from '@/components/layout/public-layout';
 import type { Organization } from '@/api/types';
+import type { LoginState } from '@/features/auth/LoginPage';
 import { useSession } from './session';
 import { WorkspaceClosedPage } from './WorkspaceClosedPage';
 
@@ -38,7 +39,8 @@ export function RequireSession() {
     const next = session.signedOutByChoice
       ? ''
       : `?next=${encodeURIComponent(location.pathname + location.search)}`;
-    return <Navigate to={`/w/${slug}/login${next}`} replace />;
+    const state: LoginState | undefined = session.notice ? { notice: session.notice } : undefined;
+    return <Navigate to={`/w/${slug}/login${next}`} replace state={state} />;
   }
   const organization = session.organization;
   if (organization && organization.slug !== slug) {

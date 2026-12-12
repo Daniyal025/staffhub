@@ -104,7 +104,7 @@ export function TicketPage() {
         backLabel="Back to Helpdesk"
       />
     ) : (
-      <ErrorState error={ticket.error} onRetry={() => void ticket.refetch()} />
+      <ErrorState error={ticket.error} onRetry={() => ticket.refetch()} />
     );
   }
   if (!ticket.data) return <LoadingRows label="Loading the ticket" />;

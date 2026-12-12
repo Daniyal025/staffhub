@@ -85,7 +85,7 @@ export function TicketsPage() {
         })}
       </nav>
       {tickets.isError ? (
-        <ErrorState error={tickets.error} onRetry={() => void tickets.refetch()} />
+        <ErrorState error={tickets.error} onRetry={() => tickets.refetch()} />
       ) : !tickets.data ? (
         <LoadingRows label="Loading your tickets" />
       ) : tickets.data.items.length === 0 ? (

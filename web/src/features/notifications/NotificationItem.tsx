@@ -1,5 +1,5 @@
 import { formatDistanceStrict } from 'date-fns';
-import { useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import type { components } from '@/api/schema';
 import { useWorkspace } from '@/app/session';
 import { useNow } from '@/lib/clock';
@@ -17,25 +17,21 @@ export function NotificationItem({
   onOpen?: () => void;
 }) {
   const { slug } = useWorkspace();
-  const navigate = useNavigate();
   const markRead = useMarkRead();
   const now = useNow();
   const unread = notification.readAt === null;
   const href = notificationHref(slug, notification.link);
 
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        if (unread) markRead.mutate(notification.id);
-        onOpen?.();
-        if (href) void navigate(href);
-      }}
-      className={cn(
-        'flex w-full items-start gap-3 rounded-control px-3 py-2 text-left hover:bg-ink/5',
-        unread && 'bg-primary-soft/60',
-      )}
-    >
+  const className = cn(
+    'flex w-full items-start gap-3 rounded-control px-3 py-2 text-left hover:bg-ink/5',
+    unread && 'bg-primary-soft/60',
+  );
+  const open = () => {
+    if (unread) markRead.mutate(notification.id);
+    onOpen?.();
+  };
+  const content = (
+    <>
       <span
         aria-hidden="true"
         className={cn(
@@ -53,6 +49,17 @@ export function NotificationItem({
           {unread ? <span className="sr-only">, unread</span> : null}
         </span>
       </span>
+    </>
+  );
+
+  // A link when it points somewhere, so it opens in a new tab and reads as a link.
+  return href ? (
+    <Link to={href} onClick={open} className={className}>
+      {content}
+    </Link>
+  ) : (
+    <button type="button" onClick={open} className={className}>
+      {content}
     </button>
   );
 }

@@ -21,7 +21,7 @@ export function DepartmentPage() {
         backLabel="Back to departments"
       />
     ) : (
-      <ErrorState error={department.error} onRetry={() => void department.refetch()} />
+      <ErrorState error={department.error} onRetry={() => department.refetch()} />
     );
   }
   if (!department.data) return <LoadingRows label="Loading the department" />;

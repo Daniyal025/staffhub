@@ -116,7 +116,7 @@ export function DocumentsPage() {
       <div className="grid gap-6 md:grid-cols-[240px_minmax(0,1fr)]">
         <aside>
           {folders.isError ? (
-            <ErrorState error={folders.error} onRetry={() => void folders.refetch()} />
+            <ErrorState error={folders.error} onRetry={() => folders.refetch()} />
           ) : !folders.data ? (
             <LoadingRows rows={3} label="Loading folders" />
           ) : (
@@ -128,7 +128,7 @@ export function DocumentsPage() {
             {q ? `Results for “${q}”` : (folder?.name ?? 'Top level')}
           </h2>
           {documents.isError ? (
-            <ErrorState error={documents.error} onRetry={() => void documents.refetch()} />
+            <ErrorState error={documents.error} onRetry={() => documents.refetch()} />
           ) : !documents.data ? (
             <LoadingRows label="Loading documents" />
           ) : documents.data.items.length === 0 ? (

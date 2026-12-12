@@ -74,6 +74,7 @@ export function NeedsYou({ pendingApprovals }: { pendingApprovals: number }) {
   const failed = queries.find((q) => q.isError);
 
   let body: React.ReactNode;
+  let waiting = 0;
   if (failed) {
     body = (
       <ErrorState
@@ -91,6 +92,7 @@ export function NeedsYou({ pendingApprovals }: { pendingApprovals: number }) {
       approvals: pendingApprovals > 0 ? (approvals.data?.items ?? []) : [],
       resolvedTickets: tickets.data?.items ?? [],
     });
+    waiting = items.length;
     body =
       items.length === 0 ? (
         <p className="text-ink-muted">You're all caught up.</p>
@@ -122,11 +124,18 @@ export function NeedsYou({ pendingApprovals }: { pendingApprovals: number }) {
   return (
     <section
       aria-labelledby="needs-you"
-      className="rounded-panel border border-line bg-surface p-panel"
+      className="rounded-panel border border-primary/20 bg-primary-soft p-panel"
     >
-      <h2 id="needs-you" className="mb-4 text-xl">
-        Needs you
-      </h2>
+      <div className="mb-4 flex items-center gap-3">
+        <h2 id="needs-you" className="text-xl">
+          Needs you
+        </h2>
+        {waiting > 0 ? (
+          <span className="rounded-full bg-primary px-2.5 py-0.5 text-sm font-semibold text-on-primary">
+            {waiting} waiting
+          </span>
+        ) : null}
+      </div>
       {body}
     </section>
   );

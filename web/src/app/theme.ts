@@ -28,3 +28,18 @@ export function applyTheme(choice: ThemeChoice): void {
     (choice === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
 }
+
+/** Re-applies "Match system" when the OS switches between light and dark; returns a stop function. */
+export function watchSystemTheme(): () => void {
+  // Some embedded browsers and test environments have no matchMedia.
+  if (typeof window.matchMedia !== 'function') return () => undefined;
+  const query = window.matchMedia('(prefers-color-scheme: dark)');
+  const onChange = () => {
+    if (getThemeChoice() !== 'system') return;
+    document.documentElement.dataset.theme = query.matches ? 'dark' : 'light';
+  };
+  query.addEventListener('change', onChange);
+  return () => {
+    query.removeEventListener('change', onChange);
+  };
+}

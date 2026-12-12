@@ -137,7 +137,7 @@ export function RequestPage() {
         backLabel="Back to Leave"
       />
     ) : (
-      <ErrorState error={request.error} onRetry={() => void request.refetch()} />
+      <ErrorState error={request.error} onRetry={() => request.refetch()} />
     );
   }
   if (!request.data) return <LoadingRows label="Loading the request" />;

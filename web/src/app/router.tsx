@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Outlet, type RouteObject } from 'react-router';
 import { FindWorkspacePage } from '@/features/auth/FindWorkspacePage';
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
@@ -33,12 +34,16 @@ import { StartPage } from '@/features/start/StartPage';
 import { RequireSession, WorkspaceIndex, WorkspaceRoot } from './guards';
 import { NotFoundPage, RouteErrorPage, WorkspaceNotFound } from './NotFoundPage';
 import { AppShell } from './shell/AppShell';
+import { RouteAnnouncer } from './RouteAnnouncer';
 import { SessionProvider } from './session';
+import { watchSystemTheme } from './theme';
 
 function SessionRoot() {
+  useEffect(watchSystemTheme, []);
   return (
     <SessionProvider>
       <Outlet />
+      <RouteAnnouncer />
     </SessionProvider>
   );
 }

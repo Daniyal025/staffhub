@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { useWorkspace } from '@/app/session';
+import { useUser, useWorkspace } from '@/app/session';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
 import { Pagination } from '@/components/pagination';
@@ -18,6 +19,7 @@ const PAGE_SIZE = 25;
 export function DirectoryPage() {
   const { slug } = useWorkspace();
   const [params, setParams] = useSearchParams();
+  const isAdmin = useUser().role !== 'employee';
   const q = params.get('q') ?? '';
   const departmentId = params.get('departmentId') ?? '';
   const page = Math.max(1, Number(params.get('page')) || 1);
@@ -89,11 +91,32 @@ export function DirectoryPage() {
         </div>
       </div>
       {directory.isError ? (
-        <ErrorState error={directory.error} onRetry={() => void directory.refetch()} />
+        <ErrorState error={directory.error} onRetry={() => directory.refetch()} />
       ) : !directory.data ? (
         <LoadingRows label="Loading the directory" />
       ) : directory.data.items.length === 0 ? (
-        <EmptyState title={q ? `No one matches "${q}".` : 'No one here yet.'} />
+        <EmptyState
+          title={q ? `No one matches "${q}".` : 'No one here yet.'}
+          action={
+            q ? (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setDraft('');
+                  update({ q: '' });
+                }}
+              >
+                Clear the search
+              </Button>
+            ) : isAdmin ? (
+              <Link to={`/w/${slug}/admin/users`} className={buttonVariants()}>
+                Invite people
+              </Link>
+            ) : (
+              <p className="text-sm text-ink-muted">Ask an admin to invite your colleagues.</p>
+            )
+          }
+        />
       ) : (
         <ul className="grid gap-3 md:grid-cols-2">
           {directory.data.items.map((person) => (

@@ -58,9 +58,7 @@ describe('notification bell', () => {
     const bell = await screen.findByRole('button', { name: '3 unread notifications' });
     await userEvent.click(bell);
     const panel = await screen.findByRole('dialog', { name: 'Notifications' });
-    expect(await within(panel).findAllByRole('button', { name: /Notification \d/ })).toHaveLength(
-      10,
-    );
+    expect(await within(panel).findAllByRole('link', { name: /Notification \d/ })).toHaveLength(10);
     expect(pageSize).toBe('10');
     expect(within(panel).getByRole('link', { name: 'See all notifications' })).toHaveAttribute(
       'href',
@@ -83,7 +81,7 @@ describe('notification bell', () => {
       ],
     });
     await userEvent.click(await screen.findByRole('button', { name: /unread notification/ }));
-    await userEvent.click(await screen.findByRole('button', { name: /Notification 1/ }));
+    await userEvent.click(await screen.findByRole('link', { name: /Notification 1/ }));
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/w/acme/leave/requests/req-1');
     });
@@ -148,7 +146,7 @@ describe('notification bell', () => {
     });
     await userEvent.click(await screen.findByRole('button', { name: /unread notification/ }));
     await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('button', { name: /Notification 1/ })).toBeVisible();
+    expect(await screen.findByRole('link', { name: /Notification 1/ })).toBeVisible();
   });
 });
 
@@ -172,9 +170,9 @@ describe('notifications page', () => {
       ],
     });
     expect(await screen.findByRole('heading', { name: 'Notifications' })).toBeVisible();
-    expect(await screen.findByRole('button', { name: /Notification 100/ })).toBeVisible();
+    expect(await screen.findByRole('link', { name: /Notification 100/ })).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Next page' }));
-    expect(await screen.findByRole('button', { name: /Notification 200/ })).toBeVisible();
+    expect(await screen.findByRole('link', { name: /Notification 200/ })).toBeVisible();
     expect(screen.getByText('Page 2 of 3')).toBeVisible();
     await userEvent.click(screen.getByLabelText('Unread only'));
     await waitFor(() => {
@@ -193,5 +191,42 @@ describe('notifications page', () => {
       ],
     });
     expect(await screen.findByText('No notifications yet.')).toBeVisible();
+  });
+
+  it('a notification is a link to its target, and opening it marks it read', async () => {
+    let marked = '';
+    renderRoute('/w/acme/notifications', {
+      session: signedIn,
+      handlers: [
+        http.get('/api/v1/notifications', () =>
+          HttpResponse.json({
+            items: [
+              {
+                id: 'n1',
+                type: 'leave_decided',
+                title: 'Your leave was approved',
+                body: null,
+                link: '/leave/requests/r1',
+                readAt: null,
+                createdAt: '2026-12-09T09:00:00.000Z',
+              },
+            ],
+            page: 1,
+            pageSize: 20,
+            total: 1,
+          }),
+        ),
+        http.post('/api/v1/notifications/:id/read', ({ params }) => {
+          marked = String(params.id);
+          return new HttpResponse(null, { status: 204 });
+        }),
+      ],
+    });
+    const link = await screen.findByRole('link', { name: /Your leave was approved/ });
+    expect(link).toHaveAttribute('href', '/w/acme/leave/requests/r1');
+    await userEvent.click(link);
+    await waitFor(() => {
+      expect(marked).toBe('n1');
+    });
   });
 });

@@ -41,7 +41,7 @@ export function HomePage() {
         {greeting(clock.now())}, {firstName}
       </h1>
       {dashboard.isError ? (
-        <ErrorState error={dashboard.error} onRetry={() => void dashboard.refetch()} />
+        <ErrorState error={dashboard.error} onRetry={() => dashboard.refetch()} />
       ) : !dashboard.data ? (
         <LoadingRows label="Loading your home page" />
       ) : (

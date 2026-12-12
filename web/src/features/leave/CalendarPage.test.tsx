@@ -119,4 +119,14 @@ describe('team calendar', () => {
     });
     expect(await screen.findByText('No one is away in these two weeks.')).toBeVisible();
   });
+
+  it('ignores an impossible ?from=2026-02-31 and shows 14 days from today', async () => {
+    const asked: URLSearchParams[] = [];
+    renderRoute('/w/acme/leave/calendar?from=2026-02-31', {
+      session: signedIn,
+      handlers: [recording(asked)],
+    });
+    await screen.findByRole('table', { name: /Who's away/ });
+    expect(asked.at(-1)?.get('from')).toBe('2026-12-09');
+  });
 });

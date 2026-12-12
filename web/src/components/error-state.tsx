@@ -1,9 +1,14 @@
 import { CircleAlert } from 'lucide-react';
+import { useState } from 'react';
 import { messageFor } from '@/api/messages';
 import { Button } from './ui/button';
 
-/** A failed load: what happened, and a way to try again. */
-export function ErrorState({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+/**
+ * A failed load: what happened, and a way to try again. When onRetry returns a promise (a
+ * refetch), the button says so until it settles.
+ */
+export function ErrorState({ error, onRetry }: { error: unknown; onRetry: () => unknown }) {
+  const [retrying, setRetrying] = useState(false);
   return (
     <div
       role="alert"
@@ -13,8 +18,20 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry: () => 
         <CircleAlert aria-hidden="true" className="size-5 shrink-0 text-danger" />
         {messageFor(error)}
       </p>
-      <Button variant="secondary" onClick={onRetry}>
-        Try again
+      <Button
+        variant="secondary"
+        disabled={retrying}
+        onClick={() => {
+          const result = onRetry();
+          if (result instanceof Promise) {
+            setRetrying(true);
+            void result.finally(() => {
+              setRetrying(false);
+            });
+          }
+        }}
+      >
+        {retrying ? 'Trying again…' : 'Try again'}
       </Button>
     </div>
   );

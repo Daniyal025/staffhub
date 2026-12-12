@@ -27,7 +27,7 @@ export function DocumentPage() {
         backLabel="Back to Documents"
       />
     ) : (
-      <ErrorState error={doc.error} onRetry={() => void doc.refetch()} />
+      <ErrorState error={doc.error} onRetry={() => doc.refetch()} />
     );
   }
   if (!doc.data) return <LoadingRows label="Loading the document" />;

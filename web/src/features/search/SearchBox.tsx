@@ -92,7 +92,7 @@ export function SearchBox() {
           className="absolute top-12 right-0 left-0 z-40 max-h-[70vh] overflow-y-auto rounded-overlay border border-line bg-surface p-2 shadow-overlay"
         >
           {search.isError ? (
-            <ErrorState error={search.error} onRetry={() => void search.refetch()} />
+            <ErrorState error={search.error} onRetry={() => search.refetch()} />
           ) : search.data ? (
             <SearchResults slug={slug} q={settled} results={search.data} onNavigate={close} />
           ) : (

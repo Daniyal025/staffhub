@@ -203,7 +203,7 @@ export function MyProfilePage() {
         </p>
       </div>
       {profile.isError ? (
-        <ErrorState error={profile.error} onRetry={() => void profile.refetch()} />
+        <ErrorState error={profile.error} onRetry={() => profile.refetch()} />
       ) : !profile.data ? (
         <LoadingRows label="Loading your profile" />
       ) : (

@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
-import { useWorkspace } from '@/app/session';
+import { useUser, useWorkspace } from '@/app/session';
+import { buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
 import { LoadingRows } from '@/components/ui/skeleton';
@@ -10,15 +11,27 @@ const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
 export function DepartmentsPage() {
   const { slug } = useWorkspace();
   const departments = useDepartments();
+  const isAdmin = useUser().role !== 'employee';
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-3xl">Departments</h1>
       {departments.isError ? (
-        <ErrorState error={departments.error} onRetry={() => void departments.refetch()} />
+        <ErrorState error={departments.error} onRetry={() => departments.refetch()} />
       ) : !departments.data ? (
         <LoadingRows label="Loading departments" />
       ) : departments.data.length === 0 ? (
-        <EmptyState title="No departments yet." />
+        <EmptyState
+          title="No departments yet."
+          action={
+            isAdmin ? (
+              <Link to={`/w/${slug}/admin/departments`} className={buttonVariants()}>
+                Add a department
+              </Link>
+            ) : (
+              <p className="text-sm text-ink-muted">Ask an admin to add your departments.</p>
+            )
+          }
+        />
       ) : (
         <ul className="grid gap-4 md:grid-cols-2">
           {departments.data.map((d) => (

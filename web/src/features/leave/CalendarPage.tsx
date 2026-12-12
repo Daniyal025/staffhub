@@ -1,4 +1,4 @@
-import { addDays, isWeekend, parseISO } from 'date-fns';
+import { addDays, isValid, isWeekend, parseISO } from 'date-fns';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router';
 import { useWorkspace } from '@/app/session';
@@ -21,7 +21,12 @@ export function CalendarPage() {
   const [params, setParams] = useSearchParams();
   const today = isoDate(clock.now());
   const fromParam = params.get('from') ?? '';
-  const from = ISO_DATE.test(fromParam) ? fromParam : today;
+  const from =
+    ISO_DATE.test(fromParam) &&
+    isValid(parseISO(fromParam)) &&
+    isoDate(parseISO(fromParam)) === fromParam
+      ? fromParam
+      : today;
   const departmentId = params.get('departmentId') ?? '';
   const days = Array.from({ length: DAYS }, (_, i) => isoDate(addDays(parseISO(from), i)));
   const to = days[DAYS - 1] ?? from;
@@ -123,7 +128,7 @@ export function CalendarPage() {
         </div>
       </div>
       {calendar.isError ? (
-        <ErrorState error={calendar.error} onRetry={() => void calendar.refetch()} />
+        <ErrorState error={calendar.error} onRetry={() => calendar.refetch()} />
       ) : !calendar.data ? (
         <LoadingRows label="Loading the calendar" />
       ) : people.size === 0 ? (

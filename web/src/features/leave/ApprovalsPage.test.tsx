@@ -89,4 +89,25 @@ describe('approvals', () => {
     });
     expect(await screen.findByText('Nothing is waiting for you.')).toBeVisible();
   });
+
+  it('keeps its page in ?page=, and a page past the end shows the last page instead', async () => {
+    const asked: string[] = [];
+    const { router } = renderRoute('/w/acme/leave/approvals?page=2', {
+      session: { user: admin, organization: acme },
+      handlers: [
+        http.get('/api/v1/leave/approvals', ({ request }) => {
+          const p = new URL(request.url).searchParams.get('page') ?? '1';
+          asked.push(p);
+          return HttpResponse.json({ items: [], page: Number(p), pageSize: 20, total: 20 });
+        }),
+      ],
+    });
+    await waitFor(() => {
+      expect(router.state.location.search).toBe('');
+    });
+    expect(asked).toContain('2');
+    await waitFor(() => {
+      expect(asked.at(-1)).toBe('1');
+    });
+  });
 });

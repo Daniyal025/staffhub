@@ -8128,6 +8128,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/audit-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The workspace's audit log, newest first
+         * @description Who changed what and when. Filter by entity type, actor and an inclusive range of UTC days. A deleted account shows as "Deleted user"; scheduled jobs have no actor.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    pageSize?: number;
+                    /** @description For example user, department, post */
+                    entityType?: string;
+                    actorId?: string;
+                    /** @description First UTC day to include (YYYY-MM-DD) */
+                    from?: string;
+                    /** @description Last UTC day to include (YYYY-MM-DD) */
+                    to?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description A page of audit entries */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AuditLogPage"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not authenticated or session invalid */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/search": {
         parameters: {
             query?: never;
@@ -10168,6 +10244,36 @@ export interface components {
                 active: number;
                 max: number;
             };
+        };
+        AuditLogPage: {
+            items: components["schemas"]["AuditLogEntry"][];
+            page: number;
+            pageSize: number;
+            total: number;
+        };
+        AuditLogEntry: {
+            /** Format: uuid */
+            id: string;
+            /** @description For example user.invited */
+            action: string;
+            entityType: string;
+            /** Format: uuid */
+            entityId: string | null;
+            /** @description Who did it; null for scheduled jobs and the system */
+            actor: {
+                /** Format: uuid */
+                id: string;
+                fullName: string;
+                jobTitle: string;
+                /** @description Signed, expiring URL */
+                avatarUrl: string | null;
+            } | null;
+            changes: {
+                [key: string]: unknown;
+            };
+            ip: string | null;
+            /** Format: date-time */
+            at: string;
         };
         SearchResults: {
             people: {

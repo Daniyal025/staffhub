@@ -5,9 +5,11 @@
  */
 import request from 'supertest';
 import type { ZodType } from 'zod';
+import { recordAudit } from '../../src/lib/audit';
 import { FixedClock } from '../../src/lib/clock';
 import type { Role } from '../../src/lib/tokens';
 import { meResponse } from '../../src/modules/auth/auth.schemas';
+import { auditLogPageSchema } from '../../src/modules/audit/audit.schemas';
 import {
   adminDashboardSchema,
   employeeDashboardSchema,
@@ -133,6 +135,12 @@ const ENTRIES: ContractEntry[] = [
     as: 'admin',
     schema: adminDashboardSchema,
   },
+  {
+    name: 'admin-audit-log',
+    path: '/api/v1/admin/audit-log',
+    as: 'admin',
+    schema: auditLogPageSchema,
+  },
   { name: 'search', path: '/api/v1/search?q=policy', schema: searchResultsSchema },
 ];
 
@@ -202,6 +210,26 @@ export async function buildContractFixtures(): Promise<Record<string, unknown>> 
       [employee.id],
     ),
   };
+
+  // The seed writes no audit rows: one by the admin and one by a scheduled job show both shapes.
+  await scoped.withTransaction(async (tx) => {
+    await recordAudit(tx, {
+      actorId: admin.id,
+      action: 'user.updated',
+      entityType: 'user',
+      entityId: employee.id,
+      changes: { before: { jobTitle: 'Nurse' }, after: { jobTitle: 'Senior nurse' } },
+      ip: '203.0.113.7',
+      at: new Date(clock.now().getTime() - 60 * 60 * 1000),
+    });
+    await recordAudit(tx, {
+      actorId: null,
+      action: 'post.published',
+      entityType: 'post',
+      entityId: ids.postId ?? null,
+      at: new Date(clock.now().getTime() - 2 * 60 * 60 * 1000),
+    });
+  });
 
   const { app } = buildTestApp({ clock, storage });
   const bodies: Record<string, unknown> = {};

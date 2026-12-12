@@ -28,6 +28,7 @@ export const CONTRACT_PATHS = {
   'admin-helpdesk-queue': '/api/v1/admin/helpdesk/tickets',
   dashboard: '/api/v1/dashboard',
   'admin-dashboard': '/api/v1/admin/dashboard',
+  'admin-audit-log': '/api/v1/admin/audit-log',
   search: '/api/v1/search',
 } as const;
 

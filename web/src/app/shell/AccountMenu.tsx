@@ -1,7 +1,7 @@
 import { LogOut, MonitorSmartphone, UserRound } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { messageFor } from '@/api/messages';
-import { useSession, useUser, useWorkspace } from '@/app/session';
+import { SIGN_OUT_FAILED, useSession, useUser, useWorkspace } from '@/app/session';
 import { Avatar } from '@/components/ui/avatar';
 import {
   DropdownMenu,
@@ -40,7 +40,13 @@ export function AccountMenu() {
           <UserRound aria-hidden="true" />
           Profile
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => void session.signOut()}>
+        <DropdownMenuItem
+          onSelect={() => {
+            session.signOut().catch(() => {
+              toast(SIGN_OUT_FAILED, 'danger');
+            });
+          }}
+        >
           <LogOut aria-hidden="true" />
           Sign out
         </DropdownMenuItem>

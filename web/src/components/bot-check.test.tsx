@@ -62,4 +62,14 @@ describe('BotCheck', () => {
     expect(onToken).toHaveBeenLastCalledWith('cf-token');
     expect(screen.queryByRole('alert')).toBeNull();
   });
+
+  it('outside development with no site key it never falls back to the test key and says the check is not set up', () => {
+    vi.stubEnv('DEV', false);
+    vi.stubEnv('VITE_TURNSTILE_SITE_KEY', '');
+    render(<BotCheck onToken={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: /Cloudflare widget/ })).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      "The bot check isn't set up on this site, so this form can't be sent.",
+    );
+  });
 });

@@ -142,4 +142,30 @@ describe('sign-in page', () => {
     );
     expect(screen.getByRole('link', { name: 'Not your workspace?' })).toHaveAttribute('href', '/');
   });
+
+  it('signing in to beta while signed in to acme signs out of acme first, then logs in to beta', async () => {
+    const calls: string[] = [];
+    const beta = { ...acme, id: 'beta-id', slug: 'beta', name: 'Beta Clinic' };
+    renderRoute('/w/beta/login', {
+      session: { user: employee, organization: acme },
+      handlers: [
+        http.get('/api/v1/workspaces/:slug', () =>
+          HttpResponse.json({ slug: 'beta', name: 'Beta Clinic' }),
+        ),
+        http.get('/api/v1/organization', () => HttpResponse.json(beta)),
+        http.post('/api/v1/auth/logout', () => {
+          calls.push('logout');
+          return new HttpResponse(null, { status: 204 });
+        }),
+        http.post('/api/v1/auth/login', () => {
+          calls.push('login');
+          return HttpResponse.json(sessionFor(employee));
+        }),
+      ],
+    });
+    await fillAndSubmit();
+    await waitFor(() => {
+      expect(calls).toEqual(['logout', 'login']);
+    });
+  });
 });

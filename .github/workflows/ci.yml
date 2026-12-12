@@ -113,4 +113,7 @@ jobs:
           git diff --exit-code web/src/api/schema.d.ts
 
       - name: Build
+        # Cloudflare's always-pass test key: a production build refuses to run without a key.
+        env:
+          VITE_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
         run: npm run build -w web

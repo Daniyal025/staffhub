@@ -12,6 +12,27 @@ export default defineConfig(({ mode, command }) => {
     checkBuildEnv(mode, { ...loadEnv(mode, process.cwd(), 'VITE_'), ...process.env });
   return {
     plugins: [react(), tailwindcss()],
+    build: {
+      rolldownOptions: {
+        output: {
+          // The libraries every page needs, in long-cached chunks of their own; each area's code
+          // and its own libraries (charts, tables) load with its first page.
+          codeSplitting: {
+            groups: [
+              {
+                name: 'react',
+                test: /node_modules[\\/](react|react-dom|scheduler|react-router)[\\/]/,
+              },
+              {
+                name: 'query',
+                test: /node_modules[\\/]@tanstack[\\/](react-query|query-core)[\\/]/,
+              },
+              { name: 'radix', test: /node_modules[\\/](radix-ui|@radix-ui)[\\/]/ },
+            ],
+          },
+        },
+      },
+    },
     resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
     server: {
       port: 5173,

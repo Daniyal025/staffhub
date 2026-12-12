@@ -1,36 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, type ComponentType } from 'react';
 import { Outlet, type RouteObject } from 'react-router';
-import { FindWorkspacePage } from '@/features/auth/FindWorkspacePage';
-import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
-import { LoginPage } from '@/features/auth/LoginPage';
-import { SetPasswordPage } from '@/features/auth/SetPasswordPage';
-import { CheckEmailPage } from '@/features/signup/CheckEmailPage';
-import { SignupPage } from '@/features/signup/SignupPage';
-import { VerifyEmailPage } from '@/features/signup/VerifyEmailPage';
-import { TryDemoPage } from '@/features/demo/TryDemoPage';
-import { FeedPage } from '@/features/posts/FeedPage';
-import { PostPage } from '@/features/posts/PostPage';
-import { DirectoryPage } from '@/features/directory/DirectoryPage';
-import { ProfilePage } from '@/features/directory/ProfilePage';
-import { DepartmentsPage } from '@/features/departments/DepartmentsPage';
-import { DepartmentPage } from '@/features/departments/DepartmentPage';
-import { LeavePage } from '@/features/leave/LeavePage';
-import { RequestLeavePage } from '@/features/leave/RequestLeavePage';
-import { RequestPage } from '@/features/leave/RequestPage';
-import { ApprovalsPage } from '@/features/leave/ApprovalsPage';
-import { CalendarPage } from '@/features/leave/CalendarPage';
-import { TicketsPage } from '@/features/helpdesk/TicketsPage';
-import { NewTicketPage } from '@/features/helpdesk/NewTicketPage';
-import { TicketPage } from '@/features/helpdesk/TicketPage';
-import { DocumentsPage } from '@/features/documents/DocumentsPage';
-import { DocumentPage } from '@/features/documents/DocumentPage';
-import { DeleteAccountPage } from '@/features/account-deletion/DeleteAccountPage';
-import { MyProfilePage } from '@/features/profile/ProfilePage';
-import { HomePage } from '@/features/home/HomePage';
-import { GetStartedPage } from '@/features/get-started/GetStartedPage';
-import { NotificationsPage } from '@/features/notifications/NotificationsPage';
-import { SearchPage } from '@/features/search/SearchPage';
-import { StartPage } from '@/features/start/StartPage';
+import { FullPageLoading } from '@/components/layout/full-page-loading';
+import { RequireAdmin } from './admin-guards';
 import { RequireSession, WorkspaceIndex, WorkspaceRoot } from './guards';
 import { NotFoundPage, RouteErrorPage, WorkspaceNotFound } from './NotFoundPage';
 import { AppShell } from './shell/AppShell';
@@ -48,55 +19,285 @@ function SessionRoot() {
   );
 }
 
+/**
+ * A page loaded on first visit, so each area is its own chunk. `pick` names the export, which
+ * keeps the import path checked by the compiler.
+ */
+function page<M>(load: () => Promise<M>, pick: (module: M) => ComponentType) {
+  return async () => ({ Component: pick(await load()) });
+}
+
 /** Every page of the portal. Paths mirror the links the API puts in emails and notifications. */
 export const routes: RouteObject[] = [
   {
     element: <SessionRoot />,
     errorElement: <RouteErrorPage />,
+    hydrateFallbackElement: <FullPageLoading />,
     children: [
-      { path: '/', element: <StartPage /> },
-      { path: '/find-workspace', element: <FindWorkspacePage /> },
-      { path: '/signup', element: <SignupPage /> },
-      { path: '/signup/check-email', element: <CheckEmailPage /> },
-      { path: '/verify-email', element: <VerifyEmailPage /> },
-      { path: '/set-password', element: <SetPasswordPage /> },
-      { path: '/reset-password', element: <SetPasswordPage /> },
-      { path: '/try', element: <TryDemoPage /> },
-      { path: '/delete-account', element: <DeleteAccountPage /> },
+      {
+        path: '/',
+        lazy: page(
+          () => import('@/features/start/StartPage'),
+          (m) => m.StartPage,
+        ),
+      },
+      {
+        path: '/find-workspace',
+        lazy: page(
+          () => import('@/features/auth/FindWorkspacePage'),
+          (m) => m.FindWorkspacePage,
+        ),
+      },
+      {
+        path: '/signup',
+        lazy: page(
+          () => import('@/features/signup/SignupPage'),
+          (m) => m.SignupPage,
+        ),
+      },
+      {
+        path: '/signup/check-email',
+        lazy: page(
+          () => import('@/features/signup/CheckEmailPage'),
+          (m) => m.CheckEmailPage,
+        ),
+      },
+      {
+        path: '/verify-email',
+        lazy: page(
+          () => import('@/features/signup/VerifyEmailPage'),
+          (m) => m.VerifyEmailPage,
+        ),
+      },
+      {
+        path: '/set-password',
+        lazy: page(
+          () => import('@/features/auth/SetPasswordPage'),
+          (m) => m.SetPasswordPage,
+        ),
+      },
+      {
+        path: '/reset-password',
+        lazy: page(
+          () => import('@/features/auth/SetPasswordPage'),
+          (m) => m.SetPasswordPage,
+        ),
+      },
+      {
+        path: '/try',
+        lazy: page(
+          () => import('@/features/demo/TryDemoPage'),
+          (m) => m.TryDemoPage,
+        ),
+      },
+      {
+        path: '/delete-account',
+        lazy: page(
+          () => import('@/features/account-deletion/DeleteAccountPage'),
+          (m) => m.DeleteAccountPage,
+        ),
+      },
       {
         path: '/w/:slug',
         element: <WorkspaceRoot />,
         children: [
           { index: true, element: <WorkspaceIndex /> },
-          { path: 'login', element: <LoginPage /> },
-          { path: 'forgot-password', element: <ForgotPasswordPage /> },
+          {
+            path: 'login',
+            lazy: page(
+              () => import('@/features/auth/LoginPage'),
+              (m) => m.LoginPage,
+            ),
+          },
+          {
+            path: 'forgot-password',
+            lazy: page(
+              () => import('@/features/auth/ForgotPasswordPage'),
+              (m) => m.ForgotPasswordPage,
+            ),
+          },
           {
             element: <RequireSession />,
             children: [
               {
                 element: <AppShell />,
                 children: [
-                  { path: 'home', element: <HomePage /> },
-                  { path: 'get-started', element: <GetStartedPage /> },
-                  { path: 'posts', element: <FeedPage /> },
-                  { path: 'posts/:postId', element: <PostPage /> },
-                  { path: 'directory', element: <DirectoryPage /> },
-                  { path: 'directory/:userId', element: <ProfilePage /> },
-                  { path: 'departments', element: <DepartmentsPage /> },
-                  { path: 'departments/:deptSlug', element: <DepartmentPage /> },
-                  { path: 'leave', element: <LeavePage /> },
-                  { path: 'leave/new', element: <RequestLeavePage /> },
-                  { path: 'leave/requests/:requestId', element: <RequestPage /> },
-                  { path: 'leave/approvals', element: <ApprovalsPage /> },
-                  { path: 'leave/calendar', element: <CalendarPage /> },
-                  { path: 'helpdesk', element: <TicketsPage /> },
-                  { path: 'helpdesk/new', element: <NewTicketPage /> },
-                  { path: 'helpdesk/tickets/:ticketId', element: <TicketPage /> },
-                  { path: 'documents', element: <DocumentsPage /> },
-                  { path: 'documents/:documentId', element: <DocumentPage /> },
-                  { path: 'notifications', element: <NotificationsPage /> },
-                  { path: 'search', element: <SearchPage /> },
-                  { path: 'profile', element: <MyProfilePage /> },
+                  {
+                    path: 'home',
+                    lazy: page(
+                      () => import('@/features/home/HomePage'),
+                      (m) => m.HomePage,
+                    ),
+                  },
+                  {
+                    path: 'get-started',
+                    lazy: page(
+                      () => import('@/features/get-started/GetStartedPage'),
+                      (m) => m.GetStartedPage,
+                    ),
+                  },
+                  {
+                    path: 'posts',
+                    lazy: page(
+                      () => import('@/features/posts/FeedPage'),
+                      (m) => m.FeedPage,
+                    ),
+                  },
+                  {
+                    path: 'posts/:postId',
+                    lazy: page(
+                      () => import('@/features/posts/PostPage'),
+                      (m) => m.PostPage,
+                    ),
+                  },
+                  {
+                    path: 'directory',
+                    lazy: page(
+                      () => import('@/features/directory/DirectoryPage'),
+                      (m) => m.DirectoryPage,
+                    ),
+                  },
+                  {
+                    path: 'directory/:userId',
+                    lazy: page(
+                      () => import('@/features/directory/ProfilePage'),
+                      (m) => m.ProfilePage,
+                    ),
+                  },
+                  {
+                    path: 'departments',
+                    lazy: page(
+                      () => import('@/features/departments/DepartmentsPage'),
+                      (m) => m.DepartmentsPage,
+                    ),
+                  },
+                  {
+                    path: 'departments/:deptSlug',
+                    lazy: page(
+                      () => import('@/features/departments/DepartmentPage'),
+                      (m) => m.DepartmentPage,
+                    ),
+                  },
+                  {
+                    path: 'leave',
+                    lazy: page(
+                      () => import('@/features/leave/LeavePage'),
+                      (m) => m.LeavePage,
+                    ),
+                  },
+                  {
+                    path: 'leave/new',
+                    lazy: page(
+                      () => import('@/features/leave/RequestLeavePage'),
+                      (m) => m.RequestLeavePage,
+                    ),
+                  },
+                  {
+                    path: 'leave/requests/:requestId',
+                    lazy: page(
+                      () => import('@/features/leave/RequestPage'),
+                      (m) => m.RequestPage,
+                    ),
+                  },
+                  {
+                    path: 'leave/approvals',
+                    lazy: page(
+                      () => import('@/features/leave/ApprovalsPage'),
+                      (m) => m.ApprovalsPage,
+                    ),
+                  },
+                  {
+                    path: 'leave/calendar',
+                    lazy: page(
+                      () => import('@/features/leave/CalendarPage'),
+                      (m) => m.CalendarPage,
+                    ),
+                  },
+                  {
+                    path: 'helpdesk',
+                    lazy: page(
+                      () => import('@/features/helpdesk/TicketsPage'),
+                      (m) => m.TicketsPage,
+                    ),
+                  },
+                  {
+                    path: 'helpdesk/new',
+                    lazy: page(
+                      () => import('@/features/helpdesk/NewTicketPage'),
+                      (m) => m.NewTicketPage,
+                    ),
+                  },
+                  {
+                    path: 'helpdesk/tickets/:ticketId',
+                    lazy: page(
+                      () => import('@/features/helpdesk/TicketPage'),
+                      (m) => m.TicketPage,
+                    ),
+                  },
+                  {
+                    path: 'documents',
+                    lazy: page(
+                      () => import('@/features/documents/DocumentsPage'),
+                      (m) => m.DocumentsPage,
+                    ),
+                  },
+                  {
+                    path: 'documents/:documentId',
+                    lazy: page(
+                      () => import('@/features/documents/DocumentPage'),
+                      (m) => m.DocumentPage,
+                    ),
+                  },
+                  {
+                    path: 'notifications',
+                    lazy: page(
+                      () => import('@/features/notifications/NotificationsPage'),
+                      (m) => m.NotificationsPage,
+                    ),
+                  },
+                  {
+                    path: 'search',
+                    lazy: page(
+                      () => import('@/features/search/SearchPage'),
+                      (m) => m.SearchPage,
+                    ),
+                  },
+                  {
+                    path: 'profile',
+                    lazy: page(
+                      () => import('@/features/profile/ProfilePage'),
+                      (m) => m.MyProfilePage,
+                    ),
+                  },
+                  {
+                    path: 'admin',
+                    element: <RequireAdmin />,
+                    children: [
+                      {
+                        lazy: page(
+                          () => import('@/features/admin-dashboard/AdminLayout'),
+                          (m) => m.AdminLayout,
+                        ),
+                        children: [
+                          {
+                            index: true,
+                            lazy: page(
+                              () => import('@/features/admin-dashboard/AdminDashboardPage'),
+                              (m) => m.AdminDashboardPage,
+                            ),
+                          },
+                          {
+                            path: 'settings',
+                            lazy: page(
+                              () => import('@/features/admin-settings/SettingsPage'),
+                              (m) => m.SettingsPage,
+                            ),
+                          },
+                          { path: '*', element: <WorkspaceNotFound /> },
+                        ],
+                      },
+                    ],
+                  },
                   { path: '*', element: <WorkspaceNotFound /> },
                 ],
               },

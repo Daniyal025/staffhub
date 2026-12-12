@@ -41,6 +41,7 @@
     "@hookform/resolvers": "^7.0.12",
     "@marsidev/react-turnstile": "^1.7.0",
     "@tanstack/react-query": "^5.108.7",
+    "@tanstack/react-table": "^8.21.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
@@ -52,6 +53,7 @@
     "react-hook-form": "^7.93.0",
     "react-markdown": "^10.1.0",
     "react-router": "^8.5.3",
+    "recharts": "^3.11.3",
     "tailwind-merge": "^3.7.3",
     "zod": "^4.6.7"
   }

@@ -1,8 +1,8 @@
 import { CircleAlert } from 'lucide-react';
 import { messageFor } from '@/api/messages';
 
-/** A failed submit, said above the form and announced to screen readers. */
-/** message replaces the error's own wording, such as field problems with no field to show them. */
+/**
+ * A failed submit, said above the form and announced to screen readers. message replaces the error's own wording, such as field problems with no field to show them. */
 export function FormError({ error, message }: { error: unknown; message?: string }) {
   if (!error) return null;
   return (

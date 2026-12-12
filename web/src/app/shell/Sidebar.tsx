@@ -1,4 +1,13 @@
 import {
+  ChartColumn,
+  FolderCog,
+  Headset,
+  ScrollText,
+  Settings,
+  UserCog,
+  Megaphone,
+  CalendarCog,
+  Network,
   Building2,
   CalendarDays,
   FileText,
@@ -23,6 +32,18 @@ const ITEMS: { to: string; label: string; icon: LucideIcon }[] = [
   { to: 'leave', label: 'Leave', icon: CalendarDays },
   { to: 'helpdesk', label: 'Helpdesk', icon: LifeBuoy },
   { to: 'documents', label: 'Documents', icon: FileText },
+];
+
+const ADMIN_ITEMS: { to: string; label: string; icon: LucideIcon; end?: boolean }[] = [
+  { to: 'admin', label: 'Overview', icon: ChartColumn, end: true },
+  { to: 'admin/users', label: 'Users', icon: UserCog },
+  { to: 'admin/departments', label: 'Departments', icon: Network },
+  { to: 'admin/posts', label: 'Posts', icon: Megaphone },
+  { to: 'admin/leave', label: 'Leave', icon: CalendarCog },
+  { to: 'admin/helpdesk', label: 'Helpdesk', icon: Headset },
+  { to: 'admin/documents', label: 'Documents', icon: FolderCog },
+  { to: 'admin/audit-log', label: 'Audit log', icon: ScrollText },
+  { to: 'admin/settings', label: 'Settings', icon: Settings },
 ];
 
 const linkClasses = ({ isActive }: { isActive: boolean }) =>
@@ -81,6 +102,25 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           </NavLink>
         ) : null}
       </nav>
+      {isAdmin ? (
+        <nav aria-labelledby="admin-nav" className="flex flex-col gap-1">
+          <h2 id="admin-nav" className="px-3 text-sm font-semibold text-ink-muted">
+            Admin
+          </h2>
+          {ADMIN_ITEMS.map(({ to, label, icon: Icon, end }) => (
+            <NavLink
+              key={to}
+              to={`${base}/${to}`}
+              end={end}
+              className={linkClasses}
+              onClick={onNavigate}
+            >
+              <Icon aria-hidden="true" className="size-5 shrink-0" />
+              {label}
+            </NavLink>
+          ))}
+        </nav>
+      ) : null}
     </div>
   );
 }

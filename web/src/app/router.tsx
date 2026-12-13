@@ -287,6 +287,27 @@ export const routes: RouteObject[] = [
                             ),
                           },
                           {
+                            path: 'users',
+                            lazy: page(
+                              () => import('@/features/admin-users/UsersPage'),
+                              (m) => m.UsersPage,
+                            ),
+                          },
+                          {
+                            path: 'users/import',
+                            lazy: page(
+                              () => import('@/features/admin-users/ImportPage'),
+                              (m) => m.ImportPage,
+                            ),
+                          },
+                          {
+                            path: 'users/:userId',
+                            lazy: page(
+                              () => import('@/features/admin-users/UserPage'),
+                              (m) => m.UserPage,
+                            ),
+                          },
+                          {
                             path: 'settings',
                             lazy: page(
                               () => import('@/features/admin-settings/SettingsPage'),

@@ -951,6 +951,135 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/organization/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the workspace logo
+         * @description Owner only. Send one PNG, JPEG or WebP image of at most 2 MB (1 MB in a demo workspace) in the `logo` field. The type is detected from the file bytes. Replaces any existing logo; logos do not count towards the storage quota.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": components["schemas"]["LogoUpload"];
+                };
+            };
+            responses: {
+                /** @description The organisation with its new logo link */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Organization"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not authenticated or session invalid */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Payload too large */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Unsupported file type */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /**
+         * Remove the workspace logo
+         * @description Owner only. Succeeds even when no logo is set.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The organisation without a logo */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Organization"];
+                    };
+                };
+                /** @description Not authenticated or session invalid */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/departments": {
         parameters: {
             query?: never;
@@ -9439,6 +9568,8 @@ export interface components {
              * @description When a demo workspace closes; null for a real workspace
              */
             expiresAt: string | null;
+            /** @description Signed, expiring link to the workspace logo; null when none is set */
+            logoUrl: string | null;
             /** Format: date-time */
             deletionRequestedAt: string | null;
             /**
@@ -9467,6 +9598,13 @@ export interface components {
         WorkspaceDeletionCancelled: {
             /** @enum {string} */
             status: "active";
+        };
+        LogoUpload: {
+            /**
+             * Format: binary
+             * @description PNG, JPEG or WebP image, at most 2 MB. The type is checked from the bytes.
+             */
+            logo: string;
         };
         DepartmentList: {
             items: components["schemas"]["Department"][];

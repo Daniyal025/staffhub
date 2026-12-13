@@ -10,6 +10,7 @@ import { FixedClock } from '../../src/lib/clock';
 import type { Role } from '../../src/lib/tokens';
 import { meResponse } from '../../src/modules/auth/auth.schemas';
 import { auditLogPageSchema } from '../../src/modules/audit/audit.schemas';
+import { organizationSchema } from '../../src/modules/organization/organization.schemas';
 import {
   adminDashboardSchema,
   employeeDashboardSchema,
@@ -128,6 +129,7 @@ const ENTRIES: ContractEntry[] = [
     as: 'admin',
     schema: ticketPageSchema,
   },
+  { name: 'organization', path: '/api/v1/organization', schema: organizationSchema },
   { name: 'dashboard', path: '/api/v1/dashboard', schema: employeeDashboardSchema },
   {
     name: 'admin-dashboard',

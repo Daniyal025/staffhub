@@ -26,6 +26,7 @@ export const CONTRACT_PATHS = {
   'helpdesk-events': '/api/v1/helpdesk/tickets/:ticketId/events',
   'helpdesk-attachments': '/api/v1/helpdesk/tickets/:ticketId/attachments',
   'admin-helpdesk-queue': '/api/v1/admin/helpdesk/tickets',
+  organization: '/api/v1/organization',
   dashboard: '/api/v1/dashboard',
   'admin-dashboard': '/api/v1/admin/dashboard',
   'admin-audit-log': '/api/v1/admin/audit-log',

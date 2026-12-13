@@ -1,0 +1,12 @@
+{
+  "id": "00000000-0000-4000-8000-000000000001",
+  "slug": "test-org",
+  "name": "Test Organisation",
+  "template": "company",
+  "status": "active",
+  "isSandbox": false,
+  "expiresAt": null,
+  "logoUrl": null,
+  "deletionRequestedAt": null,
+  "deletionScheduledFor": null
+}

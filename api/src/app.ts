@@ -111,7 +111,12 @@ export function createApp(deps: AppDeps): Express {
 
   app.use('/api/v1/auth', createPasswordTokensRouter({ env, db, clock: deps.clock }));
 
-  const organization = createOrganizationService({ db, clock: deps.clock });
+  const organization = createOrganizationService({
+    db,
+    clock: deps.clock,
+    storage: deps.storage,
+    logger,
+  });
   app.use(
     '/api/v1/organization',
     createOrganizationRouter({ env, db, clock: deps.clock, service: organization }),

@@ -308,6 +308,20 @@ export const routes: RouteObject[] = [
                             ),
                           },
                           {
+                            path: 'departments',
+                            lazy: page(
+                              () => import('@/features/admin-departments/DepartmentsAdminPage'),
+                              (m) => m.DepartmentsAdminPage,
+                            ),
+                          },
+                          {
+                            path: 'departments/:deptSlug',
+                            lazy: page(
+                              () => import('@/features/admin-departments/DepartmentAdminPage'),
+                              (m) => m.DepartmentAdminPage,
+                            ),
+                          },
+                          {
                             path: 'settings',
                             lazy: page(
                               () => import('@/features/admin-settings/SettingsPage'),

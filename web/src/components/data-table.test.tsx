@@ -1,4 +1,5 @@
 import { render, screen, within } from '@testing-library/react';
+import { useState } from 'react';
 import userEvent from '@testing-library/user-event';
 import type { ColumnDef } from '@tanstack/react-table';
 import { DataTable } from './data-table';
@@ -51,5 +52,38 @@ describe('DataTable', () => {
     );
     await userEvent.click(screen.getByRole('button', { name: 'Next page' }));
     expect(onPage).toHaveBeenCalledWith(2);
+  });
+
+  it('keeps what is inside a cell when the page re-renders with freshly built columns', async () => {
+    function Page() {
+      const [count, setCount] = useState(0);
+      // Columns built during render, as the admin pages do.
+      const inline: ColumnDef<Row>[] = [
+        { header: 'Name', accessorKey: 'name' },
+        { id: 'note', header: 'Note', cell: () => <input aria-label="Note" /> },
+      ];
+      return (
+        <>
+          <button
+            onClick={() => {
+              setCount(count + 1);
+            }}
+          >
+            Re-render {count}
+          </button>
+          <DataTable
+            caption="People"
+            columns={inline}
+            data={[{ name: 'Sam', team: 'IT' }]}
+            empty=""
+          />
+        </>
+      );
+    }
+    render(<Page />);
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText('Note'), 'kept');
+    await user.click(screen.getByRole('button', { name: /Re-render/ }));
+    expect(screen.getByLabelText('Note')).toHaveValue('kept');
   });
 });

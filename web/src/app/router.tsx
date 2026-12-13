@@ -350,6 +350,34 @@ export const routes: RouteObject[] = [
                             ),
                           },
                           {
+                            path: 'leave',
+                            lazy: page(
+                              () => import('@/features/admin-leave/LeaveAdminPage'),
+                              (m) => m.LeaveAdminPage,
+                            ),
+                          },
+                          {
+                            path: 'leave/types',
+                            lazy: page(
+                              () => import('@/features/admin-leave/TypesPage'),
+                              (m) => m.TypesPage,
+                            ),
+                          },
+                          {
+                            path: 'leave/holidays',
+                            lazy: page(
+                              () => import('@/features/admin-leave/HolidaysPage'),
+                              (m) => m.HolidaysPage,
+                            ),
+                          },
+                          {
+                            path: 'leave/entitlements',
+                            lazy: page(
+                              () => import('@/features/admin-leave/EntitlementsPage'),
+                              (m) => m.EntitlementsPage,
+                            ),
+                          },
+                          {
                             path: 'settings',
                             lazy: page(
                               () => import('@/features/admin-settings/SettingsPage'),

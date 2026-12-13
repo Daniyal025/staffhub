@@ -1,4 +1,4 @@
-import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
+import { getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
 import type { ReactNode } from 'react';
 import { Pagination } from './pagination';
 
@@ -7,6 +7,15 @@ export interface TablePage {
   pageSize: number;
   total: number;
   onPage: (page: number) => void;
+}
+
+/**
+ * Renders a header or cell definition by calling it. TanStack's flexRender mounts a function as a
+ * component, so columns rebuilt on each render would remount every cell and close any dialog
+ * open inside one.
+ */
+function render<C>(definition: ((context: C) => ReactNode) | ReactNode, context: C): ReactNode {
+  return typeof definition === 'function' ? definition(context) : definition;
 }
 
 /**
@@ -49,7 +58,7 @@ export function DataTable<T>({
                   <th key={header.id} scope="col" className="px-4 py-3 font-semibold">
                     {header.isPlaceholder
                       ? null
-                      : flexRender(header.column.columnDef.header, header.getContext())}
+                      : render(header.column.columnDef.header, header.getContext())}
                   </th>
                 ))}
               </tr>
@@ -60,7 +69,7 @@ export function DataTable<T>({
               <tr key={row.id} className="border-b border-line last:border-0">
                 {row.getVisibleCells().map((cell) => (
                   <td key={cell.id} className="px-4 py-3 align-middle">
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    {render(cell.column.columnDef.cell, cell.getContext())}
                   </td>
                 ))}
               </tr>

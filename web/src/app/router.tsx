@@ -378,6 +378,20 @@ export const routes: RouteObject[] = [
                             ),
                           },
                           {
+                            path: 'helpdesk',
+                            lazy: page(
+                              () => import('@/features/admin-helpdesk/QueuePage'),
+                              (m) => m.QueuePage,
+                            ),
+                          },
+                          {
+                            path: 'helpdesk/categories',
+                            lazy: page(
+                              () => import('@/features/admin-helpdesk/CategoriesPage'),
+                              (m) => m.CategoriesPage,
+                            ),
+                          },
+                          {
                             path: 'settings',
                             lazy: page(
                               () => import('@/features/admin-settings/SettingsPage'),

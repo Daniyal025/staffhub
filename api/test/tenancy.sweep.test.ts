@@ -62,6 +62,16 @@ const VALID_BODIES: Record<string, Record<string, unknown> | null> = {
     departmentId: B_REF,
     managerId: B_REF,
   },
+  'POST /api/v1/admin/users/import': {
+    users: [
+      {
+        email: 'sweep-row@staffhub.test',
+        fullName: 'Sweep Row',
+        departmentId: B_REF,
+        managerId: B_REF,
+      },
+    ],
+  },
   'PATCH /api/v1/admin/users/{id}': { jobTitle: 'Changed by the sweep' },
   'POST /api/v1/admin/users/{id}/deactivate': null,
   'POST /api/v1/admin/users/{id}/reactivate': null,
@@ -558,6 +568,14 @@ async function call(
  * holding valid A ids, so a required field is never missing), then all together.
  */
 function bodiesWithBravoIds(body: Record<string, unknown>): Record<string, unknown>[] {
+  // A batch body (one row in a list, such as an invite import) is swept through its row.
+  const batch = Object.entries(body).find(
+    ([, value]) => Array.isArray(value) && value.length === 1 && typeof value[0] === 'object',
+  );
+  if (batch) {
+    const [key, [row]] = batch as [string, [Record<string, unknown>]];
+    return bodiesWithBravoIds(row).map((variant) => ({ ...body, [key]: [variant] }));
+  }
   const fields = Object.keys(body).filter((f) => f in ID_FIELDS);
   const idsOf = (field: string): string[] => {
     const kind = ID_FIELDS[field];

@@ -322,6 +322,34 @@ export const routes: RouteObject[] = [
                             ),
                           },
                           {
+                            path: 'posts',
+                            lazy: page(
+                              () => import('@/features/admin-posts/PostsAdminPage'),
+                              (m) => m.PostsAdminPage,
+                            ),
+                          },
+                          {
+                            path: 'posts/new',
+                            lazy: page(
+                              () => import('@/features/admin-posts/PostEditorPage'),
+                              (m) => m.PostEditorPage,
+                            ),
+                          },
+                          {
+                            path: 'posts/:postId',
+                            lazy: page(
+                              () => import('@/features/admin-posts/PostEditorPage'),
+                              (m) => m.PostEditorPage,
+                            ),
+                          },
+                          {
+                            path: 'posts/:postId/reads',
+                            lazy: page(
+                              () => import('@/features/admin-posts/ReadsPage'),
+                              (m) => m.ReadsPage,
+                            ),
+                          },
+                          {
                             path: 'settings',
                             lazy: page(
                               () => import('@/features/admin-settings/SettingsPage'),

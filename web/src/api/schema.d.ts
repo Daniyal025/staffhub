@@ -2287,6 +2287,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/users/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Invite a batch of people
+         * @description Invites 1 to 100 people in one all-or-nothing request: if any row fails, nobody is invited. Room for every row is checked once against the active-user limit (422 USER_LIMIT_REACHED) and the daily invitation limit (429 INVITE_LIMIT_REACHED). Problems point at their row, such as users.2.email for an email listed twice (400) or already in use (409 EMAIL_TAKEN). Each person gets the same invitation email as a single invite.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ImportAdminUsersRequest"];
+                };
+            };
+            responses: {
+                /** @description Everyone was invited */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImportAdminUsersResult"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not authenticated or session invalid */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Business rule violated */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Too many requests */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/directory": {
         parameters: {
             query?: never;
@@ -9732,6 +9829,13 @@ export interface components {
             role?: "employee" | "admin";
             /** Format: date */
             hiredOn?: string | null;
+        };
+        ImportAdminUsersResult: {
+            /** @description The invited people, in input order */
+            created: components["schemas"]["AdminUser"][];
+        };
+        ImportAdminUsersRequest: {
+            users: components["schemas"]["CreateAdminUserRequest"][];
         };
         DirectoryPage: {
             items: components["schemas"]["DirectoryEntry"][];

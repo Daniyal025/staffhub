@@ -30,17 +30,25 @@ import {
 } from '../../src/modules/helpdesk/helpdesk.schemas';
 import {
   calendarSchema,
+  entitlementPageSchema,
   holidayListSchema,
   leaveBalancesSchema,
   leaveRequestPageSchema,
   leaveRequestSchema,
+  leaveTypeListSchema,
   leaveTypeRefListSchema,
 } from '../../src/modules/leave/leave.schemas';
+import { folderListSchema } from '../../src/modules/documents/documents.schemas';
+import { adminUserPageSchema } from '../../src/modules/users/admin-users.schemas';
 import {
   notificationPageSchema,
   unreadCountSchema,
 } from '../../src/modules/notifications/notifications.schemas';
-import { feedPageSchema, feedPostDetailSchema } from '../../src/modules/posts/posts.schemas';
+import {
+  adminPostPageSchema,
+  feedPageSchema,
+  feedPostDetailSchema,
+} from '../../src/modules/posts/posts.schemas';
 import { searchResultsSchema } from '../../src/modules/search/search.schemas';
 import { DEMO_ADMIN_EMAIL, DEMO_EMPLOYEE_EMAIL } from '../../src/platform/demo-data/people';
 import {
@@ -136,6 +144,27 @@ const ENTRIES: ContractEntry[] = [
     path: '/api/v1/admin/dashboard',
     as: 'admin',
     schema: adminDashboardSchema,
+  },
+  { name: 'admin-users', path: '/api/v1/admin/users', as: 'admin', schema: adminUserPageSchema },
+  { name: 'admin-posts', path: '/api/v1/admin/posts', as: 'admin', schema: adminPostPageSchema },
+  {
+    name: 'admin-leave-types',
+    path: '/api/v1/admin/leave/types',
+    as: 'admin',
+    schema: leaveTypeListSchema,
+  },
+  {
+    name: 'admin-entitlements',
+    path: '/api/v1/admin/leave/entitlements',
+    as: 'admin',
+    schema: entitlementPageSchema,
+  },
+  // No admin-only folder list exists: admins read the same route and see every folder.
+  {
+    name: 'admin-folders',
+    path: '/api/v1/documents/folders',
+    as: 'admin',
+    schema: folderListSchema,
   },
   {
     name: 'admin-audit-log',

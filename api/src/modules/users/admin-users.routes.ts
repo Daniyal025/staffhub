@@ -9,10 +9,12 @@ import {
   adminUserIdParams,
   createAdminUserBody,
   exportAdminUsersQuery,
+  importAdminUsersBody,
   listAdminUsersQuery,
   updateAdminUserBody,
   type CreateAdminUserBody,
   type ExportAdminUsersQuery,
+  type ImportAdminUsersBody,
   type ListAdminUsersQuery,
   type UpdateAdminUserBody,
 } from './admin-users.schemas';
@@ -39,6 +41,11 @@ export function createAdminUsersRouter({ env, db, clock, service }: Deps): Route
 
   router.post('/', validate({ body: createAdminUserBody }), async (req, res) => {
     res.status(201).json(await service.create(actorOf(req), req.body as CreateAdminUserBody));
+  });
+
+  router.post('/import', validate({ body: importAdminUsersBody }), async (req, res) => {
+    const { users } = req.body as ImportAdminUsersBody;
+    res.status(201).json({ created: await service.importInvites(actorOf(req), users) });
   });
 
   // Fixed-path routes must be registered above the /:id routes.

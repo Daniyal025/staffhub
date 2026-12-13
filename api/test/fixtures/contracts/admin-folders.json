@@ -1,0 +1,42 @@
+{
+  "items": [
+    {
+      "id": "269570ef-3037-40cf-bfe5-72338c763d59",
+      "name": "HR policies",
+      "parentId": "0198a247-ccbd-46d7-9569-84f9e907de29",
+      "department": null,
+      "documentCount": 2,
+      "createdAt": "2026-12-09T09:00:00.000Z"
+    },
+    {
+      "id": "f3f2331e-d091-4a54-8a17-1bdce97c6118",
+      "name": "IT guides",
+      "parentId": null,
+      "department": {
+        "id": "e6249845-b9e3-4d2d-aa4f-0e19a48eb002",
+        "name": "IT Services"
+      },
+      "documentCount": 2,
+      "createdAt": "2026-12-09T09:00:00.000Z"
+    },
+    {
+      "id": "79e06339-7a12-43cd-9d79-c345f1856d19",
+      "name": "People & Culture forms",
+      "parentId": null,
+      "department": {
+        "id": "047660a4-68b8-4a23-833a-8bbaff4b1116",
+        "name": "People & Culture"
+      },
+      "documentCount": 1,
+      "createdAt": "2026-12-09T09:00:00.000Z"
+    },
+    {
+      "id": "0198a247-ccbd-46d7-9569-84f9e907de29",
+      "name": "Policies",
+      "parentId": null,
+      "department": null,
+      "documentCount": 1,
+      "createdAt": "2026-12-09T09:00:00.000Z"
+    }
+  ]
+}

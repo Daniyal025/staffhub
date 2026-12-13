@@ -30,6 +30,11 @@ export const CONTRACT_PATHS = {
   dashboard: '/api/v1/dashboard',
   'admin-dashboard': '/api/v1/admin/dashboard',
   'admin-audit-log': '/api/v1/admin/audit-log',
+  'admin-users': '/api/v1/admin/users',
+  'admin-posts': '/api/v1/admin/posts',
+  'admin-leave-types': '/api/v1/admin/leave/types',
+  'admin-entitlements': '/api/v1/admin/leave/entitlements',
+  'admin-folders': '/api/v1/documents/folders',
   search: '/api/v1/search',
 } as const;
 

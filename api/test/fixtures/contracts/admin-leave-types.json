@@ -1,0 +1,49 @@
+{
+  "items": [
+    {
+      "id": "583c47af-b916-435d-aefd-ee1d09cecd15",
+      "name": "Annual",
+      "defaultDays": 20,
+      "tracksBalance": true,
+      "isPaid": true,
+      "colour": "#2563EB",
+      "isActive": true
+    },
+    {
+      "id": "5620d346-d754-4747-a3c4-0ccfc2df91c4",
+      "name": "Casual",
+      "defaultDays": 5,
+      "tracksBalance": true,
+      "isPaid": true,
+      "colour": "#16A34A",
+      "isActive": true
+    },
+    {
+      "id": "4736f89e-1a25-4831-a239-543689da2975",
+      "name": "Sick",
+      "defaultDays": 10,
+      "tracksBalance": true,
+      "isPaid": true,
+      "colour": "#DC2626",
+      "isActive": true
+    },
+    {
+      "id": "f037552b-6fd6-4bea-b79c-185884f2bd7c",
+      "name": "Study",
+      "defaultDays": 5,
+      "tracksBalance": true,
+      "isPaid": true,
+      "colour": "#9333EA",
+      "isActive": true
+    },
+    {
+      "id": "64f7e7a5-7db8-423a-9d31-3750a1968be2",
+      "name": "Unpaid",
+      "defaultDays": 0,
+      "tracksBalance": false,
+      "isPaid": false,
+      "colour": "#6B7280",
+      "isActive": true
+    }
+  ]
+}

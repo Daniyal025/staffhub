@@ -399,6 +399,13 @@ export const routes: RouteObject[] = [
                             ),
                           },
                           {
+                            path: 'audit-log',
+                            lazy: page(
+                              () => import('@/features/admin-audit/AuditLogPage'),
+                              (m) => m.AuditLogPage,
+                            ),
+                          },
+                          {
                             path: 'settings',
                             lazy: page(
                               () => import('@/features/admin-settings/SettingsPage'),

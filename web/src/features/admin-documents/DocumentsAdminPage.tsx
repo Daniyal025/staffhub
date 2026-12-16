@@ -7,6 +7,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
 import { fileSize } from '@/components/file-upload';
+import { Meter } from '@/components/meter';
 import { Pagination } from '@/components/pagination';
 import { Button } from '@/components/ui/button';
 import { LoadingRows } from '@/components/ui/skeleton';
@@ -23,17 +24,14 @@ function StorageUse() {
   const dashboard = useAdminDashboard();
   const storage = dashboard.data?.storage;
   if (!storage) return null;
-  const share = storage.quotaBytes > 0 ? Math.min(1, storage.usedBytes / storage.quotaBytes) : 0;
   return (
-    <div className="flex min-w-48 flex-col gap-1.5">
-      <span className="text-sm">{`${fileSize(storage.usedBytes)} of ${fileSize(storage.quotaBytes)} used`}</span>
-      <div aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-ink/10">
-        <div
-          className={share >= 0.9 ? 'h-full bg-danger' : 'h-full bg-primary'}
-          style={{ width: `${String(Math.round(share * 100))}%` }}
-        />
-      </div>
-    </div>
+    <Meter
+      label="Storage"
+      value={storage.usedBytes}
+      max={storage.quotaBytes}
+      text={`${fileSize(storage.usedBytes)} of ${fileSize(storage.quotaBytes)} used`}
+      className="min-w-48"
+    />
   );
 }
 

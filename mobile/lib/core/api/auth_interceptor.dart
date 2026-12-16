@@ -1,0 +1,84 @@
+import 'package:dio/dio.dart';
+import 'package:staffhub_mobile/core/api/failure_from_error.dart';
+import 'package:staffhub_mobile/core/api/session_end_reason.dart';
+import 'package:staffhub_mobile/core/result/failure.dart';
+import 'package:staffhub_mobile/core/result/result.dart';
+
+/// Adds the access token, refreshes it once on a 401 and retries, and ends
+/// the session when the workspace or account closes.
+class AuthInterceptor extends Interceptor {
+  new({
+    required this.accessToken,
+    required this.refresh,
+    required this.onSessionEnded,
+    required this.retry,
+  });
+
+  static const _sentToken = 'staffhub.sentToken';
+  static const _retried = 'staffhub.retried';
+
+  final String? Function() accessToken;
+  final Future<Result<String, Failure>> Function() refresh;
+  final void Function(SessionEndReason reason) onSessionEnded;
+
+  /// The dio that re-sends a request after a refresh.
+  final Dio retry;
+
+  @override
+  void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+    final token = accessToken();
+    if (token != null) {
+      options.headers['Authorization'] = 'Bearer $token';
+      options.extra[_sentToken] = true;
+    }
+    handler.next(options);
+  }
+
+  @override
+  Future<void> onError(
+    DioException err,
+    ErrorInterceptorHandler handler,
+  ) async {
+    final options = err.requestOptions;
+    final status = err.response?.statusCode;
+    final failure = failureFromError(err);
+    if (status == 403 && failure is ApiFailure) {
+      final reason = SessionEndReason.fromCode(failure.code);
+      if (reason != null) onSessionEnded(reason);
+      return handler.next(err);
+    }
+    if (status != 401 ||
+        options.extra[_sentToken] != true ||
+        _isSessionRoute(options.uri.path)) {
+      return handler.next(err);
+    }
+    if (options.extra[_retried] == true) {
+      onSessionEnded(SessionEndReason.expired);
+      return handler.next(err);
+    }
+    switch (await refresh()) {
+      case Ok():
+        options.extra[_retried] = true;
+        try {
+          handler.resolve(await retry.fetch<Object?>(options));
+        } on DioException catch (retryError) {
+          handler.next(retryError);
+        }
+      case Err(failure: NetworkFailure()):
+        handler.next(
+          DioException(
+            requestOptions: options,
+            type: DioExceptionType.connectionError,
+          ),
+        );
+      case Err(failure: ApiFailure()):
+        onSessionEnded(SessionEndReason.expired);
+        handler.next(err);
+      case Err(failure: UnexpectedFailure()):
+        handler.next(err);
+    }
+  }
+
+  static bool _isSessionRoute(String path) =>
+      path.startsWith('/api/v1/auth/') && path != '/api/v1/auth/me';
+}

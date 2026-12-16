@@ -171,6 +171,16 @@ An announcement published now notifies its audience at once. A scheduled one is 
 - The abuse report form, which needs a Turnstile token.
 - The public website.
 
+## Run the mobile app
+
+The Flutter app in `mobile/` covers workspace entry and sign-in, "Try a demo", home, news with acknowledgements, the staff directory, notifications and your profile (appearance, sign out everywhere, delete account). With the API and the portal running, from `mobile/`:
+
+```powershell
+flutter run -d chrome --web-port 5180 --dart-define=API_URL=http://localhost:4000 --dart-define=PORTAL_URL=http://localhost:5173
+```
+
+[`mobile/README.md`](mobile/README.md) has the details: the CORS origin to add, running on an Android emulator, and the app's checks.
+
 ## Tests and checks
 
 ```bash

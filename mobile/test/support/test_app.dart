@@ -9,6 +9,7 @@ import 'package:staffhub_mobile/core/api/api_providers.dart';
 import 'package:staffhub_mobile/core/api/session_hooks.dart';
 import 'package:staffhub_mobile/core/config/app_config.dart';
 import 'package:staffhub_mobile/core/state/no_retry.dart';
+import 'package:staffhub_mobile/core/storage/theme_prefs.dart';
 import 'package:staffhub_mobile/core/storage/token_store.dart';
 import 'package:staffhub_mobile/core/storage/workspace_prefs.dart';
 import 'package:staffhub_mobile/features/auth/auth_controller.dart';
@@ -32,6 +33,7 @@ Future<FakeAuthController> pumpStaffHub(
   MemoryWorkspacePrefs? workspaces,
   FakeAdapter? adapter,
   MemoryTokenStore? tokens,
+  MemoryThemePrefs? theme,
   List<Override> overrides = const [],
 }) async {
   final controller = FakeAuthController(auth);
@@ -47,6 +49,7 @@ Future<FakeAuthController> pumpStaffHub(
         ),
         demoSessionStoreProvider.overrideWithValue(MemoryDemoSessionStore()),
         tokenStoreProvider.overrideWithValue(tokens ?? MemoryTokenStore()),
+        themePrefsProvider.overrideWithValue(theme ?? MemoryThemePrefs()),
         bareDioProvider.overrideWithValue(fakeDio(http)),
         apiDioProvider.overrideWithValue(fakeDio(http)),
         sessionHooksProvider.overrideWith(AuthSessionHooks.new),

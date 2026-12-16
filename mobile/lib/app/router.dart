@@ -16,9 +16,10 @@ import 'package:staffhub_mobile/features/demo/ui/demo_screen.dart';
 import 'package:staffhub_mobile/features/directory/ui/directory_screen.dart';
 import 'package:staffhub_mobile/features/directory/ui/person_screen.dart';
 import 'package:staffhub_mobile/features/home/ui/home_screen.dart';
+import 'package:staffhub_mobile/features/notifications/ui/notifications_screen.dart';
 import 'package:staffhub_mobile/features/posts/ui/news_screen.dart';
 import 'package:staffhub_mobile/features/posts/ui/post_screen.dart';
-import 'package:staffhub_mobile/l10n/gen/app_localizations.dart';
+import 'package:staffhub_mobile/features/profile/ui/profile_screen.dart';
 
 /// Where [auth] sends someone who asked for [path], or null to stay.
 Future<String?> redirectFor({
@@ -120,11 +121,8 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
         ],
       ),
-      _route(
-        Routes.notifications,
-        (_) => const _Placeholder(Routes.notifications),
-      ),
-      _route(Routes.profile, (_) => const _Placeholder(Routes.profile)),
+      _route(Routes.notifications, (_) => const NotificationsScreen()),
+      _route(Routes.profile, (_) => const ProfileScreen()),
     ],
   );
   ref.onDispose(() {
@@ -133,16 +131,3 @@ final routerProvider = Provider<GoRouter>((ref) {
   });
   return router;
 });
-
-/// Stands in for a screen a later task builds.
-class _Placeholder extends StatelessWidget {
-  const new(this.path);
-
-  final String path;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(AppLocalizations.of(context).appTitle)),
-    body: Center(child: Text(path)),
-  );
-}

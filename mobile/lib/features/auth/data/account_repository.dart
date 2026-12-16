@@ -14,6 +14,11 @@ class AccountRepository {
   /// Ends every session of this person, on every device.
   Future<Result<void, Failure>> signOutEverywhere() =>
       guard(() => _dio.post<void>('/api/v1/auth/logout-all'));
+
+  /// Deletes this person's account; [password] confirms it is them.
+  Future<Result<void, Failure>> deleteAccount(String password) => guard(
+    () => _dio.delete<void>('/api/v1/me', data: {'password': password}),
+  );
 }
 
 final accountRepositoryProvider = Provider<AccountRepository>(

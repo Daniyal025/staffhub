@@ -1,4 +1,5 @@
 import 'package:staffhub_mobile/core/clock/clock.dart';
+import 'package:staffhub_mobile/core/storage/theme_prefs.dart';
 import 'package:staffhub_mobile/core/storage/token_store.dart';
 import 'package:staffhub_mobile/core/storage/workspace_prefs.dart';
 
@@ -81,4 +82,16 @@ class FixedClock implements Clock {
 
   @override
   DateTime now() => time;
+}
+
+class MemoryThemePrefs implements ThemePrefs {
+  new([this.choice = AppThemeChoice.system]);
+
+  AppThemeChoice choice;
+
+  @override
+  AppThemeChoice read() => choice;
+
+  @override
+  Future<void> write(AppThemeChoice choice) async => this.choice = choice;
 }

@@ -12,6 +12,7 @@ String failureMessage(Failure failure, AppLocalizations l10n) =>
         'WORKSPACE_NOT_FOUND' => l10n.errorWorkspaceNotFound,
         'WORKSPACE_SUSPENDED' => l10n.errorWorkspaceSuspended,
         'WORKSPACE_EXPIRED' => l10n.errorWorkspaceExpired,
+        'WORKSPACE_PENDING_DELETION' => l10n.errorWorkspacePendingDeletion,
         'RATE_LIMITED' => l10n.errorRateLimited,
         'BOT_CHECK_FAILED' => l10n.errorBotCheckFailed,
         'SANDBOX_CAPACITY' => l10n.errorSandboxCapacity,

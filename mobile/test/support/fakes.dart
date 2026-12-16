@@ -95,3 +95,18 @@ class MemoryThemePrefs implements ThemePrefs {
   @override
   Future<void> write(AppThemeChoice choice) async => this.choice = choice;
 }
+
+/// A token store whose platform storage fails, as after a backup restored
+/// onto another phone.
+class BrokenTokenStore implements TokenStore {
+  @override
+  Future<String?> readRefreshToken() async =>
+      throw Exception('storage cannot be read');
+
+  @override
+  Future<void> writeRefreshToken(String token) async =>
+      throw Exception('storage cannot be written');
+
+  @override
+  Future<void> clear() async => throw Exception('storage cannot be cleared');
+}

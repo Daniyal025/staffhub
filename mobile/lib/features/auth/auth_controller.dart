@@ -77,15 +77,32 @@ class AuthController extends Notifier<AuthState> {
   /// while building, so it only changes the state when there is a change.
   Future<void> restore() async {
     if (state is! AuthRestoring) state = const AuthRestoring();
-    final result = await _sessions.restore();
+    final Result<Session?, Failure> result;
+    try {
+      result = await _sessions.restore();
+    } on Exception {
+      // The token store itself failed (a backup restored onto another
+      // phone, a lost browser key). Start clean rather than spin forever.
+      await _forgetQuietly();
+      state = const AuthSignedOut();
+      return;
+    }
     state = switch (result) {
       Ok(value: final session?) => AuthSignedIn(session),
       Ok() => const AuthSignedOut(),
-      Err(failure: ApiFailure(:final code)) => AuthSignedOut(
-        reason: SessionEndReason.fromCode(code) ?? SessionEndReason.expired,
-      ),
+      Err(failure: ApiFailure(:final code))
+          when SessionEndReason.fromCode(code) != null =>
+        AuthSignedOut(reason: SessionEndReason.fromCode(code)),
       Err() => const AuthUnreachable(),
     };
+  }
+
+  Future<void> _forgetQuietly() async {
+    try {
+      await _sessions.clearLocal();
+    } on Exception {
+      // Nothing more to do: the next sign-in writes a new token.
+    }
   }
 
   /// Signs in to [workspace].

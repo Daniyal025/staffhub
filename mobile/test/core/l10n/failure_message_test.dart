@@ -15,6 +15,9 @@ void main() {
       'WORKSPACE_NOT_FOUND': "There's no workspace with that name.",
       'WORKSPACE_SUSPENDED': 'This workspace has been suspended.',
       'WORKSPACE_EXPIRED': 'This demo has closed.',
+      'WORKSPACE_PENDING_DELETION':
+          'This workspace is scheduled for deletion. Only the owner can sign '
+          'in, to cancel it.',
       'RATE_LIMITED': 'Too many attempts. Wait a minute and try again.',
       'BOT_CHECK_FAILED': "The bot check didn't pass. Complete it again.",
       'SANDBOX_CAPACITY':

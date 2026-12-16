@@ -76,6 +76,45 @@ void main() {
     );
   });
 
+  test('a server error at restore is unreachable, not signed out', () async {
+    tokens.token = 'refresh-1';
+    adapter.reply('POST /api/v1/auth/refresh', 500, problem(500, 'INTERNAL'));
+    await controller().restore();
+    expect(container.read(authControllerProvider), const AuthUnreachable());
+    expect(tokens.token, 'refresh-1');
+  });
+
+  test('a workspace scheduled for deletion found at restore says so', () async {
+    tokens.token = 'refresh-1';
+    adapter.reply(
+      'POST /api/v1/auth/refresh',
+      403,
+      problem(403, 'WORKSPACE_PENDING_DELETION'),
+    );
+    await controller().restore();
+    expect(
+      container.read(authControllerProvider),
+      const AuthSignedOut(reason: SessionEndReason.pendingDeletion),
+    );
+  });
+
+  test(
+    'broken token storage at restore signs out instead of hanging',
+    () async {
+      final broken = ProviderContainer.test(
+        overrides: [
+          bareDioProvider.overrideWithValue(fakeDio(adapter)),
+          apiDioProvider.overrideWithValue(fakeDio(adapter)),
+          tokenStoreProvider.overrideWithValue(BrokenTokenStore()),
+          workspacePrefsProvider.overrideWithValue(workspaces),
+          demoSessionStoreProvider.overrideWithValue(MemoryDemoSessionStore()),
+        ],
+      );
+      await broken.read(authControllerProvider.notifier).restore();
+      expect(broken.read(authControllerProvider), const AuthSignedOut());
+    },
+  );
+
   test('sessionEnded(demoClosed) signs out and keeps the remembered '
       'workspace', () async {
     tokens.token = 'refresh-1';

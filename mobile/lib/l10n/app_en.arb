@@ -237,5 +237,6 @@
   "deleteAccountTitle": "Delete your account?",
   "deleteAccountBody": "Your name, email and contact details will be removed and you won't be able to sign in again. Your organisation keeps its records, shown as Deleted user.",
   "deleteAccountAction": "Delete my account",
-  "actionSignOut": "Sign out"
+  "actionSignOut": "Sign out",
+  "errorWorkspacePendingDeletion": "This workspace is scheduled for deletion. Only the owner can sign in, to cancel it."
 }

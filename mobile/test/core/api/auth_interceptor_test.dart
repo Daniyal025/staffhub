@@ -125,6 +125,94 @@ void main() {
     expect(adapter.count('POST /api/v1/auth/refresh'), 0);
   });
 
+  test('a server error on refresh keeps the session', () async {
+    adapter
+      ..on('GET /api/v1/dashboard', byToken)
+      ..reply('POST /api/v1/auth/refresh', 500, problem(500, 'INTERNAL'));
+    await guard(() => api.get<Object?>('/api/v1/dashboard'));
+    expect(ended, isEmpty);
+    expect(tokens.token, 'refresh-old');
+  });
+
+  test('a refresh refused for a closed demo ends it as demoClosed', () async {
+    adapter
+      ..on('GET /api/v1/dashboard', byToken)
+      ..reply(
+        'POST /api/v1/auth/refresh',
+        403,
+        problem(403, 'WORKSPACE_EXPIRED'),
+      );
+    await guard(() => api.get<Object?>('/api/v1/dashboard'));
+    expect(ended, [SessionEndReason.demoClosed]);
+  });
+
+  test('a 401 ACCOUNT_DISABLED ends the session without refreshing', () async {
+    adapter.reply(
+      'GET /api/v1/dashboard',
+      401,
+      problem(401, 'ACCOUNT_DISABLED'),
+    );
+    await guard(() => api.get<Object?>('/api/v1/dashboard'));
+    expect(ended, [SessionEndReason.disabled]);
+    expect(adapter.count('POST /api/v1/auth/refresh'), 0);
+  });
+
+  test('a 403 ACCOUNT_DISABLED (a persona that cannot be used) keeps the '
+      'session', () async {
+    adapter.reply(
+      'POST /api/v1/sandbox/persona',
+      403,
+      problem(403, 'ACCOUNT_DISABLED'),
+    );
+    await guard(() => api.post<Object?>('/api/v1/sandbox/persona'));
+    expect(ended, isEmpty);
+  });
+
+  test('a 403 WORKSPACE_PENDING_DELETION ends the session', () async {
+    adapter.reply(
+      'GET /api/v1/dashboard',
+      403,
+      problem(403, 'WORKSPACE_PENDING_DELETION'),
+    );
+    await guard(() => api.get<Object?>('/api/v1/dashboard'));
+    expect(ended, [SessionEndReason.pendingDeletion]);
+  });
+
+  test('sign out on all devices refreshes an expired token first', () async {
+    adapter
+      ..on(
+        'POST /api/v1/auth/logout-all',
+        (o) => o.headers['Authorization'] == 'Bearer new'
+            ? const FakeReply(204)
+            : FakeReply(401, body: problem(401, 'TOKEN_EXPIRED')),
+      )
+      ..reply('POST /api/v1/auth/refresh', 200, sessionBody(access: 'new'));
+    final result = await guard(() => api.post<void>('/api/v1/auth/logout-all'));
+    expect(result, isA<Ok<Object?, Failure>>());
+    expect(adapter.count('POST /api/v1/auth/refresh'), 1);
+  });
+
+  test('a refresh that throws fails the request instead of hanging', () async {
+    final failing = fakeDio(adapter);
+    failing.interceptors.add(
+      AuthInterceptor(
+        accessToken: () => 'old',
+        refresh: () async => throw Exception('storage cannot be read'),
+        onSessionEnded: ended.add,
+        retry: failing,
+      ),
+    );
+    adapter.reply('GET /api/v1/dashboard', 401, problem(401, 'TOKEN_EXPIRED'));
+    final result = await guard(() => failing.get<Object?>('/api/v1/dashboard'))
+        .timeout(const Duration(seconds: 2));
+    expect(
+      result,
+      const Err<Object?, Failure>(
+        ApiFailure(status: 401, code: 'TOKEN_EXPIRED'),
+      ),
+    );
+  });
+
   test('a request already retried is not refreshed again', () async {
     adapter
       ..reply('GET /api/v1/dashboard', 401, problem(401, 'TOKEN_EXPIRED'))

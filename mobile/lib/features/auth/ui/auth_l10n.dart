@@ -25,6 +25,7 @@ String sessionEndText(SessionEndReason reason, AppLocalizations l10n) =>
       SessionEndReason.expired => l10n.sessionEndedExpired,
       SessionEndReason.demoClosed => l10n.errorWorkspaceExpired,
       SessionEndReason.suspended => l10n.errorWorkspaceSuspended,
+      SessionEndReason.pendingDeletion => l10n.errorWorkspacePendingDeletion,
       SessionEndReason.disabled => l10n.errorAccountDisabled,
       SessionEndReason.deleted => l10n.sessionEndedDeleted,
     };

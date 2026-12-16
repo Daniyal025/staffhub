@@ -42,10 +42,18 @@ class AuthInterceptor extends Interceptor {
     final options = err.requestOptions;
     final status = err.response?.statusCode;
     final failure = failureFromError(err);
-    if (status == 403 && failure is ApiFailure) {
+    if (failure is ApiFailure) {
+      // A closed workspace answers 403; a deactivated account 401. Both end
+      // the session at once. A 403 ACCOUNT_DISABLED is about someone else
+      // (a demo persona that cannot be used), so it does not.
       final reason = SessionEndReason.fromCode(failure.code);
-      if (reason != null) onSessionEnded(reason);
-      return handler.next(err);
+      final ends =
+          (status == 403 && failure.code.startsWith('WORKSPACE_')) ||
+          (status == 401 && failure.code == 'ACCOUNT_DISABLED');
+      if (reason != null && ends) {
+        onSessionEnded(reason);
+        return handler.next(err);
+      }
     }
     if (status != 401 ||
         options.extra[_sentToken] != true ||
@@ -56,7 +64,13 @@ class AuthInterceptor extends Interceptor {
       onSessionEnded(SessionEndReason.expired);
       return handler.next(err);
     }
-    switch (await refresh()) {
+    final Result<String, Failure> refreshed;
+    try {
+      refreshed = await refresh();
+    } on Exception {
+      return handler.next(err);
+    }
+    switch (refreshed) {
       case Ok():
         options.extra[_retried] = true;
         try {
@@ -71,14 +85,23 @@ class AuthInterceptor extends Interceptor {
             type: DioExceptionType.connectionError,
           ),
         );
-      case Err(failure: ApiFailure()):
-        onSessionEnded(SessionEndReason.expired);
+      case Err(failure: ApiFailure(:final code)):
+        // Only a refusal ends the session; a server error keeps it.
+        if (SessionEndReason.fromCode(code) case final reason?) {
+          onSessionEnded(reason);
+        }
         handler.next(err);
       case Err(failure: UnexpectedFailure()):
         handler.next(err);
     }
   }
 
-  static bool _isSessionRoute(String path) =>
-      path.startsWith('/api/v1/auth/') && path != '/api/v1/auth/me';
+  /// Routes whose 401 means wrong credentials, not an expired token.
+  static const _sessionRoutes = {
+    '/api/v1/auth/login',
+    '/api/v1/auth/refresh',
+    '/api/v1/auth/logout',
+  };
+
+  static bool _isSessionRoute(String path) => _sessionRoutes.contains(path);
 }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:staffhub_mobile/core/api/api_providers.dart';
 import 'package:staffhub_mobile/core/api/failure_from_error.dart';
+import 'package:staffhub_mobile/core/api/session_end_reason.dart';
 import 'package:staffhub_mobile/core/result/failure.dart';
 import 'package:staffhub_mobile/core/result/result.dart';
 import 'package:staffhub_mobile/core/storage/token_store.dart';
@@ -127,9 +128,18 @@ class SessionRepository {
         return result;
       case Err(failure: ApiFailure(code: 'REFRESH_RACE')) when !isRetry:
         return await _refresh(isRetry: true);
-      case Err(failure: ApiFailure()):
+      case Err(failure: ApiFailure(:final status, :final code))
+          when SessionEndReason.fromCode(code) != null:
+        // A refused demo has closed: once the hourly purge has run the API
+        // no longer knows the token, and says only REFRESH_INVALID.
+        final wasDemo = await _demo.readSlug() != null;
         await clearLocal();
-        return result;
+        final closedDemo =
+            wasDemo &&
+            (code.startsWith('REFRESH_') || code.startsWith('WORKSPACE_'));
+        return closedDemo
+            ? Err(ApiFailure(status: status, code: 'WORKSPACE_EXPIRED'))
+            : result;
       case Err():
         return result;
     }

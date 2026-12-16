@@ -55,6 +55,34 @@ void main() {
     expect(tokens.token, 'refresh-1');
   });
 
+  test('a server error on refresh keeps the token', () async {
+    tokens.token = 'refresh-1';
+    adapter.reply('POST /api/v1/auth/refresh', 500, problem(500, 'INTERNAL'));
+    expect(
+      await repo.restore(),
+      const Err<Session?, Failure>(ApiFailure(status: 500, code: 'INTERNAL')),
+    );
+    expect(tokens.token, 'refresh-1');
+  });
+
+  test('a demo whose refresh is refused reports the demo closed', () async {
+    // After the hourly purge the API no longer knows the token.
+    tokens.token = 'refresh-1';
+    demo.slug = 'demo-ab12cd34';
+    adapter.reply(
+      'POST /api/v1/auth/refresh',
+      401,
+      problem(401, 'REFRESH_INVALID'),
+    );
+    expect(
+      await repo.restore(),
+      const Err<Session?, Failure>(
+        ApiFailure(status: 401, code: 'WORKSPACE_EXPIRED'),
+      ),
+    );
+    expect(tokens.token, isNull);
+  });
+
   test('restore signs back in to the remembered workspace', () async {
     tokens.token = 'refresh-1';
     adapter.reply(

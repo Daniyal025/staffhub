@@ -67,6 +67,20 @@ and open <http://localhost:5173>. The dev server forwards `/api` and `/files` to
 - `npm run api:types -w web` regenerates `web/src/api/schema.d.ts` from `api/openapi.json`; run it after changing an API route. CI fails if the two differ.
 - `npm run tokens -w web` rebuilds the Tailwind theme from `design/tokens.json`.
 
+### Admin panel
+
+Admins and the owner see an **Admin** group in the sidebar, at `/w/<slug>/admin`:
+
+- the dashboard, with headcount and leave charts (each with a data table), ticket counts and storage and people meters;
+- users (invite, edit, deactivate, and an all-or-nothing CSV invite import with a row-by-row preview), departments, the post editor with read statistics, leave types, holidays and entitlements, the ticket queue and categories, folders and documents, and the audit log;
+- owner settings: the workspace logo, transferring ownership and deleting the workspace, which waits 7 days and can be cancelled from the page every member sees meanwhile.
+
+Every list keeps its filters and page in the URL, and every delete, deactivation, suspension and transfer asks first. Employees who open an admin page are told it is for admins. A demo workspace's **Switch to employee view** shows the same data as staff see it.
+
+### Operator console
+
+The platform operator's console is at <http://localhost:5173/operator>, outside every workspace. Create an operator first (see [Operator setup](#operator-setup)): signing in needs the email, the password and a 6-digit code from an authenticator app (TOTP). The console shows workspaces by status, demos and mail against their caps, and open abuse reports; it lists and searches workspaces, suspends (with a reason) and reactivates them, and resolves or dismisses abuse reports. It shows each workspace's people, storage and dates, never its content. The operator token is kept in memory only, so reloading the page signs the operator out.
+
 Checks for the portal:
 
 ```bash
@@ -75,6 +89,14 @@ npm run typecheck -w web   # tsc --noEmit
 npm test -w web            # Vitest + Testing Library against a mock API (MSW)
 npm run build -w web       # production build into web/dist
 ```
+
+### End-to-end tests
+
+```bash
+npm run e2e -w web
+```
+
+Playwright (Chromium) opens a fresh demo through **Try a demo** and walks leave (request, approve, balance and notification) and the helpdesk (raise, reply, resolve, rate) against the real API. It needs PostgreSQL running and migrated (`npm run db:migrate -w api`) and `api/.env` filled in; it starts the API and the web dev server itself, or reuses ones already running on ports 4000 and 5173. Install the browser once with `npx playwright install chromium` (from `web/`). CI runs it in its own job and keeps the report when it fails.
 
 ## API endpoints
 
@@ -145,10 +167,9 @@ An announcement published now notifies its audience at once. A scheduled one is 
 
 ### Still to come in the web plans
 
-- The admin pages: users and the CSV invite import, departments, the post editor, leave setup, the ticket queue, the documents admin, the audit log and the admin dashboard.
-- Owner settings (logo, ownership transfer, deleting the workspace) and the operator console UI.
-- The privacy policy, stating the data-retention and lifecycle rules above.
+- The privacy policy, stating the data-retention and lifecycle rules above, and the terms of use.
 - The abuse report form, which needs a Turnstile token.
+- The public website.
 
 ## Tests and checks
 

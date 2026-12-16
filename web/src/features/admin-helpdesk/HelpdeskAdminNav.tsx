@@ -6,7 +6,10 @@ import { cn } from '@/lib/cn';
 export function HelpdeskAdminNav() {
   const { slug } = useWorkspace();
   return (
-    <nav aria-label="Helpdesk admin" className="flex gap-1 overflow-x-auto border-b border-line">
+    <nav
+      aria-label="Helpdesk admin"
+      className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line"
+    >
       {[
         { to: '', label: 'Queue' },
         { to: '/categories', label: 'Categories' },

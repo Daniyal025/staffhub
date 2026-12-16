@@ -13,7 +13,10 @@ const TABS = [
 export function LeaveAdminNav() {
   const { slug } = useWorkspace();
   return (
-    <nav aria-label="Leave admin" className="flex gap-1 overflow-x-auto border-b border-line">
+    <nav
+      aria-label="Leave admin"
+      className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line"
+    >
       {TABS.map((tab) => (
         <NavLink
           key={tab.label}

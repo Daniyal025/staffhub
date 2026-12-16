@@ -67,6 +67,7 @@ class _PostContent extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Semantics(
+                container: true,
                 header: true,
                 child: Text(post.title, style: text.headlineSmall),
               ),

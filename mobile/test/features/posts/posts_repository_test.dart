@@ -40,20 +40,22 @@ void main() {
     });
   });
 
-  test('acknowledge posts to the post and decodes the answer', () async {
-    final adapter = FakeAdapter()
-      ..reply('POST /api/v1/posts/p1/acknowledge', 200, {
-        ...contract('post-detail'),
-        'id': 'p1',
-        'requiresAck': true,
-        'acknowledgedAt': '2026-12-16T10:00:00.000Z',
-      });
-    final result = await PostsRepository(fakeDio(adapter)).acknowledge('p1');
-    final detail = (result as Ok<PostDetail, Failure>).value;
-    expect(detail.summary.id, 'p1');
-    expect(detail.summary.acknowledgedAt, DateTime.utc(2026, 12, 16, 10));
-    expect(adapter.count('POST /api/v1/posts/p1/acknowledge'), 1);
-  });
+  test(
+    'acknowledge posts to the post and reads when it was recorded',
+    () async {
+      // The API answers {acknowledgedAt}, not the post (AcknowledgementResult).
+      final adapter = FakeAdapter()
+        ..reply('POST /api/v1/posts/p1/acknowledge', 200, {
+          'acknowledgedAt': '2026-12-16T10:00:00.000Z',
+        });
+      final result = await PostsRepository(fakeDio(adapter)).acknowledge('p1');
+      expect(
+        (result as Ok<DateTime, Failure>).value,
+        DateTime.utc(2026, 12, 16, 10),
+      );
+      expect(adapter.count('POST /api/v1/posts/p1/acknowledge'), 1);
+    },
+  );
 
   test('post reads one post', () async {
     final adapter = FakeAdapter()

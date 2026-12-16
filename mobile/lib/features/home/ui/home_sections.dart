@@ -20,6 +20,7 @@ class HomeSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Semantics(
+          container: true,
           header: true,
           child: Text(title, style: Theme.of(context).textTheme.titleMedium),
         ),

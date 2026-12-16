@@ -1,3 +1,5 @@
+import 'dart:ui' show CheckedState, Tristate;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:staffhub_mobile/app/routes.dart';
@@ -70,6 +72,25 @@ void main() {
     expect(find.text('Sam Rivera'), findsOneWidget);
     expect(find.text('employee@staffhub.test'), findsOneWidget);
     expect(find.text('Employee'), findsOneWidget);
+  });
+
+  testWidgets('section titles are headings on their own, actions are buttons', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await openProfile(tester);
+    final account = tester.getSemantics(find.text('Account'));
+    expect(account.label, 'Account');
+    expect(account.flagsCollection.isHeader, isTrue);
+    expect(account.childrenCount, 0);
+    expect(
+      tester.getSemantics(find.text('Sign out')).flagsCollection.isButton,
+      isTrue,
+    );
+    final role = tester.getSemantics(find.text('Employee'));
+    expect(role.flagsCollection.isChecked, CheckedState.none);
+    expect(role.flagsCollection.isSelected, Tristate.none);
+    semantics.dispose();
   });
 
   testWidgets('choosing Dark stores it and darkens the app', (tester) async {

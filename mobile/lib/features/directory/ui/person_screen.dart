@@ -55,6 +55,7 @@ class _Profile extends ConsumerWidget {
         ),
         const SizedBox(height: 12),
         Semantics(
+          container: true,
           header: true,
           child: Text(
             person.fullName,
@@ -136,6 +137,7 @@ class _SectionTitle extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsetsDirectional.fromSTEB(16, 24, 16, 4),
     child: Semantics(
+      container: true,
       header: true,
       child: Text(title, style: Theme.of(context).textTheme.titleMedium),
     ),

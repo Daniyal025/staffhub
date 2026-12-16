@@ -65,13 +65,28 @@ class _Identity extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         Semantics(
+          container: true,
           header: true,
           child: Text(user.fullName, style: text.headlineSmall),
         ),
         Text(user.email),
         if (user.jobTitle case final jobTitle?) Text(jobTitle),
         const SizedBox(height: 8),
-        Chip(label: Text(roleLabel(user.role, l10n))),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.secondaryContainer,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: Text(
+              roleLabel(user.role, l10n),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSecondaryContainer,
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -86,6 +101,7 @@ class _SectionTitle extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsetsDirectional.fromSTEB(16, 24, 16, 4),
     child: Semantics(
+      container: true,
       header: true,
       child: Text(title, style: Theme.of(context).textTheme.titleMedium),
     ),

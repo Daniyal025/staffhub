@@ -61,7 +61,7 @@ class PostNotifier extends AsyncNotifier<PostView> {
     if (!ref.mounted) return;
     switch (result) {
       case Ok(:final value):
-        state = AsyncData(PostView(detail: value));
+        state = AsyncData(PostView(detail: current.detail.acknowledged(value)));
         ref.read(acknowledgementsProvider.notifier).recorded();
       case Err(failure: ApiFailure(code: 'ACK_NOT_REQUIRED')):
         ref.invalidateSelf();

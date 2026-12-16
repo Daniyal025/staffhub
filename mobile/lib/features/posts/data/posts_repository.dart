@@ -42,12 +42,12 @@ class PostsRepository {
     return PostDetail.fromJson(response.data!);
   });
 
-  /// Records that this person has read the post; answers with it.
-  Future<Result<PostDetail, Failure>> acknowledge(String id) => guard(() async {
+  /// Records that this person has read the post; answers with when.
+  Future<Result<DateTime, Failure>> acknowledge(String id) => guard(() async {
     final response = await _dio.post<Map<String, Object?>>(
       '/api/v1/posts/${Uri.encodeComponent(id)}/acknowledge',
     );
-    return PostDetail.fromJson(response.data!);
+    return DateTime.parse(response.data!['acknowledgedAt']! as String);
   });
 }
 

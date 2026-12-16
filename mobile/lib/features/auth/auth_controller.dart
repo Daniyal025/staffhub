@@ -73,8 +73,10 @@ class AuthController extends Notifier<AuthState> {
   SessionRepository get _sessions => ref.read(sessionRepositoryProvider);
 
   /// Looks for a stored session. Never throws.
+  /// At launch the state is already [AuthRestoring], and the app calls this
+  /// while building, so it only changes the state when there is a change.
   Future<void> restore() async {
-    state = const AuthRestoring();
+    if (state is! AuthRestoring) state = const AuthRestoring();
     final result = await _sessions.restore();
     state = switch (result) {
       Ok(value: final session?) => AuthSignedIn(session),

@@ -47,16 +47,10 @@ void main() {
     await openPost(tester);
     adapter.on(
       'POST /api/v1/posts/p1/acknowledge',
-      (_) => FakeReply(
+      (_) => const FakeReply(
         200,
-        body: postDetail(
-          'p1',
-          also: {
-            'requiresAck': true,
-            'acknowledgedAt': '2026-12-16T10:00:00.000Z',
-          },
-        ),
-        delay: const Duration(milliseconds: 50),
+        body: {'acknowledgedAt': '2026-12-16T10:00:00.000Z'},
+        delay: Duration(milliseconds: 50),
       ),
     );
     await tester.tap(find.text("I've read this"));

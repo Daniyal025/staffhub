@@ -8,6 +8,7 @@ import 'package:staffhub_mobile/app/router.dart';
 import 'package:staffhub_mobile/core/api/api_providers.dart';
 import 'package:staffhub_mobile/core/api/session_hooks.dart';
 import 'package:staffhub_mobile/core/config/app_config.dart';
+import 'package:staffhub_mobile/core/state/no_retry.dart';
 import 'package:staffhub_mobile/core/storage/token_store.dart';
 import 'package:staffhub_mobile/core/storage/workspace_prefs.dart';
 import 'package:staffhub_mobile/features/auth/auth_controller.dart';
@@ -37,6 +38,7 @@ Future<FakeAuthController> pumpStaffHub(
   final http = adapter ?? FakeAdapter();
   await tester.pumpWidget(
     ProviderScope(
+      retry: noRetry,
       overrides: [
         appConfigProvider.overrideWithValue(testConfig),
         authControllerProvider.overrideWith(() => controller),

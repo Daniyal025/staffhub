@@ -86,5 +86,75 @@
       }
     }
   },
-  "sandboxBannerClosed": "This demo workspace has closed."
+  "sandboxBannerClosed": "This demo workspace has closed.",
+  "homeGreetingMorning": "Good morning, {firstName}",
+  "@homeGreetingMorning": {
+    "placeholders": {
+      "firstName": {
+        "type": "String"
+      }
+    }
+  },
+  "homeGreetingAfternoon": "Good afternoon, {firstName}",
+  "@homeGreetingAfternoon": {
+    "placeholders": {
+      "firstName": {
+        "type": "String"
+      }
+    }
+  },
+  "homeGreetingEvening": "Good evening, {firstName}",
+  "@homeGreetingEvening": {
+    "placeholders": {
+      "firstName": {
+        "type": "String"
+      }
+    }
+  },
+  "homeToAcknowledge": "To acknowledge",
+  "homePinned": "Pinned",
+  "homeLeave": "Your leave",
+  "homeLeaveLeft": "{available} of {entitled} days left",
+  "@homeLeaveLeft": {
+    "placeholders": {
+      "available": {
+        "type": "String"
+      },
+      "entitled": {
+        "type": "String"
+      }
+    }
+  },
+  "homeLeaveNotTracked": "Not tracked",
+  "homeTickets": "Your tickets",
+  "homeTicketsOpen": "Open",
+  "homeTicketsInProgress": "In progress",
+  "homeTicketsOverdue": "{count} overdue",
+  "@homeTicketsOverdue": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeHolidays": "Upcoming holidays",
+  "homeApprovals": "Approvals",
+  "homePendingApprovals": "{count, plural, =1{1 leave request is waiting for you.} other{{count} leave requests are waiting for you.}}",
+  "@homePendingApprovals": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homePendingApprovalsSoon": "Approving on mobile is coming soon. Use the web portal for now.",
+  "notificationsButton": "{count, plural, =0{Notifications} other{Notifications, {count} unread}}",
+  "@notificationsButton": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "profileButton": "Your profile"
 }

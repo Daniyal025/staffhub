@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:staffhub_mobile/core/state/no_retry.dart';
 import 'package:staffhub_mobile/core/theme/app_theme.dart';
 import 'package:staffhub_mobile/core/theme/staffhub_tokens.dart';
 import 'package:staffhub_mobile/l10n/gen/app_localizations.dart';
@@ -14,6 +15,7 @@ Future<void> pumpApp(
 }) async {
   await tester.pumpWidget(
     ProviderScope(
+      retry: noRetry,
       overrides: overrides,
       child: MaterialApp(
         theme: buildTheme(StaffHubTokens.light, Brightness.light),

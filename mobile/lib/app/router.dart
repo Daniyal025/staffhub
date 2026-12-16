@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:staffhub_mobile/app/not_found_screen.dart';
 import 'package:staffhub_mobile/app/routes.dart';
+import 'package:staffhub_mobile/app/shell/app_shell.dart';
 import 'package:staffhub_mobile/app/start_screen.dart';
 import 'package:staffhub_mobile/core/storage/workspace_prefs.dart';
 import 'package:staffhub_mobile/features/auth/auth_controller.dart';
@@ -12,6 +13,7 @@ import 'package:staffhub_mobile/features/auth/ui/login_screen.dart';
 import 'package:staffhub_mobile/features/auth/ui/welcome_screen.dart';
 import 'package:staffhub_mobile/features/auth/ui/workspace_screen.dart';
 import 'package:staffhub_mobile/features/demo/ui/demo_screen.dart';
+import 'package:staffhub_mobile/features/home/ui/home_screen.dart';
 import 'package:staffhub_mobile/l10n/gen/app_localizations.dart';
 
 /// Where [auth] sends someone who asked for [path], or null to stay.
@@ -37,8 +39,15 @@ Future<String?> redirectFor({
 Page<void> _page(GoRouterState state, Widget child) =>
     MaterialPage<void>(key: state.pageKey, child: child);
 
-GoRoute _route(String path, Widget Function(GoRouterState state) build) =>
-    GoRoute(path: path, pageBuilder: (_, state) => _page(state, build(state)));
+GoRoute _route(
+  String path,
+  Widget Function(GoRouterState state) build, {
+  List<RouteBase> routes = const [],
+}) => GoRoute(
+  path: path,
+  pageBuilder: (_, state) => _page(state, build(state)),
+  routes: routes,
+);
 
 /// The app's single router. It follows the session state.
 final routerProvider = Provider<GoRouter>((ref) {
@@ -62,11 +71,36 @@ final routerProvider = Provider<GoRouter>((ref) {
       _route(Routes.workspace, (_) => const WorkspaceScreen()),
       _route(Routes.login, (_) => const LoginScreen()),
       _route(Routes.demo, (_) => const DemoScreen()),
-      _route(Routes.home, (_) => const _Placeholder(Routes.home)),
-      _route(Routes.news, (_) => const _Placeholder(Routes.news)),
-      _route(Routes.post, (_) => const _Placeholder(Routes.post)),
-      _route(Routes.directory, (_) => const _Placeholder(Routes.directory)),
-      _route(Routes.person, (_) => const _Placeholder(Routes.person)),
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, shell) => AppShell(navigationShell: shell),
+        branches: [
+          StatefulShellBranch(
+            routes: [_route(Routes.home, (_) => const HomeScreen())],
+          ),
+          StatefulShellBranch(
+            routes: [
+              _route(
+                Routes.news,
+                (_) => const _Placeholder(Routes.news),
+                routes: [
+                  _route(':postId', (_) => const _Placeholder(Routes.post)),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              _route(
+                Routes.directory,
+                (_) => const _Placeholder(Routes.directory),
+                routes: [
+                  _route(':userId', (_) => const _Placeholder(Routes.person)),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
       _route(
         Routes.notifications,
         (_) => const _Placeholder(Routes.notifications),

@@ -36,6 +36,9 @@ export const CONTRACT_PATHS = {
   'admin-entitlements': '/api/v1/admin/leave/entitlements',
   'admin-folders': '/api/v1/documents/folders',
   search: '/api/v1/search',
+  'operator-overview': '/api/v1/operator/overview',
+  'operator-workspaces': '/api/v1/operator/workspaces',
+  'operator-abuse-reports': '/api/v1/operator/abuse-reports',
 } as const;
 
 export type ContractName = keyof typeof CONTRACT_PATHS;

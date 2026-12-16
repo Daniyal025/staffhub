@@ -4,6 +4,7 @@ import { FullPageLoading } from '@/components/layout/full-page-loading';
 import { RequireAdmin } from './admin-guards';
 import { RequireSession, WorkspaceIndex, WorkspaceRoot } from './guards';
 import { NotFoundPage, RouteErrorPage, WorkspaceNotFound } from './NotFoundPage';
+import { operatorRoutes } from '@/operator/routes';
 import { AppShell } from './shell/AppShell';
 import { RouteAnnouncer } from './RouteAnnouncer';
 import { SessionProvider } from './session';
@@ -426,5 +427,11 @@ export const routes: RouteObject[] = [
       },
       { path: '*', element: <NotFoundPage /> },
     ],
+  },
+  // The operator console has its own session and never boots the workspace one.
+  {
+    ...operatorRoutes,
+    errorElement: <RouteErrorPage />,
+    hydrateFallbackElement: <FullPageLoading />,
   },
 ];

@@ -1,0 +1,20 @@
+{
+  "items": [
+    {
+      "id": "24f9e9a9-fac3-448d-93e0-70c46a12f3a4",
+      "orgId": "00000000-0000-4000-8000-000000000001",
+      "workspaceSlug": "test-org",
+      "reporterEmail": "witness@example.com",
+      "category": "spam",
+      "details": "This workspace sends unsolicited mail.",
+      "status": "open",
+      "resolutionNote": null,
+      "resolvedBy": null,
+      "resolvedAt": null,
+      "createdAt": "2026-12-09T09:00:00.000Z"
+    }
+  ],
+  "page": 1,
+  "pageSize": 20,
+  "total": 1
+}

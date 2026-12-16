@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, configure } from '@testing-library/react';
 import { resetClientForTests } from '@/api/client';
+import { resetOperatorClientForTests } from '@/operator/client';
 import { server } from './server';
 
 // jsdom lacks a few browser APIs that Radix menus, popovers and dialogs call.
@@ -31,6 +32,7 @@ afterEach(() => {
   cleanup();
   server.resetHandlers();
   resetClientForTests();
+  resetOperatorClientForTests();
   localStorage.clear();
 });
 afterAll(() => {

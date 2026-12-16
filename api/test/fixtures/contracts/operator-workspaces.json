@@ -1,0 +1,35 @@
+{
+  "items": [
+    {
+      "id": "695251d4-fea7-415d-80d1-652b65872f40",
+      "slug": "northwind",
+      "name": "Northwind Clinic",
+      "template": "company",
+      "status": "suspended",
+      "isSandbox": false,
+      "userCount": 0,
+      "maxUsers": 50,
+      "createdAt": "2026-12-16T03:43:42.920Z",
+      "lastActiveAt": null,
+      "deletionRequestedAt": null,
+      "inactivityWarnedAt": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "slug": "test-org",
+      "name": "Test Organisation",
+      "template": "company",
+      "status": "active",
+      "isSandbox": false,
+      "userCount": 65,
+      "maxUsers": 50,
+      "createdAt": "2026-12-16T03:43:41.817Z",
+      "lastActiveAt": null,
+      "deletionRequestedAt": null,
+      "inactivityWarnedAt": null
+    }
+  ],
+  "page": 1,
+  "pageSize": 20,
+  "total": 2
+}

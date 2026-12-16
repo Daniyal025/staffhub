@@ -45,6 +45,8 @@ export default defineConfig(({ mode, command }) => {
       environment: 'jsdom',
       globals: true,
       setupFiles: ['src/test/setup.ts'],
+      // Playwright's end-to-end specs run with `npm run e2e`, against real servers.
+      exclude: ['e2e/**', 'node_modules/**', 'dist/**'],
       css: false,
       // Page tests render real routes against a mock API and type like a person, so each is
       // CPU-heavy: half the cores keeps every worker fed when dev servers share the machine.

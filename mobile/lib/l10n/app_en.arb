@@ -1,5 +1,21 @@
 {
   "@@locale": "en",
   "appTitle": "StaffHub",
-  "@appTitle": { "description": "The app's name." }
+  "@appTitle": {
+    "description": "The app's name."
+  },
+  "errorNetwork": "Can't reach StaffHub. Check your connection and try again.",
+  "errorGeneric": "Something went wrong. Try again.",
+  "errorInvalidCredentials": "That email and password don't match an account in this workspace.",
+  "errorAccountDisabled": "This account has been deactivated. Ask an admin in your workspace.",
+  "errorWorkspaceNotFound": "There's no workspace with that name.",
+  "errorWorkspaceSuspended": "This workspace has been suspended.",
+  "errorWorkspaceExpired": "This demo has closed.",
+  "errorRateLimited": "Too many attempts. Wait a minute and try again.",
+  "errorBotCheckFailed": "The bot check didn't pass. Complete it again.",
+  "errorSandboxCapacity": "Too many demos are running right now. Try again in a few minutes.",
+  "errorPasswordIncorrect": "That password isn't right.",
+  "errorOwnerMustTransfer": "Transfer ownership to another admin before deleting your account.",
+  "actionTryAgain": "Try again",
+  "stateLoading": "Loading"
 }

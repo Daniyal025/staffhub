@@ -199,5 +199,16 @@
         "type": "String"
       }
     }
-  }
+  },
+  "directorySearch": "Search people",
+  "directoryDepartment": "Department",
+  "directoryAllDepartments": "All departments",
+  "directoryEmpty": "No people yet.",
+  "directoryEmptySearch": "No one matches your search.",
+  "personEmail": "Email",
+  "personPhone": "Phone",
+  "personExtension": "Extension",
+  "personLocation": "Location",
+  "personManager": "Manager",
+  "personDirectReports": "Direct reports"
 }

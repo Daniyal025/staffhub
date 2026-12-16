@@ -70,5 +70,4 @@ GoRouter routerOf(WidgetTester tester) =>
         .read(routerProvider);
 
 /// The path the router is on.
-String locationOf(WidgetTester tester) =>
-    routerOf(tester).routerDelegate.currentConfiguration.uri.path;
+String locationOf(WidgetTester tester) => routerOf(tester).state.uri.path;

@@ -13,6 +13,8 @@ import 'package:staffhub_mobile/features/auth/ui/login_screen.dart';
 import 'package:staffhub_mobile/features/auth/ui/welcome_screen.dart';
 import 'package:staffhub_mobile/features/auth/ui/workspace_screen.dart';
 import 'package:staffhub_mobile/features/demo/ui/demo_screen.dart';
+import 'package:staffhub_mobile/features/directory/ui/directory_screen.dart';
+import 'package:staffhub_mobile/features/directory/ui/person_screen.dart';
 import 'package:staffhub_mobile/features/home/ui/home_screen.dart';
 import 'package:staffhub_mobile/features/posts/ui/news_screen.dart';
 import 'package:staffhub_mobile/features/posts/ui/post_screen.dart';
@@ -104,11 +106,12 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [
               _route(
                 Routes.directory,
-                (_) => const _Placeholder(Routes.directory),
+                (_) => const DirectoryScreen(),
                 routes: [
                   _route(
                     ':userId',
-                    (_) => const _Placeholder(Routes.person),
+                    (state) =>
+                        PersonScreen(userId: state.pathParameters['userId']!),
                     parent: rootKey,
                   ),
                 ],

@@ -8,7 +8,6 @@ export const sandboxBody = z
   .meta({ id: 'SandboxRequest' });
 
 export const sandboxSession = sessionResponse
-  .omit({ refreshToken: true, refreshTokenExpiresAt: true })
   .extend({
     workspace: z.object({
       slug: z.string().meta({ description: 'demo- and 8 random characters' }),

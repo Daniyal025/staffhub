@@ -8641,7 +8641,7 @@ export interface paths {
         put?: never;
         /**
          * Confirm the owner email, open the workspace and sign the owner in
-         * @description Needs the emailed token and the password chosen at sign-up. Spends the token, activates the workspace and answers with a session like login. The refresh token is always set as the staffhub_rt cookie. A used, expired, edited or unknown token, or a wrong password, answers 400 VERIFICATION_TOKEN_INVALID and changes nothing: after a wrong password the same link still works. Limited per IP like login.
+         * @description Needs the emailed token and the password chosen at sign-up. Spends the token, activates the workspace and answers with a session like login. Web callers get the refresh token as the staffhub_rt cookie; a request sending X-Client-Type: mobile gets it in the body instead, as from sign-in. A used, expired, edited or unknown token, or a wrong password, answers 400 VERIFICATION_TOKEN_INVALID and changes nothing: after a wrong password the same link still works. Limited per IP like login.
          */
         post: {
             parameters: {
@@ -8777,7 +8777,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Send "mobile" to receive the refresh token in the body instead of a cookie. */
+                    "X-Client-Type"?: "mobile";
+                };
                 path?: never;
                 cookie?: never;
             };
@@ -10598,6 +10601,10 @@ export interface components {
             accessToken: string;
             /** Format: date-time */
             accessTokenExpiresAt: string;
+            /** @description Present only when the request sends X-Client-Type: mobile */
+            refreshToken?: string;
+            /** Format: date-time */
+            refreshTokenExpiresAt?: string;
             workspace: {
                 /** @description demo- and 8 random characters */
                 slug: string;

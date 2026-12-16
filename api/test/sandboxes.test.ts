@@ -179,6 +179,25 @@ describe('POST /api/v1/sandboxes', () => {
     await request(app).post('/api/v1/auth/refresh').set('Cookie', session.cookie).expect(200);
   });
 
+  it('a mobile demo request gets the refresh token in the body and no cookie', async () => {
+    const res = await request(app)
+      .post('/api/v1/sandboxes')
+      .set('X-Client-Type', 'mobile')
+      .send({ turnstileToken: 'pass' })
+      .expect(201);
+    const body = res.body as { refreshToken?: unknown; refreshTokenExpiresAt?: unknown };
+    expect(typeof body.refreshToken).toBe('string');
+    expect(body.refreshToken).not.toBe('');
+    expect(Number.isNaN(Date.parse(String(body.refreshTokenExpiresAt)))).toBe(false);
+    expect(res.headers['set-cookie']).toBeUndefined();
+
+    await request(app)
+      .post('/api/v1/auth/refresh')
+      .set('X-Client-Type', 'mobile')
+      .send({ refreshToken: body.refreshToken })
+      .expect(200);
+  });
+
   it('a new sandbox has posts and the demo employee has notifications', async () => {
     const session = sessionOf(await createSandbox().expect(201));
     const { rows: posts } = await platform.query<{ n: number }>(

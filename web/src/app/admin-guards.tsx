@@ -1,5 +1,4 @@
 import { useQuery } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
 import { Outlet } from 'react-router';
 import { api, unwrap } from '@/api/client';
 import { useUser } from './session';
@@ -40,11 +39,4 @@ export function OwnerOnlyNotice({ what = 'change these settings' }: { what?: str
       {name ? `Only the owner, ${name}, can ${what}.` : `Only the workspace owner can ${what}.`}
     </p>
   );
-}
-
-/** Owner-only pages: admins see who the owner is instead; children render for the owner. */
-export function RequireOwner({ fallback }: { fallback?: ReactNode }) {
-  const user = useUser();
-  if (user.role === 'owner') return <Outlet />;
-  return fallback ?? <OwnerOnlyNotice />;
 }

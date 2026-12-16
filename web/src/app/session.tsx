@@ -38,6 +38,8 @@ export interface SessionValue extends SessionState {
   /** Starts a session from a login-shaped answer (login, verify, demo, persona switch). */
   signIn(session: SignedIn): Promise<Organization>;
   refreshUser(): Promise<void>;
+  /** Reloads the workspace (name, logo, status) after a change to it. */
+  refreshOrganization(): Promise<void>;
   /**
    * Revokes the session on the server, then here. Rejects, and stays signed in, when the server
    * can't be reached, unless force is set (the account is already gone).
@@ -135,6 +137,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setState((current) => ({ ...current, user }));
   }, []);
 
+  const refreshOrganization = useCallback(async () => {
+    const organization = await loadOrganization();
+    setState((current) => ({ ...current, organization }));
+  }, []);
+
   const finishSignOut = useCallback(
     (notice?: string) => {
       tokenStore.set(null);
@@ -165,8 +172,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [finishSignOut]);
 
   const value = useMemo(
-    () => ({ ...state, signIn, refreshUser, signOut, signOutEverywhere, retry }),
-    [state, signIn, refreshUser, signOut, signOutEverywhere, retry],
+    () => ({
+      ...state,
+      signIn,
+      refreshUser,
+      refreshOrganization,
+      signOut,
+      signOutEverywhere,
+      retry,
+    }),
+    [state, signIn, refreshUser, refreshOrganization, signOut, signOutEverywhere, retry],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

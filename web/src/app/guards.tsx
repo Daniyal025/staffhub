@@ -7,6 +7,7 @@ import type { LoginState } from '@/features/auth/LoginPage';
 import { useSession } from './session';
 import { toast } from '@/components/ui/toast';
 import { SIGN_OUT_FAILED } from './session';
+import { PendingDeletionPage } from './PendingDeletionPage';
 import { UnreachablePage } from './UnreachablePage';
 import { WorkspaceClosedPage } from './WorkspaceClosedPage';
 
@@ -60,6 +61,9 @@ export function RequireSession() {
       />
     );
   }
+  // Only the owner can sign in to a workspace being deleted, and only to cancel it: nothing else
+  // renders, so no other request is sent.
+  if (organization?.status === 'pending_deletion') return <PendingDeletionPage />;
   return <Outlet />;
 }
 

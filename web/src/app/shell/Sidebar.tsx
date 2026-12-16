@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { NavLink } from 'react-router';
 import { useUser, useWorkspace } from '@/app/session';
+import { initials } from '@/components/ui/avatar';
 import { useChecklist } from '@/features/get-started/checklist';
 import { useDashboard } from '@/features/home/api';
 import { cn } from '@/lib/cn';
@@ -66,7 +67,23 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <div className="flex h-full flex-col gap-6 px-3 py-5">
-      <p className="px-3 text-lg leading-tight font-semibold">{organization.name}</p>
+      <div className="flex items-center gap-3 px-3">
+        {organization.logoUrl ? (
+          <img
+            src={organization.logoUrl}
+            alt=""
+            className="size-10 shrink-0 rounded-control object-contain"
+          />
+        ) : (
+          <span
+            aria-hidden="true"
+            className="flex size-10 shrink-0 items-center justify-center rounded-control bg-primary-soft font-semibold text-primary"
+          >
+            {initials(organization.name)}
+          </span>
+        )}
+        <p className="min-w-0 text-lg leading-tight font-semibold">{organization.name}</p>
+      </div>
       <nav aria-label="Main" className="flex flex-col gap-1">
         {ITEMS.map(({ to, label, icon: Icon }) => (
           <div key={to} className="flex flex-col gap-1">

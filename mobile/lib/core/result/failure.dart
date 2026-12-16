@@ -2,8 +2,11 @@ import 'package:flutter/foundation.dart';
 
 /// Why a call to the API did not succeed. Carries a stable code, never a
 /// sentence: the UI turns it into words with `failureMessage`.
+///
+/// It implements [Exception] so an async provider can throw it and the UI
+/// can read it back from `AsyncError`.
 @immutable
-sealed class Failure {
+sealed class Failure implements Exception {
   const new();
 }
 

@@ -138,6 +138,16 @@ final authControllerProvider = NotifierProvider<AuthController, AuthState>(
   AuthController.new,
 );
 
+/// Who is signed in where, or null. Signed-in data watches it, so a new
+/// session (another person, a persona switch) fetches everything again.
+final Provider<String?> sessionKeyProvider = Provider<String?>(
+  (ref) => switch (ref.watch(authControllerProvider)) {
+    AuthSignedIn(:final session) =>
+      '${session.user.id}@${session.workspaceSlug}',
+    _ => null,
+  },
+);
+
 /// Gives the signed-in dio what it needs from the session.
 class AuthSessionHooks implements SessionHooks {
   const new(this._ref);

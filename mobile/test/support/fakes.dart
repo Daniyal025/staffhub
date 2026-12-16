@@ -1,3 +1,4 @@
+import 'package:staffhub_mobile/core/clock/clock.dart';
 import 'package:staffhub_mobile/core/storage/token_store.dart';
 import 'package:staffhub_mobile/core/storage/workspace_prefs.dart';
 
@@ -71,3 +72,13 @@ Map<String, Object?> sessionBody({
   'refreshToken': refresh,
   'refreshTokenExpiresAt': '2026-12-23T10:00:00.000Z',
 };
+
+/// A clock that stays where the test puts it.
+class FixedClock implements Clock {
+  new(this.time);
+
+  DateTime time;
+
+  @override
+  DateTime now() => time;
+}

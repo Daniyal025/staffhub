@@ -11,6 +11,7 @@ import 'package:staffhub_mobile/features/auth/auth_controller.dart';
 import 'package:staffhub_mobile/features/auth/ui/login_screen.dart';
 import 'package:staffhub_mobile/features/auth/ui/welcome_screen.dart';
 import 'package:staffhub_mobile/features/auth/ui/workspace_screen.dart';
+import 'package:staffhub_mobile/features/demo/ui/demo_screen.dart';
 import 'package:staffhub_mobile/l10n/gen/app_localizations.dart';
 
 /// Where [auth] sends someone who asked for [path], or null to stay.
@@ -60,7 +61,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       _route(Routes.welcome, (_) => const WelcomeScreen()),
       _route(Routes.workspace, (_) => const WorkspaceScreen()),
       _route(Routes.login, (_) => const LoginScreen()),
-      _route(Routes.demo, (_) => const _Placeholder(Routes.demo)),
+      _route(Routes.demo, (_) => const DemoScreen()),
       _route(Routes.home, (_) => const _Placeholder(Routes.home)),
       _route(Routes.news, (_) => const _Placeholder(Routes.news)),
       _route(Routes.post, (_) => const _Placeholder(Routes.post)),

@@ -65,5 +65,26 @@
   "forgotPasswordAction": "Send link",
   "forgotPasswordSent": "If that email has an account in this workspace, we've sent it a link to set a new password.",
   "sessionEndedExpired": "Your session ended. Sign in again.",
-  "sessionEndedDeleted": "Your account has been deleted."
+  "sessionEndedDeleted": "Your account has been deleted.",
+  "demoIntro": "You'll get your own demo workspace with sample people and content, signed in as its admin. It closes after 24 hours.",
+  "demoCreating": "Setting up your demo…",
+  "sandboxBannerHours": "This is a demo workspace. It closes in {hours, plural, =1{1 hour} other{{hours} hours}}.",
+  "@sandboxBannerHours": {
+    "description": "Demo banner, an hour or more left.",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "sandboxBannerMinutes": "This is a demo workspace. It closes in {minutes, plural, =1{1 minute} other{{minutes} minutes}}.",
+  "@sandboxBannerMinutes": {
+    "description": "Demo banner, under an hour left.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "sandboxBannerClosed": "This demo workspace has closed."
 }

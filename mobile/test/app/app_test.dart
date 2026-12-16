@@ -1,9 +1,9 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:staffhub_mobile/app/app.dart';
-import 'package:staffhub_mobile/core/config/app_config.dart';
 import 'package:staffhub_mobile/core/theme/staffhub_tokens.dart';
+import 'package:staffhub_mobile/features/auth/auth_controller.dart';
+
+import '../support/test_app.dart';
 
 void main() {
   Future<StaffHubTokens?> tokensUnder(
@@ -12,20 +12,7 @@ void main() {
   ) async {
     tester.platformDispatcher.platformBrightnessTestValue = brightness;
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          appConfigProvider.overrideWithValue(
-            AppConfig(
-              apiUrl: Uri.parse('http://localhost:4000'),
-              portalUrl: Uri.parse('http://localhost:5173'),
-            ),
-          ),
-        ],
-        child: const StaffHubApp(),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await pumpStaffHub(tester, auth: const AuthSignedOut());
     final context = tester.element(find.byType(Scaffold).first);
     return Theme.of(context).extension<StaffHubTokens>();
   }

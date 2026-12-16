@@ -1,20 +1,90 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:staffhub_mobile/app/not_found_screen.dart';
+import 'package:staffhub_mobile/app/routes.dart';
+import 'package:staffhub_mobile/app/start_screen.dart';
+import 'package:staffhub_mobile/core/storage/workspace_prefs.dart';
+import 'package:staffhub_mobile/features/auth/auth_controller.dart';
+import 'package:staffhub_mobile/features/auth/ui/welcome_screen.dart';
 import 'package:staffhub_mobile/l10n/gen/app_localizations.dart';
 
-/// The app's single router.
+/// Where [auth] sends someone who asked for [path], or null to stay.
+Future<String?> redirectFor({
+  required AuthState auth,
+  required String path,
+  required Future<RememberedWorkspace?> Function() remembered,
+}) async {
+  final isPublic = Routes.public.contains(path);
+  switch (auth) {
+    case AuthRestoring() || AuthUnreachable():
+      return path == Routes.start ? null : Routes.start;
+    case AuthSignedOut():
+      if (isPublic && path != Routes.start) return null;
+      return await remembered() != null ? Routes.login : Routes.welcome;
+    case AuthSignedIn():
+      return isPublic ? Routes.home : null;
+  }
+}
+
+Page<void> _page(GoRouterState state, Widget child) =>
+    MaterialPage<void>(key: state.pageKey, child: child);
+
+GoRoute _route(String path, Widget Function(GoRouterState state) build) =>
+    GoRoute(path: path, pageBuilder: (_, state) => _page(state, build(state)));
+
+/// The app's single router. It follows the session state.
 final routerProvider = Provider<GoRouter>((ref) {
+  final authChanges = ValueNotifier<AuthState>(
+    ref.read(authControllerProvider),
+  );
+  ref.listen(authControllerProvider, (_, next) => authChanges.value = next);
+
   final router = GoRouter(
+    initialLocation: Routes.start,
+    refreshListenable: authChanges,
+    redirect: (context, state) => redirectFor(
+      auth: ref.read(authControllerProvider),
+      path: state.uri.path,
+      remembered: () => ref.read(workspacePrefsProvider).read(),
+    ),
+    errorPageBuilder: (context, state) => _page(state, const NotFoundScreen()),
     routes: [
-      GoRoute(
-        path: '/',
-        builder: (context, state) => Scaffold(
-          body: Center(child: Text(AppLocalizations.of(context).appTitle)),
-        ),
+      _route(Routes.start, (_) => const StartScreen()),
+      _route(Routes.welcome, (_) => const WelcomeScreen()),
+      _route(Routes.workspace, (_) => const _Placeholder(Routes.workspace)),
+      _route(Routes.login, (_) => const _Placeholder(Routes.login)),
+      _route(Routes.demo, (_) => const _Placeholder(Routes.demo)),
+      _route(Routes.home, (_) => const _Placeholder(Routes.home)),
+      _route(Routes.news, (_) => const _Placeholder(Routes.news)),
+      _route(Routes.post, (_) => const _Placeholder(Routes.post)),
+      _route(Routes.directory, (_) => const _Placeholder(Routes.directory)),
+      _route(Routes.person, (_) => const _Placeholder(Routes.person)),
+      _route(
+        Routes.notifications,
+        (_) => const _Placeholder(Routes.notifications),
       ),
+      _route(Routes.profile, (_) => const _Placeholder(Routes.profile)),
     ],
   );
-  ref.onDispose(router.dispose);
+  ref.onDispose(() {
+    router.dispose();
+    authChanges.dispose();
+  });
   return router;
 });
+
+/// Stands in for a screen a later task builds.
+class _Placeholder extends StatelessWidget {
+  const new(this.path);
+
+  final String path;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(AppLocalizations.of(context).appTitle)),
+    body: Center(child: Text(path)),
+  );
+}

@@ -17,5 +17,18 @@
   "errorPasswordIncorrect": "That password isn't right.",
   "errorOwnerMustTransfer": "Transfer ownership to another admin before deleting your account.",
   "actionTryAgain": "Try again",
-  "stateLoading": "Loading"
+  "stateLoading": "Loading",
+  "welcomeTagline": "Your organisation's news, people and requests in one place.",
+  "actionEnterWorkspace": "Enter your workspace",
+  "actionCreateWorkspace": "Create a workspace",
+  "actionTryDemo": "Try a demo",
+  "startWakingTitle": "Waking the server",
+  "startWakingBody": "The free server sleeps when no one has used it for a while. The first visit can take up to a minute.",
+  "notFoundTitle": "Page not found",
+  "actionGoHome": "Go home",
+  "navHome": "Home",
+  "navNews": "News",
+  "navDirectory": "Directory",
+  "navNotifications": "Notifications",
+  "navProfile": "Profile"
 }

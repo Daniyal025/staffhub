@@ -1,0 +1,21 @@
+/// Every path the app knows.
+abstract final class Routes {
+  static const start = '/start';
+  static const welcome = '/welcome';
+  static const workspace = '/workspace';
+  static const login = '/login';
+  static const demo = '/demo';
+  static const home = '/home';
+  static const news = '/news';
+  static const post = '/news/:postId';
+  static const directory = '/directory';
+  static const person = '/directory/:userId';
+  static const notifications = '/notifications';
+  static const profile = '/profile';
+
+  /// Paths a signed-out person may be on.
+  static const Set<String> public = {start, welcome, workspace, login, demo};
+
+  static String postPath(String postId) => '$news/$postId';
+  static String personPath(String userId) => '$directory/$userId';
+}

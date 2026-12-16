@@ -8,7 +8,9 @@ import 'package:staffhub_mobile/app/routes.dart';
 import 'package:staffhub_mobile/app/start_screen.dart';
 import 'package:staffhub_mobile/core/storage/workspace_prefs.dart';
 import 'package:staffhub_mobile/features/auth/auth_controller.dart';
+import 'package:staffhub_mobile/features/auth/ui/login_screen.dart';
 import 'package:staffhub_mobile/features/auth/ui/welcome_screen.dart';
+import 'package:staffhub_mobile/features/auth/ui/workspace_screen.dart';
 import 'package:staffhub_mobile/l10n/gen/app_localizations.dart';
 
 /// Where [auth] sends someone who asked for [path], or null to stay.
@@ -22,8 +24,10 @@ Future<String?> redirectFor({
     case AuthRestoring() || AuthUnreachable():
       return path == Routes.start ? null : Routes.start;
     case AuthSignedOut():
+      final hasWorkspace = await remembered() != null;
+      if (path == Routes.login && !hasWorkspace) return Routes.workspace;
       if (isPublic && path != Routes.start) return null;
-      return await remembered() != null ? Routes.login : Routes.welcome;
+      return hasWorkspace ? Routes.login : Routes.welcome;
     case AuthSignedIn():
       return isPublic ? Routes.home : null;
   }
@@ -54,8 +58,8 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       _route(Routes.start, (_) => const StartScreen()),
       _route(Routes.welcome, (_) => const WelcomeScreen()),
-      _route(Routes.workspace, (_) => const _Placeholder(Routes.workspace)),
-      _route(Routes.login, (_) => const _Placeholder(Routes.login)),
+      _route(Routes.workspace, (_) => const WorkspaceScreen()),
+      _route(Routes.login, (_) => const LoginScreen()),
       _route(Routes.demo, (_) => const _Placeholder(Routes.demo)),
       _route(Routes.home, (_) => const _Placeholder(Routes.home)),
       _route(Routes.news, (_) => const _Placeholder(Routes.news)),

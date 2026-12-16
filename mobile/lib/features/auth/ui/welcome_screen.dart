@@ -7,6 +7,7 @@ import 'package:staffhub_mobile/app/routes.dart';
 import 'package:staffhub_mobile/core/config/app_config.dart';
 import 'package:staffhub_mobile/core/platform/launcher.dart';
 import 'package:staffhub_mobile/core/theme/staffhub_tokens.dart';
+import 'package:staffhub_mobile/features/auth/ui/session_ended_banner.dart';
 import 'package:staffhub_mobile/l10n/gen/app_localizations.dart';
 
 /// The first screen for someone who has never signed in on this device.
@@ -27,6 +28,7 @@ class WelcomeScreen extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  const SessionEndedBanner(),
                   Text(
                     l10n.appTitle,
                     style: text.headlineLarge,

@@ -30,5 +30,40 @@
   "navNews": "News",
   "navDirectory": "Directory",
   "navNotifications": "Notifications",
-  "navProfile": "Profile"
+  "navProfile": "Profile",
+  "workspaceTitle": "Which workspace are you signing in to?",
+  "fieldWorkspace": "Workspace name",
+  "fieldWorkspaceHint": "The name in your workspace's web address, for example acme",
+  "actionContinue": "Continue",
+  "validationWorkspaceEmpty": "Enter your workspace name.",
+  "validationWorkspaceInvalid": "Workspace names are 3 to 32 letters, numbers and dashes.",
+  "findWorkspaceTitle": "Find my workspace",
+  "findWorkspaceIntro": "Enter your work email. We'll email you the workspaces it belongs to.",
+  "findWorkspaceAction": "Send me the list",
+  "findWorkspaceSent": "If that email has accounts, we've sent it a list.",
+  "loginTitle": "Sign in to {workspaceName}",
+  "@loginTitle": {
+    "description": "Sign-in heading.",
+    "placeholders": {
+      "workspaceName": {
+        "type": "String"
+      }
+    }
+  },
+  "actionChangeWorkspace": "Change workspace",
+  "fieldEmail": "Email",
+  "fieldPassword": "Password",
+  "actionShowPassword": "Show password",
+  "actionHidePassword": "Hide password",
+  "actionSignIn": "Sign in",
+  "actionForgotPassword": "Forgot password?",
+  "validationEmailEmpty": "Enter your email address.",
+  "validationEmailInvalid": "Enter an email address like name@example.com.",
+  "validationPasswordEmpty": "Enter your password.",
+  "forgotPasswordTitle": "Reset your password",
+  "forgotPasswordIntro": "Enter the email you sign in with. We'll send a link to choose a new password.",
+  "forgotPasswordAction": "Send link",
+  "forgotPasswordSent": "If that email has an account in this workspace, we've sent it a link to set a new password.",
+  "sessionEndedExpired": "Your session ended. Sign in again.",
+  "sessionEndedDeleted": "Your account has been deleted."
 }

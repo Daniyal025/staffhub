@@ -1,8 +1,4 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart' show Navigator;
-import 'package:staffhub_mobile/app/router.dart';
 import 'package:staffhub_mobile/app/start_screen.dart';
 import 'package:staffhub_mobile/core/storage/workspace_prefs.dart';
 import 'package:staffhub_mobile/features/auth/auth_controller.dart';
@@ -12,13 +8,6 @@ import '../support/fake_auth.dart';
 import '../support/test_app.dart';
 
 void main() {
-  GoRouter routerOf(WidgetTester tester) =>
-      ProviderScope.containerOf(tester.element(find.byType(Navigator).first))
-          .read(routerProvider);
-
-  String location(WidgetTester tester) =>
-      routerOf(tester).routerDelegate.currentConfiguration.uri.path;
-
   testWidgets('restoring shows the start screen', (tester) async {
     final auth = await pumpStaffHub(tester, auth: const AuthRestoring());
     expect(find.byType(StartScreen), findsOneWidget);
@@ -44,15 +33,15 @@ void main() {
     );
     auth.set(const AuthSignedOut());
     await tester.pumpAndSettle();
-    expect(location(tester), '/login');
+    expect(locationOf(tester), '/login');
   });
 
   testWidgets('signed in on a public page goes home', (tester) async {
     final auth = await pumpStaffHub(tester, auth: const AuthSignedOut());
-    expect(location(tester), '/welcome');
+    expect(locationOf(tester), '/welcome');
     auth.set(const AuthSignedIn(samSession));
     await tester.pumpAndSettle();
-    expect(location(tester), '/home');
+    expect(locationOf(tester), '/home');
   });
 
   testWidgets('an unknown page says so', (tester) async {
@@ -62,6 +51,6 @@ void main() {
     expect(find.text('Page not found'), findsOneWidget);
     await tester.tap(find.text('Go home'));
     await tester.pumpAndSettle();
-    expect(location(tester), '/home');
+    expect(locationOf(tester), '/home');
   });
 }

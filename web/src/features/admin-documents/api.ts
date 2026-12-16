@@ -91,7 +91,7 @@ export function useUploadDocument() {
           body: form as unknown as { file: string; title: string },
           bodySerializer: (body) => body as unknown as FormData,
         }),
-      ) as LibraryDocument;
+      );
     },
     onSuccess: () => invalidateLibrary(queryClient),
   });
@@ -119,7 +119,7 @@ export function useDocumentMutations(id: string) {
           body: form as unknown as { file: string },
           bodySerializer: (body) => body as unknown as FormData,
         }),
-      ) as LibraryDocument;
+      );
     },
     onSuccess: settle,
   });

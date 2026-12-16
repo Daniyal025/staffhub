@@ -1,0 +1,5 @@
+{
+  "@@locale": "en",
+  "appTitle": "StaffHub",
+  "@appTitle": { "description": "The app's name." }
+}

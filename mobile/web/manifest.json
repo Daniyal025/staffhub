@@ -1,11 +1,11 @@
 {
-    "name": "staffhub_mobile",
-    "short_name": "staffhub_mobile",
+    "name": "StaffHub",
+    "short_name": "StaffHub",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "StaffHub: news, people and requests for your organisation.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

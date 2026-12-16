@@ -381,6 +381,13 @@
             "format": "date-time",
             "description": "When a demo workspace closes; null for a real workspace"
           },
+          "logoUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Signed, expiring link to the workspace logo; null when none is set"
+          },
           "deletionRequestedAt": {
             "type": [
               "string",
@@ -405,6 +412,7 @@
           "status",
           "isSandbox",
           "expiresAt",
+          "logoUrl",
           "deletionRequestedAt",
           "deletionScheduledFor"
         ]
@@ -477,6 +485,19 @@
         },
         "required": [
           "status"
+        ]
+      },
+      "LogoUpload": {
+        "type": "object",
+        "properties": {
+          "logo": {
+            "type": "string",
+            "format": "binary",
+            "description": "PNG, JPEG or WebP image, at most 2 MB. The type is checked from the bytes."
+          }
+        },
+        "required": [
+          "logo"
         ]
       },
       "DepartmentList": {
@@ -967,6 +988,37 @@
             "format": "date"
           }
         }
+      },
+      "ImportAdminUsersResult": {
+        "type": "object",
+        "properties": {
+          "created": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminUser"
+            },
+            "description": "The invited people, in input order"
+          }
+        },
+        "required": [
+          "created"
+        ]
+      },
+      "ImportAdminUsersRequest": {
+        "type": "object",
+        "properties": {
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreateAdminUserRequest"
+            },
+            "minItems": 1,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "users"
+        ]
       },
       "DirectoryPage": {
         "type": "object",
@@ -3362,6 +3414,111 @@
           "users"
         ]
       },
+      "AuditLogPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditLogEntry"
+            }
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ]
+      },
+      "AuditLogEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string",
+            "description": "For example user.invited"
+          },
+          "entityType": {
+            "type": "string"
+          },
+          "entityId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "actor": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "fullName": {
+                "type": "string"
+              },
+              "jobTitle": {
+                "type": "string"
+              },
+              "avatarUrl": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Signed, expiring URL"
+              }
+            },
+            "required": [
+              "id",
+              "fullName",
+              "jobTitle",
+              "avatarUrl"
+            ],
+            "description": "Who did it; null for scheduled jobs and the system"
+          },
+          "changes": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "ip": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "entityType",
+          "entityId",
+          "actor",
+          "changes",
+          "ip",
+          "at"
+        ]
+      },
       "SearchResults": {
         "type": "object",
         "properties": {
@@ -5195,6 +5352,136 @@
         }
       }
     },
+    "/api/v1/admin/organization/logo": {
+      "put": {
+        "tags": [
+          "Organization (owner)"
+        ],
+        "summary": "Set the workspace logo",
+        "description": "Owner only. Send one PNG, JPEG or WebP image of at most 2 MB (1 MB in a demo workspace) in the `logo` field. The type is detected from the file bytes. Replaces any existing logo; logos do not count towards the storage quota.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/LogoUpload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The organisation with its new logo link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Organization"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated or session invalid",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload too large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported file type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Organization (owner)"
+        ],
+        "summary": "Remove the workspace logo",
+        "description": "Owner only. Succeeds even when no logo is set.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The organisation without a logo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Organization"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated or session invalid",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/departments": {
       "get": {
         "tags": [
@@ -6557,6 +6844,101 @@
           },
           "422": {
             "description": "Business rule violated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/import": {
+      "post": {
+        "tags": [
+          "Admin: Users"
+        ],
+        "summary": "Invite a batch of people",
+        "description": "Invites 1 to 100 people in one all-or-nothing request: if any row fails, nobody is invited. Room for every row is checked once against the active-user limit (422 USER_LIMIT_REACHED) and the daily invitation limit (429 INVITE_LIMIT_REACHED). Problems point at their row, such as users.2.email for an email listed twice (400) or already in use (409 EMAIL_TAKEN). Each person gets the same invitation email as a single invite.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportAdminUsersRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Everyone was invited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportAdminUsersResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated or session invalid",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Business rule violated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -13499,6 +13881,128 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AdminDashboard"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated or session invalid",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/audit-log": {
+      "get": {
+        "tags": [
+          "Audit log (admin)"
+        ],
+        "summary": "The workspace's audit log, newest first",
+        "description": "Who changed what and when. Filter by entity type, actor and an inclusive range of UTC days. A deleted account shows as \"Deleted user\"; scheduled jobs have no actor.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "required": false,
+            "name": "pageSize",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60,
+              "description": "For example user, department, post"
+            },
+            "required": false,
+            "description": "For example user, department, post",
+            "name": "entityType",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "actorId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "First UTC day to include (YYYY-MM-DD)"
+            },
+            "required": false,
+            "description": "First UTC day to include (YYYY-MM-DD)",
+            "name": "from",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "Last UTC day to include (YYYY-MM-DD)"
+            },
+            "required": false,
+            "description": "Last UTC day to include (YYYY-MM-DD)",
+            "name": "to",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of audit entries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditLogPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }

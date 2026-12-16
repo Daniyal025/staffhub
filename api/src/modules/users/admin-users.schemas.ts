@@ -72,5 +72,32 @@ export const updateAdminUserBody = z
 
 export type ListAdminUsersQuery = z.infer<typeof listAdminUsersQuery>;
 export type ExportAdminUsersQuery = z.infer<typeof exportAdminUsersQuery>;
+/** One invite import: 1 to 100 rows, each like a single invitation, with no email twice. */
+export const importAdminUsersBody = z
+  .object({ users: z.array(createAdminUserBody).min(1).max(100) })
+  .superRefine((body, ctx) => {
+    const seen = new Set<string>();
+    body.users.forEach((user, index) => {
+      const key = user.email.trim().toLowerCase();
+      if (seen.has(key)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['users', index, 'email'],
+          message: 'This email is already in the list',
+        });
+      }
+      seen.add(key);
+    });
+  })
+  .meta({ id: 'ImportAdminUsersRequest' });
+
+export type ImportAdminUsersBody = z.infer<typeof importAdminUsersBody>;
+
+export const importAdminUsersResultSchema = z
+  .object({
+    created: z.array(adminUserSchema).meta({ description: 'The invited people, in input order' }),
+  })
+  .meta({ id: 'ImportAdminUsersResult' });
+
 export type CreateAdminUserBody = z.infer<typeof createAdminUserBody>;
 export type UpdateAdminUserBody = z.infer<typeof updateAdminUserBody>;

@@ -15,6 +15,10 @@ export const organizationSchema = z
       .datetime()
       .nullable()
       .meta({ description: 'When a demo workspace closes; null for a real workspace' }),
+    logoUrl: z
+      .string()
+      .nullable()
+      .meta({ description: 'Signed, expiring link to the workspace logo; null when none is set' }),
     deletionRequestedAt: z.iso.datetime().nullable(),
     deletionScheduledFor: z.iso
       .datetime()
@@ -22,6 +26,15 @@ export const organizationSchema = z
       .meta({ description: 'When the workspace and its files will be deleted, unless cancelled' }),
   })
   .meta({ id: 'Organization' });
+
+export const logoUploadBody = z
+  .object({
+    logo: z.string().meta({
+      format: 'binary',
+      description: 'PNG, JPEG or WebP image, at most 2 MB. The type is checked from the bytes.',
+    }),
+  })
+  .meta({ id: 'LogoUpload' });
 
 export const deletionRequestBody = z
   .object({

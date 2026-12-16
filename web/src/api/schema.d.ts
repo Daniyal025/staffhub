@@ -951,6 +951,135 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/organization/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the workspace logo
+         * @description Owner only. Send one PNG, JPEG or WebP image of at most 2 MB (1 MB in a demo workspace) in the `logo` field. The type is detected from the file bytes. Replaces any existing logo; logos do not count towards the storage quota.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": components["schemas"]["LogoUpload"];
+                };
+            };
+            responses: {
+                /** @description The organisation with its new logo link */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Organization"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not authenticated or session invalid */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Payload too large */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Unsupported file type */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /**
+         * Remove the workspace logo
+         * @description Owner only. Succeeds even when no logo is set.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The organisation without a logo */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Organization"];
+                    };
+                };
+                /** @description Not authenticated or session invalid */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/departments": {
         parameters: {
             query?: never;
@@ -2143,6 +2272,103 @@ export interface paths {
                 };
                 /** @description Business rule violated */
                 422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Invite a batch of people
+         * @description Invites 1 to 100 people in one all-or-nothing request: if any row fails, nobody is invited. Room for every row is checked once against the active-user limit (422 USER_LIMIT_REACHED) and the daily invitation limit (429 INVITE_LIMIT_REACHED). Problems point at their row, such as users.2.email for an email listed twice (400) or already in use (409 EMAIL_TAKEN). Each person gets the same invitation email as a single invite.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ImportAdminUsersRequest"];
+                };
+            };
+            responses: {
+                /** @description Everyone was invited */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImportAdminUsersResult"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not authenticated or session invalid */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Business rule violated */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Too many requests */
+                429: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -8128,6 +8354,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/audit-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The workspace's audit log, newest first
+         * @description Who changed what and when. Filter by entity type, actor and an inclusive range of UTC days. A deleted account shows as "Deleted user"; scheduled jobs have no actor.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    pageSize?: number;
+                    /** @description For example user, department, post */
+                    entityType?: string;
+                    actorId?: string;
+                    /** @description First UTC day to include (YYYY-MM-DD) */
+                    from?: string;
+                    /** @description Last UTC day to include (YYYY-MM-DD) */
+                    to?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description A page of audit entries */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AuditLogPage"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not authenticated or session invalid */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/search": {
         parameters: {
             query?: never;
@@ -9363,6 +9665,8 @@ export interface components {
              * @description When a demo workspace closes; null for a real workspace
              */
             expiresAt: string | null;
+            /** @description Signed, expiring link to the workspace logo; null when none is set */
+            logoUrl: string | null;
             /** Format: date-time */
             deletionRequestedAt: string | null;
             /**
@@ -9391,6 +9695,13 @@ export interface components {
         WorkspaceDeletionCancelled: {
             /** @enum {string} */
             status: "active";
+        };
+        LogoUpload: {
+            /**
+             * Format: binary
+             * @description PNG, JPEG or WebP image, at most 2 MB. The type is checked from the bytes.
+             */
+            logo: string;
         };
         DepartmentList: {
             items: components["schemas"]["Department"][];
@@ -9518,6 +9829,13 @@ export interface components {
             role?: "employee" | "admin";
             /** Format: date */
             hiredOn?: string | null;
+        };
+        ImportAdminUsersResult: {
+            /** @description The invited people, in input order */
+            created: components["schemas"]["AdminUser"][];
+        };
+        ImportAdminUsersRequest: {
+            users: components["schemas"]["CreateAdminUserRequest"][];
         };
         DirectoryPage: {
             items: components["schemas"]["DirectoryEntry"][];
@@ -10168,6 +10486,36 @@ export interface components {
                 active: number;
                 max: number;
             };
+        };
+        AuditLogPage: {
+            items: components["schemas"]["AuditLogEntry"][];
+            page: number;
+            pageSize: number;
+            total: number;
+        };
+        AuditLogEntry: {
+            /** Format: uuid */
+            id: string;
+            /** @description For example user.invited */
+            action: string;
+            entityType: string;
+            /** Format: uuid */
+            entityId: string | null;
+            /** @description Who did it; null for scheduled jobs and the system */
+            actor: {
+                /** Format: uuid */
+                id: string;
+                fullName: string;
+                jobTitle: string;
+                /** @description Signed, expiring URL */
+                avatarUrl: string | null;
+            } | null;
+            changes: {
+                [key: string]: unknown;
+            };
+            ip: string | null;
+            /** Format: date-time */
+            at: string;
         };
         SearchResults: {
             people: {

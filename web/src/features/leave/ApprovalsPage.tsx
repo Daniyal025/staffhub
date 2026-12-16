@@ -1,13 +1,13 @@
 import { format } from 'date-fns';
-import { useState } from 'react';
-import { Link } from 'react-router';
+import { useEffect } from 'react';
+import { Link, useSearchParams } from 'react-router';
 import { messageFor } from '@/api/messages';
 import { useWorkspace } from '@/app/session';
 import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
 import { Pagination } from '@/components/pagination';
 import { Avatar } from '@/components/ui/avatar';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { LoadingRows } from '@/components/ui/skeleton';
 import { toast } from '@/components/ui/toast';
 import { useDecideLeave, useLeaveApprovals, type LeaveRequest } from './api';
@@ -67,8 +67,17 @@ function Approval({ request, slug }: { request: LeaveRequest; slug: string }) {
 
 export function ApprovalsPage() {
   const { slug } = useWorkspace();
-  const [page, setPage] = useState(1);
+  const [params, setParams] = useSearchParams();
+  const page = Math.max(1, Number(params.get('page')) || 1);
+  const setPage = (next: number) => {
+    setParams(next > 1 ? { page: String(next) } : {}, { replace: true });
+  };
   const approvals = useLeaveApprovals({ page, pageSize: PAGE_SIZE });
+  const lastPage = approvals.data ? Math.max(1, Math.ceil(approvals.data.total / PAGE_SIZE)) : 1;
+  // Deciding the last request on a later page empties it: show the page before instead.
+  useEffect(() => {
+    if (approvals.data?.items.length === 0 && page > lastPage) setPage(lastPage);
+  });
   return (
     <div className="flex max-w-3xl flex-col gap-6">
       <div className="flex flex-col gap-2">
@@ -76,11 +85,21 @@ export function ApprovalsPage() {
         <p className="text-ink-muted">Leave waiting for your decision, oldest first.</p>
       </div>
       {approvals.isError ? (
-        <ErrorState error={approvals.error} onRetry={() => void approvals.refetch()} />
+        <ErrorState error={approvals.error} onRetry={() => approvals.refetch()} />
       ) : !approvals.data ? (
         <LoadingRows label="Loading approvals" />
       ) : approvals.data.items.length === 0 ? (
-        <EmptyState title="Nothing is waiting for you." />
+        <EmptyState
+          title="Nothing is waiting for you."
+          action={
+            <Link
+              to={`/w/${slug}/leave/calendar`}
+              className={buttonVariants({ variant: 'secondary' })}
+            >
+              See the team calendar
+            </Link>
+          }
+        />
       ) : (
         <div className="flex flex-col gap-3">
           {approvals.data.items.map((r) => (

@@ -11,6 +11,9 @@ import type { FileStorage } from '../../lib/storage';
 import type { PasswordTokenService } from '../password-tokens/password-tokens.service';
 import * as repo from './admin-users.repository';
 import type { CreateAdminUserBody, UpdateAdminUserBody } from './admin-users.schemas';
+
+/** The most rows one invite import may carry. */
+export const MAX_IMPORT_ROWS = 100;
 import { createUserPresenter } from './user-presenter';
 import { revokeAllForUser } from '../auth/refresh-tokens.repository';
 import { findUserById, insertUser, lockUser, setUserActive } from './users.repository';
@@ -102,35 +105,39 @@ export function createAdminUserService({
     return toAdminUser(row);
   }
 
-  /** Runs a write, turning a unique violation (only the email is unique) into EMAIL_TAKEN. */
-  async function guardDuplicateEmail<T>(fn: () => Promise<T>): Promise<T> {
+  /**
+   * Runs a write, turning a unique violation (only the email is unique) into EMAIL_TAKEN. path
+   * names the email field the collision belongs to, for a batch.
+   */
+  async function guardDuplicateEmail<T>(fn: () => Promise<T>, path?: string): Promise<T> {
     try {
       return await fn();
     } catch (error) {
       if (isUniqueViolation(error)) {
-        throw new AppError(409, 'EMAIL_TAKEN', 'A user with this email already exists');
+        const message = 'A user with this email already exists';
+        throw new AppError(409, 'EMAIL_TAKEN', message, path ? [{ path, message }] : undefined);
       }
       throw error;
     }
   }
 
-  async function requireDepartment(q: Queryable, departmentId: string): Promise<void> {
+  async function requireDepartment(q: Queryable, departmentId: string, prefix = ''): Promise<void> {
     if (!(await repo.departmentExists(q, departmentId))) {
-      throw invalidReference('departmentId', 'Department not found');
+      throw invalidReference(`${prefix}departmentId`, 'Department not found');
     }
   }
 
-  async function requireManager(q: Queryable, managerId: string): Promise<void> {
+  async function requireManager(q: Queryable, managerId: string, prefix = ''): Promise<void> {
     if (!(await repo.userExists(q, managerId))) {
-      throw invalidReference('managerId', 'Manager not found');
+      throw invalidReference(`${prefix}managerId`, 'Manager not found');
     }
   }
 
-  /** Refuses with USER_LIMIT_REACHED when one more active user would exceed max_users. */
-  async function requireRoomForActiveUser(q: Queryable): Promise<void> {
+  /** Refuses with USER_LIMIT_REACHED when `count` more active users would exceed max_users. */
+  async function requireRoomForActiveUser(q: Queryable, count = 1): Promise<void> {
     await repo.lockUserLimit(q);
     const [active, max] = await Promise.all([repo.countActiveUsers(q), repo.findMaxUsers(q)]);
-    if (active >= max) {
+    if (active + count > max) {
       throw new AppError(
         422,
         'USER_LIMIT_REACHED',
@@ -139,16 +146,63 @@ export function createAdminUserService({
     }
   }
 
-  async function requireInviteAllowance(q: Queryable): Promise<void> {
+  /** Refuses with INVITE_LIMIT_REACHED when `count` more invitations would pass today's limit. */
+  async function requireInviteAllowance(q: Queryable, count = 1): Promise<void> {
     const now = clock.now();
     const midnight = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-    if ((await repo.countInvitesSince(q, midnight)) >= invitesPerDay) {
+    if ((await repo.countInvitesSince(q, midnight)) + count > invitesPerDay) {
       throw new AppError(
         429,
         'INVITE_LIMIT_REACHED',
         'This workspace has sent its daily limit of invitations; try again tomorrow',
       );
     }
+  }
+
+  /**
+   * Creates one invited user in the caller's transaction: checks its references, issues the
+   * invitation (queuing its mail) and writes the user.created audit row. Returns the new id.
+   * prefix places reference errors at the row of a batch, such as "users.3.".
+   */
+  async function inviteOne(
+    tx: Queryable,
+    actor: Actor,
+    input: CreateAdminUserBody,
+    prefix = '',
+  ): Promise<string> {
+    if (input.departmentId) await requireDepartment(tx, input.departmentId, prefix);
+    if (input.managerId) await requireManager(tx, input.managerId, prefix);
+    const user = await insertUser(tx, {
+      email: input.email,
+      passwordHash: INVITED_PASSWORD_HASH,
+      fullName: input.fullName,
+      ...(input.jobTitle !== undefined && { jobTitle: input.jobTitle }),
+      ...(input.role !== undefined && { role: input.role }),
+      ...(input.departmentId !== undefined && { departmentId: input.departmentId }),
+      ...(input.managerId !== undefined && { managerId: input.managerId }),
+      ...(input.hiredOn !== undefined && { hiredOn: input.hiredOn }),
+    });
+    await passwordTokens.issue(tx, actor.orgId, user, 'invite');
+    await recordAudit(tx, {
+      actorId: actor.id,
+      action: 'user.created',
+      entityType: 'user',
+      entityId: user.id,
+      changes: {
+        after: {
+          email: user.email,
+          fullName: user.fullName,
+          jobTitle: user.jobTitle,
+          role: user.role,
+          departmentId: user.departmentId,
+          managerId: user.managerId,
+          hiredOn: user.hiredOn,
+        },
+      },
+      ip: actor.ip,
+      at: clock.now(),
+    });
+    return user.id;
   }
 
   const CSV_HEADER = [
@@ -183,41 +237,32 @@ export function createAdminUserService({
         db.forOrg(actor.orgId).withTransaction(async (tx) => {
           await requireRoomForActiveUser(tx);
           await requireInviteAllowance(tx);
-          if (input.departmentId) await requireDepartment(tx, input.departmentId);
-          if (input.managerId) await requireManager(tx, input.managerId);
-          const user = await insertUser(tx, {
-            email: input.email,
-            passwordHash: INVITED_PASSWORD_HASH,
-            fullName: input.fullName,
-            ...(input.jobTitle !== undefined && { jobTitle: input.jobTitle }),
-            ...(input.role !== undefined && { role: input.role }),
-            ...(input.departmentId !== undefined && { departmentId: input.departmentId }),
-            ...(input.managerId !== undefined && { managerId: input.managerId }),
-            ...(input.hiredOn !== undefined && { hiredOn: input.hiredOn }),
-          });
-          await passwordTokens.issue(tx, actor.orgId, user, 'invite');
-          await recordAudit(tx, {
-            actorId: actor.id,
-            action: 'user.created',
-            entityType: 'user',
-            entityId: user.id,
-            changes: {
-              after: {
-                email: user.email,
-                fullName: user.fullName,
-                jobTitle: user.jobTitle,
-                role: user.role,
-                departmentId: user.departmentId,
-                managerId: user.managerId,
-                hiredOn: user.hiredOn,
-              },
-            },
-            ip: actor.ip,
-            at: clock.now(),
-          });
-          return adminUserById(tx, user.id);
+          return adminUserById(tx, await inviteOne(tx, actor, input));
         }),
       );
+    },
+
+    /**
+     * Invites every row or none, in one transaction: room for all of them as active users and
+     * as today's invitations is checked once, then each row goes through the same path as create.
+     */
+    async importInvites(actor: Actor, rows: CreateAdminUserBody[]): Promise<AdminUser[]> {
+      return db.forOrg(actor.orgId).withTransaction(async (tx) => {
+        await requireRoomForActiveUser(tx, rows.length);
+        await requireInviteAllowance(tx, rows.length);
+        const ids: string[] = [];
+        for (const [index, input] of rows.entries()) {
+          ids.push(
+            await guardDuplicateEmail(
+              () => inviteOne(tx, actor, input, `users.${String(index)}.`),
+              `users.${String(index)}.email`,
+            ),
+          );
+        }
+        const created: AdminUser[] = [];
+        for (const id of ids) created.push(await adminUserById(tx, id));
+        return created;
+      });
     },
 
     async update(actor: Actor, id: string, input: UpdateAdminUserBody): Promise<AdminUser> {

@@ -89,7 +89,7 @@ export function Conversation({ ticket }: { ticket: Ticket }) {
   return (
     <div className="flex flex-col gap-5">
       {comments.isError ? (
-        <ErrorState error={comments.error} onRetry={() => void comments.refetch()} />
+        <ErrorState error={comments.error} onRetry={() => comments.refetch()} />
       ) : !comments.data ? (
         <LoadingRows rows={2} label="Loading the conversation" />
       ) : comments.data.length === 0 ? (

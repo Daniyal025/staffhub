@@ -1,0 +1,20 @@
+{
+  "workspaces": {
+    "active": 1,
+    "pendingVerification": 0,
+    "suspended": 1,
+    "pendingDeletion": 0
+  },
+  "sandboxes": {
+    "live": 0,
+    "cap": 200
+  },
+  "mail": {
+    "sentToday": 0,
+    "queued": 0,
+    "globalCap": 300
+  },
+  "abuseReports": {
+    "open": 1
+  }
+}

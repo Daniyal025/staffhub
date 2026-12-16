@@ -1,5 +1,5 @@
 import { mockMatchMedia } from '@/test/match-media';
-import { applyTheme, getThemeChoice } from './theme';
+import { applyTheme, getThemeChoice, watchSystemTheme } from './theme';
 
 describe('theme', () => {
   beforeEach(() => {
@@ -26,5 +26,34 @@ describe('theme', () => {
     mockMatchMedia(false);
     applyTheme('dark');
     expect(document.documentElement.dataset.theme).toBe('dark');
+  });
+
+  it('"Match system" follows a change of the OS colour scheme without a reload', () => {
+    let listener: (() => void) | undefined;
+    let dark = false;
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: (query: string) => ({
+        get matches() {
+          return dark;
+        },
+        media: query,
+        addEventListener: (_: string, fn: () => void) => {
+          listener = fn;
+        },
+        removeEventListener: () => undefined,
+      }),
+    });
+    applyTheme('system');
+    const stop = watchSystemTheme();
+    expect(document.documentElement.dataset.theme).toBe('light');
+    dark = true;
+    listener?.();
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    applyTheme('light');
+    listener?.();
+    expect(document.documentElement.dataset.theme).toBe('light');
+    stop();
   });
 });

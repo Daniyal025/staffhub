@@ -30,6 +30,7 @@ export const acme: Organization = {
   status: 'active',
   isSandbox: false,
   expiresAt: null,
+  logoUrl: null,
   deletionRequestedAt: null,
   deletionScheduledFor: null,
 };

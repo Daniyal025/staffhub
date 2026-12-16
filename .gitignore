@@ -34,3 +34,7 @@ Thumbs.db
 # Android tooling caches
 **/android/.kotlin/
 **/android/.gradle/
+
+# Playwright output
+web/test-results/
+web/playwright-report/

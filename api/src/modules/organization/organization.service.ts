@@ -1,17 +1,24 @@
+import { randomUUID } from 'node:crypto';
 import type { Db } from '../../db/db';
 import type { Actor } from '../../lib/actor';
 import { recordAudit } from '../../lib/audit';
 import type { Clock } from '../../lib/clock';
 import { AppError } from '../../lib/errors';
+import { detectImageType, IMAGE_FILE_TYPES } from '../../lib/image-type';
+import type { Logger } from '../../lib/logger';
 import { addDays, DELETION_GRACE_DAYS } from '../../lib/lifecycle-policy';
 import type { OrgStatus, OrgTemplate } from '../../lib/organization-types';
 import { verifyPassword } from '../../lib/password';
+import { SANDBOX_MAX_UPLOAD_BYTES } from '../../lib/sandbox';
+import type { FileStorage } from '../../lib/storage';
 import { lockUsersInOrder, setUserRole } from '../users/admin-users.repository';
 import { findUserById } from '../users/users.repository';
 import {
   cancelWorkspaceDeletion,
   findOrganization,
+  replaceLogoKey,
   requestWorkspaceDeletion,
+  type OrganizationRecord,
 } from './organization.repository';
 
 /** The organisation as GET /organization answers it. */
@@ -23,6 +30,7 @@ export interface Organization {
   status: OrgStatus;
   isSandbox: boolean;
   expiresAt: string | null;
+  logoUrl: string | null;
   deletionRequestedAt: string | null;
   deletionScheduledFor: string | null;
 }
@@ -40,28 +48,124 @@ const scheduledFor = (requestedAt: Date): string =>
 interface Deps {
   db: Db;
   clock: Clock;
+  storage: FileStorage;
+  logger?: Logger;
 }
+
+/** Logos are signed for a day, like avatars. */
+const LOGO_URL_TTL_SECONDS = 86_400;
 
 const invalidTarget = (detail: string): AppError =>
   new AppError(422, 'TRANSFER_TARGET_INVALID', detail);
 
-export function createOrganizationService({ db, clock }: Deps) {
+export function createOrganizationService({ db, clock, storage, logger }: Deps) {
+  const present = (organization: OrganizationRecord): Organization => {
+    const requested = organization.deletionRequestedAt;
+    return {
+      id: organization.id,
+      slug: organization.slug,
+      name: organization.name,
+      template: organization.template,
+      status: organization.status,
+      isSandbox: organization.isSandbox,
+      expiresAt: organization.expiresAt?.toISOString() ?? null,
+      logoUrl: organization.logoKey
+        ? storage.signedUrl(organization.logoKey, {
+            ttlSeconds: LOGO_URL_TTL_SECONDS,
+            now: clock.now(),
+          })
+        : null,
+      deletionRequestedAt: requested?.toISOString() ?? null,
+      deletionScheduledFor: requested ? scheduledFor(requested) : null,
+    };
+  };
+
+  /** File cleanup must never fail a request that already committed; log and move on. */
+  const deleteQuietly = async (key: string): Promise<void> => {
+    try {
+      await storage.delete(key);
+    } catch (error) {
+      logger?.warn({ err: error, key }, 'Could not delete a stored logo file');
+    }
+  };
+
+  const get = async (orgId: string): Promise<Organization> => {
+    const organization = await findOrganization(db.forOrg(orgId), orgId);
+    if (!organization) throw new AppError(404, 'NOT_FOUND', 'Organisation not found');
+    return present(organization);
+  };
+
   return {
-    async get(orgId: string): Promise<Organization> {
-      const organization = await findOrganization(db.forOrg(orgId), orgId);
-      if (!organization) throw new AppError(404, 'NOT_FOUND', 'Organisation not found');
-      const requested = organization.deletionRequestedAt;
-      return {
-        id: organization.id,
-        slug: organization.slug,
-        name: organization.name,
-        template: organization.template,
-        status: organization.status,
-        isSandbox: organization.isSandbox,
-        expiresAt: organization.expiresAt?.toISOString() ?? null,
-        deletionRequestedAt: requested?.toISOString() ?? null,
-        deletionScheduledFor: requested ? scheduledFor(requested) : null,
-      };
+    get,
+
+    /**
+     * Owner only. Stores the new logo under the organisation's prefix, swaps the key in one
+     * transaction, then drops the old file. Logos do not count towards the storage quota.
+     */
+    async setLogo(actor: Actor, file: Buffer): Promise<Organization> {
+      if (file.length > SANDBOX_MAX_UPLOAD_BYTES) {
+        const org = await findOrganization(db.forOrg(actor.orgId), actor.orgId);
+        if (org?.isSandbox) {
+          throw new AppError(
+            413,
+            'FILE_TOO_LARGE',
+            'In a demo workspace the image must be 1 MB or smaller',
+          );
+        }
+      }
+      const type = detectImageType(file);
+      if (!type) {
+        throw new AppError(
+          415,
+          'UNSUPPORTED_FILE_TYPE',
+          'The logo must be a PNG, JPEG or WebP image',
+        );
+      }
+      const { extension, contentType } = IMAGE_FILE_TYPES[type];
+      const key = `orgs/${actor.orgId}/logo/${randomUUID()}.${extension}`;
+      await storage.put(key, file, contentType);
+
+      let oldKey: string | null;
+      try {
+        oldKey = await db.forOrg(actor.orgId).withTransaction(async (tx) => {
+          const previous = await replaceLogoKey(tx, key);
+          await recordAudit(tx, {
+            actorId: actor.id,
+            action: 'organization.logo_changed',
+            entityType: 'organization',
+            entityId: actor.orgId,
+            changes: { before: { logoKey: previous }, after: { logoKey: key } },
+            ip: actor.ip,
+            at: clock.now(),
+          });
+          return previous;
+        });
+      } catch (error) {
+        await deleteQuietly(key);
+        throw error;
+      }
+      if (oldKey) await deleteQuietly(oldKey);
+      return get(actor.orgId);
+    },
+
+    /** Owner only. Clears the logo; having none already is fine. */
+    async removeLogo(actor: Actor): Promise<Organization> {
+      const oldKey = await db.forOrg(actor.orgId).withTransaction(async (tx) => {
+        const previous = await replaceLogoKey(tx, null);
+        if (!previous) return null;
+        await recordAudit(tx, {
+          actorId: actor.id,
+          action: 'organization.logo_removed',
+          entityType: 'organization',
+          entityId: actor.orgId,
+          changes: { before: { logoKey: previous }, after: { logoKey: null } },
+          ip: actor.ip,
+          at: clock.now(),
+        });
+        return previous;
+      });
+      if (oldKey) await deleteQuietly(oldKey);
+      return get(actor.orgId);
     },
 
     /**

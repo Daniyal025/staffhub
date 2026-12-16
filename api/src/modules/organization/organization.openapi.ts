@@ -4,6 +4,7 @@ import {
   deletionCancelledSchema,
   deletionRequestBody,
   deletionScheduleSchema,
+  logoUploadBody,
   organizationSchema,
   transferOwnershipBody,
 } from './organization.schemas';
@@ -64,5 +65,35 @@ registry.registerPath({
   responses: {
     200: { description: 'Deletion is cancelled', ...json(deletionCancelledSchema) },
     ...problemResponses(401, 403, 409),
+  },
+});
+
+registry.registerPath({
+  method: 'put',
+  path: '/api/v1/admin/organization/logo',
+  tags: ['Organization (owner)'],
+  summary: 'Set the workspace logo',
+  description:
+    'Owner only. Send one PNG, JPEG or WebP image of at most 2 MB (1 MB in a demo workspace) in the `logo` field. The type is detected from the file bytes. Replaces any existing logo; logos do not count towards the storage quota.',
+  security,
+  request: {
+    body: { required: true, content: { 'multipart/form-data': { schema: logoUploadBody } } },
+  },
+  responses: {
+    200: { description: 'The organisation with its new logo link', ...json(organizationSchema) },
+    ...problemResponses(400, 401, 403, 413, 415),
+  },
+});
+
+registry.registerPath({
+  method: 'delete',
+  path: '/api/v1/admin/organization/logo',
+  tags: ['Organization (owner)'],
+  summary: 'Remove the workspace logo',
+  description: 'Owner only. Succeeds even when no logo is set.',
+  security,
+  responses: {
+    200: { description: 'The organisation without a logo', ...json(organizationSchema) },
+    ...problemResponses(401, 403),
   },
 });

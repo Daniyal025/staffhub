@@ -93,6 +93,35 @@ describe('leave request page', () => {
     expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
   });
 
+  it('approving here also refreshes the admin leave queue and the admin dashboard', async () => {
+    let status = 'pending';
+    const { queryClient } = renderRoute('/w/acme/leave/requests/r1', {
+      session: { user: admin, organization: acme },
+      handlers: [
+        http.get('/api/v1/leave/requests/:id', () =>
+          HttpResponse.json(
+            leaveRequest('r1', { status, canDecide: status === 'pending', canCancel: false }),
+          ),
+        ),
+        http.post('/api/v1/leave/requests/:id/approve', () => {
+          status = 'approved';
+          return HttpResponse.json(
+            leaveRequest('r1', { status: 'approved', canDecide: false, canCancel: false }),
+          );
+        }),
+      ],
+    });
+    // What the admin saw before opening the request from the queue.
+    const queue = ['admin', 'leave', 'requests', { status: 'pending' }];
+    queryClient.setQueryData(queue, { items: [], page: 1, pageSize: 20, total: 1 });
+    queryClient.setQueryData(['admin', 'dashboard'], {});
+    expect(await screen.findByText(/Sam Rivera/)).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    expect(await screen.findByText('Approved')).toBeVisible();
+    expect(queryClient.getQueryState(queue)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(['admin', 'dashboard'])?.isInvalidated).toBe(true);
+  });
+
   it('rejecting needs a note, which is sent', async () => {
     let body: unknown;
     let status = 'pending';

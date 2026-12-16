@@ -89,7 +89,7 @@ export function FeedPage() {
         </form>
       </div>
       {feed.isError ? (
-        <ErrorState error={feed.error} onRetry={() => void feed.refetch()} />
+        <ErrorState error={feed.error} onRetry={() => feed.refetch()} />
       ) : !feed.data ? (
         <LoadingRows label="Loading news" />
       ) : feed.data.items.length === 0 ? (

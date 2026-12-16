@@ -103,6 +103,9 @@ const refreshLeave = (queryClient: QueryClient, request: LeaveRequest) => {
   queryClient.setQueryData(['leave', 'request', request.id], request);
   void queryClient.invalidateQueries({ queryKey: ['leave'] });
   void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+  // Admins decide from here too: their queue, balances and dashboard counts move with it.
+  void queryClient.invalidateQueries({ queryKey: ['admin', 'leave'] });
+  void queryClient.invalidateQueries({ queryKey: ['admin', 'dashboard'] });
 };
 
 export interface NewLeaveRequest {

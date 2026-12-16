@@ -2,6 +2,18 @@ import ReactMarkdown, { type Components } from 'react-markdown';
 import { SafeLink } from '@/components/safe-link';
 import { safeUrl } from '@/lib/safe-url';
 
+interface MarkdownNode {
+  type: string;
+  children?: MarkdownNode[];
+}
+
+/** Turns raw HTML in a body into plain text, so "<Enter>" reads as written and nothing runs. */
+function htmlAsText(node: MarkdownNode): void {
+  if (node.type === 'html') node.type = 'text';
+  node.children?.forEach(htmlAsText);
+}
+const remarkHtmlAsText = () => htmlAsText;
+
 const components: Components = {
   a: ({ href, children }) =>
     href ? <SafeLink href={href}>{children}</SafeLink> : <span>{children}</span>,
@@ -25,14 +37,14 @@ const components: Components = {
 };
 
 /**
- * A post body. Raw HTML is dropped, images are not loaded, and only safe link
+ * A post body. Raw HTML is shown as text, images are not loaded, and only safe link
  * protocols survive, so nothing an author writes can run in a reader's browser.
  */
 export function Markdown({ source }: { source: string }) {
   return (
     <div className="flex max-w-prose flex-col gap-4">
       <ReactMarkdown
-        skipHtml
+        remarkPlugins={[remarkHtmlAsText]}
         urlTransform={safeUrl}
         disallowedElements={['img']}
         components={components}

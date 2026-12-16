@@ -5,9 +5,12 @@
  */
 import request from 'supertest';
 import type { ZodType } from 'zod';
+import { recordAudit } from '../../src/lib/audit';
 import { FixedClock } from '../../src/lib/clock';
 import type { Role } from '../../src/lib/tokens';
 import { meResponse } from '../../src/modules/auth/auth.schemas';
+import { auditLogPageSchema } from '../../src/modules/audit/audit.schemas';
+import { organizationSchema } from '../../src/modules/organization/organization.schemas';
 import {
   adminDashboardSchema,
   employeeDashboardSchema,
@@ -27,18 +30,33 @@ import {
 } from '../../src/modules/helpdesk/helpdesk.schemas';
 import {
   calendarSchema,
+  entitlementPageSchema,
   holidayListSchema,
   leaveBalancesSchema,
   leaveRequestPageSchema,
   leaveRequestSchema,
+  leaveTypeListSchema,
   leaveTypeRefListSchema,
 } from '../../src/modules/leave/leave.schemas';
+import { folderListSchema } from '../../src/modules/documents/documents.schemas';
+import { adminUserPageSchema } from '../../src/modules/users/admin-users.schemas';
 import {
   notificationPageSchema,
   unreadCountSchema,
 } from '../../src/modules/notifications/notifications.schemas';
-import { feedPageSchema, feedPostDetailSchema } from '../../src/modules/posts/posts.schemas';
+import {
+  adminPostPageSchema,
+  feedPageSchema,
+  feedPostDetailSchema,
+} from '../../src/modules/posts/posts.schemas';
 import { searchResultsSchema } from '../../src/modules/search/search.schemas';
+import { abuseReportPage } from '../../src/platform/abuse/abuse.schemas';
+import { createOperator } from '../../src/platform/operator/create-operator';
+import { signOperatorToken } from '../../src/platform/operator/operator-auth';
+import {
+  operatorOverview,
+  operatorWorkspacePage,
+} from '../../src/platform/operator/operator.schemas';
 import { DEMO_ADMIN_EMAIL, DEMO_EMPLOYEE_EMAIL } from '../../src/platform/demo-data/people';
 import {
   seedWorkspace,
@@ -46,8 +64,10 @@ import {
   writeSeedFiles,
 } from '../../src/platform/demo-data/seed-workspace';
 import { buildTestApp } from '../helpers/app';
+import { PASSING_TURNSTILE_TOKEN } from '../helpers/bot-check';
 import { bearerFor } from '../helpers/auth';
-import { getTestDb, TEST_ORG_ID, truncateAll } from '../helpers/db';
+import { createOrg, getPlatformTestDb, getTestDb, TEST_ORG_ID, truncateAll } from '../helpers/db';
+import { testEnv } from '../helpers/env';
 import { createTestStorage } from '../helpers/storage';
 
 export const CONTRACT_SEED = 20261209;
@@ -58,7 +78,8 @@ export interface Contract {
   method: 'get';
   /** May hold {postId}, {userId}, {leaveRequestId} or {ticketId}, filled from the seed. */
   path: string;
-  as: 'admin' | 'employee';
+  /** operator: the platform operator's token, outside every workspace. */
+  as: 'admin' | 'employee' | 'operator';
   schema: ZodType;
 }
 
@@ -126,6 +147,7 @@ const ENTRIES: ContractEntry[] = [
     as: 'admin',
     schema: ticketPageSchema,
   },
+  { name: 'organization', path: '/api/v1/organization', schema: organizationSchema },
   { name: 'dashboard', path: '/api/v1/dashboard', schema: employeeDashboardSchema },
   {
     name: 'admin-dashboard',
@@ -133,7 +155,52 @@ const ENTRIES: ContractEntry[] = [
     as: 'admin',
     schema: adminDashboardSchema,
   },
+  { name: 'admin-users', path: '/api/v1/admin/users', as: 'admin', schema: adminUserPageSchema },
+  { name: 'admin-posts', path: '/api/v1/admin/posts', as: 'admin', schema: adminPostPageSchema },
+  {
+    name: 'admin-leave-types',
+    path: '/api/v1/admin/leave/types',
+    as: 'admin',
+    schema: leaveTypeListSchema,
+  },
+  {
+    name: 'admin-entitlements',
+    path: '/api/v1/admin/leave/entitlements',
+    as: 'admin',
+    schema: entitlementPageSchema,
+  },
+  // No admin-only folder list exists: admins read the same route and see every folder.
+  {
+    name: 'admin-folders',
+    path: '/api/v1/documents/folders',
+    as: 'admin',
+    schema: folderListSchema,
+  },
+  {
+    name: 'admin-audit-log',
+    path: '/api/v1/admin/audit-log',
+    as: 'admin',
+    schema: auditLogPageSchema,
+  },
   { name: 'search', path: '/api/v1/search?q=policy', schema: searchResultsSchema },
+  {
+    name: 'operator-overview',
+    path: '/api/v1/operator/overview',
+    as: 'operator',
+    schema: operatorOverview,
+  },
+  {
+    name: 'operator-workspaces',
+    path: '/api/v1/operator/workspaces',
+    as: 'operator',
+    schema: operatorWorkspacePage,
+  },
+  {
+    name: 'operator-abuse-reports',
+    path: '/api/v1/operator/abuse-reports',
+    as: 'operator',
+    schema: abuseReportPage,
+  },
 ];
 
 export const CONTRACTS: Contract[] = ENTRIES.map((c) => ({
@@ -203,7 +270,47 @@ export async function buildContractFixtures(): Promise<Record<string, unknown>> 
     ),
   };
 
+  // The seed writes no audit rows: one by the admin and one by a scheduled job show both shapes.
+  await scoped.withTransaction(async (tx) => {
+    await recordAudit(tx, {
+      actorId: admin.id,
+      action: 'user.updated',
+      entityType: 'user',
+      entityId: employee.id,
+      changes: { before: { jobTitle: 'Nurse' }, after: { jobTitle: 'Senior nurse' } },
+      ip: '203.0.113.7',
+      at: new Date(clock.now().getTime() - 60 * 60 * 1000),
+    });
+    await recordAudit(tx, {
+      actorId: null,
+      action: 'post.published',
+      entityType: 'post',
+      entityId: ids.postId ?? null,
+      at: new Date(clock.now().getTime() - 2 * 60 * 60 * 1000),
+    });
+  });
+
   const { app } = buildTestApp({ clock, storage });
+
+  // The operator console's view: a second, suspended workspace and one open abuse report.
+  const operator = await createOperator(getPlatformTestDb(), 'ops@staffhub.test');
+  await createOrg({ slug: 'northwind', name: 'Northwind Clinic', status: 'suspended' });
+  const reported = await request(app).post('/api/v1/abuse-reports').send({
+    workspace: 'test-org',
+    reporterEmail: 'witness@example.com',
+    category: 'spam',
+    details: 'This workspace sends unsolicited mail.',
+    turnstileToken: PASSING_TURNSTILE_TOKEN,
+  });
+  if (reported.status >= 300) {
+    throw new Error(`Could not file the abuse report: ${String(reported.status)}`);
+  }
+  const callers: Record<Contract['as'], Record<string, string>> = {
+    admin: bearerFor(admin, clock.now()),
+    employee: bearerFor(employee, clock.now()),
+    operator: { Authorization: `Bearer ${signOperatorToken(testEnv, operator.id, clock.now())}` },
+  };
+
   const bodies: Record<string, unknown> = {};
   for (const contract of CONTRACTS) {
     const path = contract.path.replace(/\{(\w+)\}/g, (_, key: string) => {
@@ -211,9 +318,7 @@ export async function buildContractFixtures(): Promise<Record<string, unknown>> 
       if (!id) throw new Error(`${contract.name}: no value for {${key}}`);
       return id;
     });
-    const res = await request(app)
-      .get(path)
-      .set(bearerFor(contract.as === 'admin' ? admin : employee, clock.now()));
+    const res = await request(app).get(path).set(callers[contract.as]);
     if (res.status !== 200) {
       throw new Error(`${contract.name}: GET ${path} answered ${String(res.status)}`);
     }

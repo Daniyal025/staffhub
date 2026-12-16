@@ -50,4 +50,11 @@ describe('Markdown', () => {
     render(<Markdown source={'![tracker](https://evil.example/pixel.png)'} />);
     expect(document.querySelector('img')).toBeNull();
   });
+
+  it('shows raw HTML as text: "<Enter>" stays readable and a script tag is inert text', () => {
+    render(<Markdown source={'Press <Enter> to send.\n\n<script>alert(1)</script>'} />);
+    expect(screen.getByText(/Press <Enter> to send\./)).toBeVisible();
+    expect(screen.getByText('<script>alert(1)</script>')).toBeVisible();
+    expect(document.querySelector('script')).toBeNull();
+  });
 });

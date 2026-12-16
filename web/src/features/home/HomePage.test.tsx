@@ -123,6 +123,8 @@ describe('home', () => {
     expect(items[1]).toHaveTextContent('Ann Older');
     expect(items[2]).toHaveTextContent('Bea Newer');
     expect(items[3]).toHaveTextContent('HD-1020 Printer on floor 2');
+    expect(within(region).getByText('4 waiting')).toBeVisible();
+    expect(region).toHaveClass('bg-primary-soft');
     expect(within(items[0]!).getByRole('link', { name: /Open/ })).toHaveAttribute(
       'href',
       '/w/acme/posts/p1',

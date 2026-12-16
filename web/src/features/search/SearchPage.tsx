@@ -41,7 +41,7 @@ export function SearchPage() {
           Search for people, posts and documents by name or words in them.
         </p>
       ) : search.isError ? (
-        <ErrorState error={search.error} onRetry={() => void search.refetch()} />
+        <ErrorState error={search.error} onRetry={() => search.refetch()} />
       ) : !search.data ? (
         <LoadingRows label="Searching" />
       ) : (

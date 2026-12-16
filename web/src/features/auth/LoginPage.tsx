@@ -41,6 +41,11 @@ export function LoginPage() {
   });
   const login = useMutation({
     mutationFn: async (values: Values) => {
+      // One workspace per browser: end the other workspace's session on the server too, so its
+      // refresh token can't outlive the cookie this login replaces.
+      if (session.status === 'signedIn' && session.organization?.slug !== slug) {
+        await session.signOut();
+      }
       const signedIn = unwrap(
         await api.POST('/api/v1/auth/login', { body: { workspace: slug, ...values } }),
       );

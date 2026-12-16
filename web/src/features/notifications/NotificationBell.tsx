@@ -62,11 +62,18 @@ export function NotificationBell() {
         </div>
         <div className="flex max-h-96 flex-col gap-1 overflow-y-auto">
           {latest.isError ? (
-            <ErrorState error={latest.error} onRetry={() => void latest.refetch()} />
+            <ErrorState error={latest.error} onRetry={() => latest.refetch()} />
           ) : !latest.data ? (
             <LoadingRows rows={3} label="Loading notifications" />
           ) : latest.data.items.length === 0 ? (
-            <EmptyState title="No notifications yet." />
+            <EmptyState
+              title="No notifications yet."
+              action={
+                <p className="text-sm text-ink-muted">
+                  Leave decisions, ticket updates and new announcements appear here.
+                </p>
+              }
+            />
           ) : (
             latest.data.items.map((n) => (
               <NotificationItem

@@ -70,7 +70,7 @@ export function useDeleteAccount() {
   return useMutation({
     mutationFn: async (password: string) => {
       unwrap(await api.DELETE('/api/v1/me', { body: { password } }));
-      await session.signOut({ notice: ACCOUNT_DELETED });
+      await session.signOut({ notice: ACCOUNT_DELETED, force: true });
     },
   });
 }

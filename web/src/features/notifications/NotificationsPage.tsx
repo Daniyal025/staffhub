@@ -48,11 +48,18 @@ export function NotificationsPage() {
         Unread only
       </label>
       {list.isError ? (
-        <ErrorState error={list.error} onRetry={() => void list.refetch()} />
+        <ErrorState error={list.error} onRetry={() => list.refetch()} />
       ) : !list.data ? (
         <LoadingRows label="Loading notifications" />
       ) : list.data.items.length === 0 ? (
-        <EmptyState title={unreadOnly ? "You're all caught up." : 'No notifications yet.'} />
+        <EmptyState
+          title={unreadOnly ? "You're all caught up." : 'No notifications yet.'}
+          action={
+            <p className="text-sm text-ink-muted">
+              Leave decisions, ticket updates and new announcements appear here.
+            </p>
+          }
+        />
       ) : (
         <div className="flex flex-col gap-1 rounded-panel border border-line bg-surface p-2">
           {list.data.items.map((n) => (

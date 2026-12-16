@@ -1,0 +1,39 @@
+{
+  "items": [
+    {
+      "id": "c8ba66bd-3f0d-4585-a4b4-b305a8f1b585",
+      "action": "user.updated",
+      "entityType": "user",
+      "entityId": "0fc83474-914e-4c2b-a243-6f005c79ea52",
+      "actor": {
+        "id": "9d90c364-575a-44c9-8694-21672b506caf",
+        "fullName": "Alex Morgan",
+        "jobTitle": "Intranet Administrator",
+        "avatarUrl": null
+      },
+      "changes": {
+        "after": {
+          "jobTitle": "Senior nurse"
+        },
+        "before": {
+          "jobTitle": "Nurse"
+        }
+      },
+      "ip": "203.0.113.7",
+      "at": "2026-12-09T08:00:00.000Z"
+    },
+    {
+      "id": "b4091476-f554-4bd2-a92f-258bfb77e905",
+      "action": "post.published",
+      "entityType": "post",
+      "entityId": "231269b7-65fe-437b-8676-d47f12960151",
+      "actor": null,
+      "changes": {},
+      "ip": null,
+      "at": "2026-12-09T07:00:00.000Z"
+    }
+  ],
+  "page": 1,
+  "pageSize": 20,
+  "total": 2
+}

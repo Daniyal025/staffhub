@@ -464,10 +464,12 @@ describe('tenancy', () => {
     ).resolves.toMatchObject({ rowCount: 1 });
   });
 
-  it('the app role may set only last_active_at, and only on the organisation it is serving', async () => {
+  it('the app role may set only last_active_at and logo_key, and only on the organisation it is serving', async () => {
     const at = new Date('2026-12-02T09:00:00.000Z');
     const scoped = db.forOrg(a.orgId);
     await scoped.query('update organizations set last_active_at = $1', [at]);
+    await scoped.query(`update organizations set logo_key = 'orgs/x/logo/y.png'`);
+    await scoped.query('update organizations set logo_key = null');
     await expect(scoped.query(`update organizations set status = 'active'`)).rejects.toMatchObject({
       code: '42501',
     });

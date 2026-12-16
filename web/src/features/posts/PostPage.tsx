@@ -67,7 +67,7 @@ export function PostPage() {
         {isApiError(post.error) && post.error.status === 404 ? (
           <p className="text-ink-muted">This post isn't available.</p>
         ) : (
-          <ErrorState error={post.error} onRetry={() => void post.refetch()} />
+          <ErrorState error={post.error} onRetry={() => post.refetch()} />
         )}
       </div>
     );

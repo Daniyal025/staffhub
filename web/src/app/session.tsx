@@ -16,13 +16,14 @@ import {
   tokenStore,
   unwrap,
 } from '@/api/client';
-import type { ApiError } from '@/api/errors';
+import { ApiError, isApiError } from '@/api/errors';
 import type { Organization, PublicUser, Session } from '@/api/types';
 
 export type ClosedReason = 'suspended' | 'expired' | 'pendingDeletion';
 
 export interface SessionState {
-  status: 'loading' | 'signedOut' | 'signedIn';
+  /** unreachable: the API could not be reached when restoring the session. */
+  status: 'loading' | 'signedOut' | 'signedIn' | 'unreachable';
   user?: PublicUser;
   organization?: Organization;
   /** Why the session's workspace refused it, when it did. */
@@ -37,7 +38,15 @@ export interface SessionValue extends SessionState {
   /** Starts a session from a login-shaped answer (login, verify, demo, persona switch). */
   signIn(session: SignedIn): Promise<Organization>;
   refreshUser(): Promise<void>;
-  signOut(options?: { notice?: string }): Promise<void>;
+  /** Reloads the workspace (name, logo, status) after a change to it. */
+  refreshOrganization(): Promise<void>;
+  /**
+   * Revokes the session on the server, then here. Rejects, and stays signed in, when the server
+   * can't be reached, unless force is set (the account is already gone).
+   */
+  signOut(options?: { notice?: string; force?: boolean }): Promise<void>;
+  /** Tries to restore the session again after the API could not be reached. */
+  retry: () => void;
   signOutEverywhere(): Promise<void>;
 }
 
@@ -67,17 +76,26 @@ async function restore(): Promise<SessionState> {
     const session = await refreshSession();
     if (!session) return { status: 'signedOut', closed: closedFrom(lastRefreshProblem()) };
     return { status: 'signedIn', user: session.user, organization: await loadOrganization() };
-  } catch {
+  } catch (error) {
     tokenStore.set(null);
-    return { status: 'signedOut' };
+    return unreachable(error) ? { status: 'unreachable' } : { status: 'signedOut' };
   }
 }
+
+/** A network failure or a server error: the API is down, not the session gone. */
+function unreachable(error: unknown): boolean {
+  return isApiError(error) && (error.code === 'NETWORK' || error.status >= 500);
+}
+
+export const SIGN_OUT_FAILED =
+  "Sign-out didn't reach StaffHub. Check your connection and try again.";
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const initial = useContext(InitialSessionContext);
   const [state, setState] = useState<SessionState>(initial ?? { status: 'loading' });
   const queryClient = useQueryClient();
 
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (initial) return;
     let cancelled = false;
@@ -87,7 +105,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [initial]);
+  }, [initial, attempt]);
+
+  const retry = useCallback(() => {
+    setState({ status: 'loading' });
+    setAttempt((n) => n + 1);
+  }, []);
 
   useEffect(
     () =>
@@ -114,6 +137,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setState((current) => ({ ...current, user }));
   }, []);
 
+  const refreshOrganization = useCallback(async () => {
+    const organization = await loadOrganization();
+    setState((current) => ({ ...current, organization }));
+  }, []);
+
   const finishSignOut = useCallback(
     (notice?: string) => {
       tokenStore.set(null);
@@ -124,11 +152,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const signOut = useCallback(
-    async (options?: { notice?: string }) => {
+    async (options?: { notice?: string; force?: boolean }) => {
       try {
-        await api.POST('/api/v1/auth/logout');
-      } catch {
-        // Signed out on this device either way; the cookie expires on its own.
+        const { response } = await api.POST('/api/v1/auth/logout');
+        if (response.status >= 500)
+          throw new ApiError({ status: response.status, code: 'INTERNAL' });
+      } catch (error) {
+        // A cookie left valid on a shared computer would sign the next person back in.
+        if (!options?.force) throw error;
       }
       finishSignOut(options?.notice);
     },
@@ -141,8 +172,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [finishSignOut]);
 
   const value = useMemo(
-    () => ({ ...state, signIn, refreshUser, signOut, signOutEverywhere }),
-    [state, signIn, refreshUser, signOut, signOutEverywhere],
+    () => ({
+      ...state,
+      signIn,
+      refreshUser,
+      refreshOrganization,
+      signOut,
+      signOutEverywhere,
+      retry,
+    }),
+    [state, signIn, refreshUser, refreshOrganization, signOut, signOutEverywhere, retry],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

@@ -23,7 +23,7 @@ function Balances({ year }: { year: number }) {
         Balances for {year}
       </h2>
       {balances.isError ? (
-        <ErrorState error={balances.error} onRetry={() => void balances.refetch()} />
+        <ErrorState error={balances.error} onRetry={() => balances.refetch()} />
       ) : !balances.data ? (
         <LoadingRows rows={2} label="Loading balances" />
       ) : balances.data.length === 0 ? (
@@ -112,7 +112,7 @@ export function LeavePage() {
           Your requests
         </h2>
         {requests.isError ? (
-          <ErrorState error={requests.error} onRetry={() => void requests.refetch()} />
+          <ErrorState error={requests.error} onRetry={() => requests.refetch()} />
         ) : !requests.data ? (
           <LoadingRows label="Loading your requests" />
         ) : requests.data.items.length === 0 ? (

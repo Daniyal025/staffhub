@@ -2,7 +2,7 @@ import { format } from 'date-fns';
 import { Check, Download } from 'lucide-react';
 import { Link, useParams } from 'react-router';
 import { isApiError } from '@/api/errors';
-import { useWorkspace } from '@/app/session';
+import { useUser, useWorkspace } from '@/app/session';
 import { ErrorState } from '@/components/error-state';
 import { fileSize } from '@/components/file-upload';
 import { FormError } from '@/components/form-error';
@@ -10,11 +10,13 @@ import { NotFoundHere } from '@/components/not-found-here';
 import { StatusChip } from '@/components/status-chip';
 import { Button } from '@/components/ui/button';
 import { LoadingRows } from '@/components/ui/skeleton';
+import { DocumentAdminPanel } from '@/features/admin-documents/DocumentAdminPanel';
 import { useDocument, useDownload } from './api';
 
 export function DocumentPage() {
   const { documentId = '' } = useParams();
   const { slug } = useWorkspace();
+  const user = useUser();
   const doc = useDocument(documentId);
   const download = useDownload(documentId);
   const back = `/w/${slug}/documents`;
@@ -27,7 +29,7 @@ export function DocumentPage() {
         backLabel="Back to Documents"
       />
     ) : (
-      <ErrorState error={doc.error} onRetry={() => void doc.refetch()} />
+      <ErrorState error={doc.error} onRetry={() => doc.refetch()} />
     );
   }
   if (!doc.data) return <LoadingRows label="Loading the document" />;
@@ -101,6 +103,7 @@ export function DocumentPage() {
           })}
         </ul>
       </section>
+      {user.role === 'employee' ? null : <DocumentAdminPanel doc={d} />}
     </div>
   );
 }

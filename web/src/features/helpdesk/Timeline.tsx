@@ -37,7 +37,7 @@ export function describeEvent(e: TicketEvent): string {
 export function Timeline({ ticketId }: { ticketId: string }) {
   const events = useTicketEvents(ticketId, true);
   if (events.isError) {
-    return <ErrorState error={events.error} onRetry={() => void events.refetch()} />;
+    return <ErrorState error={events.error} onRetry={() => events.refetch()} />;
   }
   if (!events.data) return <LoadingRows rows={3} label="Loading the timeline" />;
   return (

@@ -4,7 +4,9 @@ import type { Db } from '../../db/db';
 import { actorOf } from '../../lib/actor';
 import type { Clock } from '../../lib/clock';
 import { authOf, createRequireAuth, requireAdmin, requireRole } from '../../middleware/auth';
+import { createImageUpload } from '../../middleware/upload';
 import { validate } from '../../middleware/validate';
+import { AppError } from '../../lib/errors';
 import {
   deletionRequestBody,
   transferOwnershipBody,
@@ -68,6 +70,20 @@ export function createOrganizationAdminRouter({ env, db, clock, service }: Deps)
       res.status(204).end();
     },
   );
+
+  // Owner only; the role check comes before the upload is read.
+  router.put('/logo', requireRole('owner'), createImageUpload('logo'), async (req, res) => {
+    if (!req.file) {
+      throw new AppError(400, 'VALIDATION_FAILED', 'Send one image in the "logo" field', [
+        { path: 'logo', message: 'Send an image file in the "logo" form field' },
+      ]);
+    }
+    res.json(await service.setLogo(actorOf(req), req.file.buffer));
+  });
+
+  router.delete('/logo', requireRole('owner'), async (req, res) => {
+    res.json(await service.removeLogo(actorOf(req)));
+  });
 
   return router;
 }

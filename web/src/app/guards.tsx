@@ -5,6 +5,10 @@ import { PageTitle, PublicLayout } from '@/components/layout/public-layout';
 import type { Organization } from '@/api/types';
 import type { LoginState } from '@/features/auth/LoginPage';
 import { useSession } from './session';
+import { toast } from '@/components/ui/toast';
+import { SIGN_OUT_FAILED } from './session';
+import { PendingDeletionPage } from './PendingDeletionPage';
+import { UnreachablePage } from './UnreachablePage';
 import { WorkspaceClosedPage } from './WorkspaceClosedPage';
 
 /** /w/:slug itself: the home page when signed in to it, otherwise its sign-in page. */
@@ -34,6 +38,7 @@ export function RequireSession() {
   const session = useSession();
 
   if (session.status === 'loading') return <FullPageLoading />;
+  if (session.status === 'unreachable') return <UnreachablePage onRetry={session.retry} />;
   if (session.status === 'signedOut') {
     if (session.closed) return <WorkspaceClosedPage reason={session.closed} slug={slug} />;
     const next = session.signedOutByChoice
@@ -48,10 +53,17 @@ export function RequireSession() {
       <WorkspaceMismatch
         current={organization}
         wanted={slug}
-        onSwitch={() => void session.signOut()}
+        onSwitch={() => {
+          session.signOut().catch(() => {
+            toast(SIGN_OUT_FAILED, 'danger');
+          });
+        }}
       />
     );
   }
+  // Only the owner can sign in to a workspace being deleted, and only to cancel it: nothing else
+  // renders, so no other request is sent.
+  if (organization?.status === 'pending_deletion') return <PendingDeletionPage />;
   return <Outlet />;
 }
 

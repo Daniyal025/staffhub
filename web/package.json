@@ -8,6 +8,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
+    "e2e": "playwright test",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "tokens": "tsx scripts/build-tokens.ts",
@@ -15,6 +16,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
@@ -41,6 +43,7 @@
     "@hookform/resolvers": "^7.0.12",
     "@marsidev/react-turnstile": "^1.7.0",
     "@tanstack/react-query": "^5.108.7",
+    "@tanstack/react-table": "^8.21.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
@@ -52,6 +55,7 @@
     "react-hook-form": "^7.93.0",
     "react-markdown": "^10.1.0",
     "react-router": "^8.5.3",
+    "recharts": "^3.11.3",
     "tailwind-merge": "^3.7.3",
     "zod": "^4.6.7"
   }

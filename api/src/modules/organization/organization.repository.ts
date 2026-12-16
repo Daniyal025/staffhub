@@ -13,6 +13,8 @@ export interface OrganizationRecord {
   expiresAt: Date | null;
   /** When the owner asked for the workspace to be deleted; null unless pending deletion. */
   deletionRequestedAt: Date | null;
+  /** The stored logo file, if the owner set one. */
+  logoKey: string | null;
 }
 
 /** The organisation, if it is the one the transaction is scoped to (row-level security hides others). */
@@ -23,11 +25,23 @@ export async function findOrganization(
   const { rows } = await q.query<OrganizationRecord>(
     `select id, slug::text as slug, name, template, status, is_sandbox as "isSandbox",
             case when is_sandbox then expires_at end as "expiresAt",
-            deletion_requested_at as "deletionRequestedAt"
+            deletion_requested_at as "deletionRequestedAt", logo_key as "logoKey"
        from organizations where id = $1`,
     [id],
   );
   return rows[0] ?? null;
+}
+
+/**
+ * Sets (or clears) the logo of the organisation the transaction is scoped to and returns the key
+ * it replaced. Locks the row so two uploads cannot both miss each other's file.
+ */
+export async function replaceLogoKey(q: Queryable, key: string | null): Promise<string | null> {
+  const { rows } = await q.query<{ logoKey: string | null }>(
+    `select logo_key as "logoKey" from organizations where id = app_current_org() for update`,
+  );
+  await q.query('update organizations set logo_key = $1 where id = app_current_org()', [key]);
+  return rows[0]?.logoKey ?? null;
 }
 
 /**

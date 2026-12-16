@@ -124,4 +124,29 @@ describe('sign-up', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Create workspace' }));
     expect(await screen.findByText('Complete the bot check.')).toBeVisible();
   });
+
+  it('shows an API field problem the form has no field for, rather than hiding it', async () => {
+    renderRoute('/signup', {
+      session: null,
+      handlers: [
+        availability(null),
+        http.post('/api/v1/signup', () =>
+          HttpResponse.json(
+            {
+              type: 'about:blank',
+              title: 'Validation failed',
+              status: 422,
+              code: 'VALIDATION_FAILED',
+              errors: [{ path: 'turnstileToken', message: 'Complete the bot check again.' }],
+            },
+            { status: 422, headers: { 'Content-Type': 'application/problem+json' } },
+          ),
+        ),
+      ],
+    });
+    await fillForm();
+    await userEvent.click(screen.getByRole('button', { name: 'Complete bot check' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create workspace' }));
+    expect(await screen.findByText('Complete the bot check again.')).toBeVisible();
+  });
 });

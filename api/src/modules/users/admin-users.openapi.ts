@@ -6,6 +6,8 @@ import {
   adminUserSchema,
   createAdminUserBody,
   exportAdminUsersQuery,
+  importAdminUsersBody,
+  importAdminUsersResultSchema,
   listAdminUsersQuery,
   updateAdminUserBody,
 } from './admin-users.schemas';
@@ -129,5 +131,20 @@ registry.registerPath({
   responses: {
     202: { description: 'The email was sent', ...json(z.object({})) },
     ...problemResponses(400, 401, 403, 404, 422),
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/v1/admin/users/import',
+  tags,
+  summary: 'Invite a batch of people',
+  description:
+    'Invites 1 to 100 people in one all-or-nothing request: if any row fails, nobody is invited. Room for every row is checked once against the active-user limit (422 USER_LIMIT_REACHED) and the daily invitation limit (429 INVITE_LIMIT_REACHED). Problems point at their row, such as users.2.email for an email listed twice (400) or already in use (409 EMAIL_TAKEN). Each person gets the same invitation email as a single invite.',
+  security,
+  request: { body: json(importAdminUsersBody) },
+  responses: {
+    201: { description: 'Everyone was invited', ...json(importAdminUsersResultSchema) },
+    ...problemResponses(400, 401, 403, 409, 422, 429),
   },
 });

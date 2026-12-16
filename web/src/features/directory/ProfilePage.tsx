@@ -33,7 +33,7 @@ export function ProfilePage() {
         backLabel="Back to the directory"
       />
     ) : (
-      <ErrorState error={profile.error} onRetry={() => void profile.refetch()} />
+      <ErrorState error={profile.error} onRetry={() => profile.refetch()} />
     );
   }
   if (!profile.data) return <LoadingRows label="Loading the profile" />;

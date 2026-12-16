@@ -88,6 +88,23 @@ describe('ticket page', () => {
     expect(screen.getByLabelText('Reply')).toHaveValue('');
   });
 
+  it('a staff reply also refreshes the admin ticket queue and the admin dashboard', async () => {
+    const server = ticketServer();
+    const { queryClient } = renderRoute('/w/acme/helpdesk/tickets/t1', {
+      session: asAdmin,
+      handlers: server.handlers,
+    });
+    const queue = ['admin', 'tickets', { page: 1 }];
+    queryClient.setQueryData(queue, { items: [], page: 1, pageSize: 20, total: 1 });
+    queryClient.setQueryData(['admin', 'dashboard'], {});
+    const conversation = await screen.findByRole('list', { name: 'Conversation' });
+    await userEvent.type(screen.getByLabelText('Reply'), 'A new fuser is fitted.');
+    await userEvent.click(screen.getByRole('button', { name: 'Send reply' }));
+    expect(await within(conversation).findByText('A new fuser is fitted.')).toBeVisible();
+    expect(queryClient.getQueryState(queue)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(['admin', 'dashboard'])?.isInvalidated).toBe(true);
+  });
+
   it('a comment body with markup shows literally', async () => {
     renderRoute('/w/acme/helpdesk/tickets/t1', {
       session: asEmployee,

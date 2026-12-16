@@ -100,11 +100,13 @@ export function SignupPage() {
     },
     onSettled: bot.spend,
   });
+  const apiFields = isApiError(signup.error) ? signup.error.errors : [];
+  const unplaced = apiFields.filter((field) => !(field.path in schema.shape));
   const fieldError =
     isApiError(signup.error) &&
     (signup.error.code === 'WORKSPACE_TAKEN' ||
       signup.error.code === 'WORKSPACE_RESERVED' ||
-      signup.error.errors.length > 0);
+      (apiFields.length > 0 && unplaced.length === 0));
   const errors = form.formState.errors;
 
   return (
@@ -123,7 +125,14 @@ export function SignupPage() {
           })(event)
         }
       >
-        {fieldError ? null : <FormError error={signup.error} />}
+        {fieldError ? null : unplaced.length > 0 ? (
+          <FormError
+            error={signup.error}
+            message={unplaced.map((field) => field.message).join(' ')}
+          />
+        ) : (
+          <FormError error={signup.error} />
+        )}
         <Field
           id="organizationName"
           label="Organisation name"

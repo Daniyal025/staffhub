@@ -8,6 +8,7 @@ import { NotFoundHere } from '@/components/not-found-here';
 import { Button } from '@/components/ui/button';
 import { LoadingRows } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { TicketAdminPanel } from '@/features/admin-helpdesk/TicketAdminPanel';
 import { clock } from '@/lib/clock';
 import { useRateTicket, useTicket, useTicketAction, type Ticket } from './api';
 import { Attachments } from './Attachments';
@@ -104,7 +105,7 @@ export function TicketPage() {
         backLabel="Back to Helpdesk"
       />
     ) : (
-      <ErrorState error={ticket.error} onRetry={() => void ticket.refetch()} />
+      <ErrorState error={ticket.error} onRetry={() => ticket.refetch()} />
     );
   }
   if (!ticket.data) return <LoadingRows label="Loading the ticket" />;
@@ -150,6 +151,7 @@ export function TicketPage() {
           </Tabs>
         </div>
         <aside className="flex flex-col gap-4">
+          {t.canManage ? <TicketAdminPanel ticket={t} /> : null}
           <Attachments ticketId={t.id} canUpload={t.canComment} />
         </aside>
       </div>

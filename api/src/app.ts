@@ -11,6 +11,8 @@ import { serializeRequest, type Logger } from './lib/logger';
 import type { FileStorage } from './lib/storage';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { genRequestId } from './middleware/request-id';
+import { createAuditLogRouter } from './modules/audit/audit.routes';
+import { createAuditLogService } from './modules/audit/audit.service';
 import { createAuthRouter } from './modules/auth/auth.routes';
 import { createDepartmentsAdminRouter } from './modules/departments/departments.admin.routes';
 import { createDepartmentsRouter } from './modules/departments/departments.routes';
@@ -109,7 +111,12 @@ export function createApp(deps: AppDeps): Express {
 
   app.use('/api/v1/auth', createPasswordTokensRouter({ env, db, clock: deps.clock }));
 
-  const organization = createOrganizationService({ db, clock: deps.clock });
+  const organization = createOrganizationService({
+    db,
+    clock: deps.clock,
+    storage: deps.storage,
+    logger,
+  });
   app.use(
     '/api/v1/organization',
     createOrganizationRouter({ env, db, clock: deps.clock, service: organization }),
@@ -194,6 +201,12 @@ export function createApp(deps: AppDeps): Express {
   app.use(
     '/api/v1/admin/helpdesk',
     createHelpdeskAdminRouter({ env, db, clock: deps.clock, service: helpdeskAdmin }),
+  );
+
+  const auditLog = createAuditLogService({ db, clock: deps.clock, storage: deps.storage });
+  app.use(
+    '/api/v1/admin/audit-log',
+    createAuditLogRouter({ env, db, clock: deps.clock, service: auditLog }),
   );
 
   const dashboardService = createDashboardService({ db, clock: deps.clock });

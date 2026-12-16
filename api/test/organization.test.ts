@@ -3,6 +3,7 @@ import { FixedClock } from '../src/lib/clock';
 import { createOrganizationService } from '../src/modules/organization/organization.service';
 import type { UserRow } from '../src/modules/users/users.types';
 import { buildTestApp } from './helpers/app';
+import { createTestStorage } from './helpers/storage';
 import { bearerFor } from './helpers/auth';
 import { createOrg, getOwnerTestDb, getTestDb, TEST_ORG_ID, truncateAll } from './helpers/db';
 import { createUser } from './helpers/factories';
@@ -59,6 +60,7 @@ describe('GET /api/v1/organization', () => {
       status: 'active',
       isSandbox: false,
       expiresAt: null,
+      logoUrl: null,
       deletionRequestedAt: null,
       deletionScheduledFor: null,
     });
@@ -75,6 +77,7 @@ describe('GET /api/v1/organization', () => {
       status: 'active',
       isSandbox: false,
       expiresAt: null,
+      logoUrl: null,
       deletionRequestedAt: null,
       deletionScheduledFor: null,
     });
@@ -149,6 +152,7 @@ describe('POST /api/v1/admin/organization/transfer-ownership', () => {
     const service = createOrganizationService({
       db,
       clock: new FixedClock('2026-12-02T09:00:00.000Z'),
+      storage: createTestStorage(),
     });
     const second = (await createUser(db, { role: 'admin' })).user;
     const actor = { id: owner.id, orgId: TEST_ORG_ID, ip: null };

@@ -26,9 +26,19 @@ export const CONTRACT_PATHS = {
   'helpdesk-events': '/api/v1/helpdesk/tickets/:ticketId/events',
   'helpdesk-attachments': '/api/v1/helpdesk/tickets/:ticketId/attachments',
   'admin-helpdesk-queue': '/api/v1/admin/helpdesk/tickets',
+  organization: '/api/v1/organization',
   dashboard: '/api/v1/dashboard',
   'admin-dashboard': '/api/v1/admin/dashboard',
+  'admin-audit-log': '/api/v1/admin/audit-log',
+  'admin-users': '/api/v1/admin/users',
+  'admin-posts': '/api/v1/admin/posts',
+  'admin-leave-types': '/api/v1/admin/leave/types',
+  'admin-entitlements': '/api/v1/admin/leave/entitlements',
+  'admin-folders': '/api/v1/documents/folders',
   search: '/api/v1/search',
+  'operator-overview': '/api/v1/operator/overview',
+  'operator-workspaces': '/api/v1/operator/workspaces',
+  'operator-abuse-reports': '/api/v1/operator/abuse-reports',
 } as const;
 
 export type ContractName = keyof typeof CONTRACT_PATHS;

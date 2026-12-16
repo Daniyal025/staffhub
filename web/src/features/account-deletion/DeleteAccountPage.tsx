@@ -65,14 +65,14 @@ export function DeleteAccountPage() {
   const remove = useMutation({
     mutationFn: async (password: string) => {
       unwrap(await api.DELETE('/api/v1/me', { body: { password } }));
-      await session.signOut();
+      await session.signOut({ force: true });
     },
     onSuccess: () => {
       setStage({ name: 'done' });
     },
   });
   const keep = useMutation({
-    mutationFn: () => session.signOut(),
+    mutationFn: () => session.signOut({ force: true }),
     onSettled: () => {
       setStage({ name: 'signIn' });
     },

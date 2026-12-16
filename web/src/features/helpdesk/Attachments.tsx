@@ -25,7 +25,7 @@ export function Attachments({ ticketId, canUpload }: { ticketId: string; canUplo
         Attachments
       </h2>
       {attachments.isError ? (
-        <ErrorState error={attachments.error} onRetry={() => void attachments.refetch()} />
+        <ErrorState error={attachments.error} onRetry={() => attachments.refetch()} />
       ) : !attachments.data ? (
         <LoadingRows rows={1} label="Loading attachments" />
       ) : attachments.data.length === 0 ? (

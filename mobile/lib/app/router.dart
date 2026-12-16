@@ -14,6 +14,8 @@ import 'package:staffhub_mobile/features/auth/ui/welcome_screen.dart';
 import 'package:staffhub_mobile/features/auth/ui/workspace_screen.dart';
 import 'package:staffhub_mobile/features/demo/ui/demo_screen.dart';
 import 'package:staffhub_mobile/features/home/ui/home_screen.dart';
+import 'package:staffhub_mobile/features/posts/ui/news_screen.dart';
+import 'package:staffhub_mobile/features/posts/ui/post_screen.dart';
 import 'package:staffhub_mobile/l10n/gen/app_localizations.dart';
 
 /// Where [auth] sends someone who asked for [path], or null to stay.
@@ -43,8 +45,10 @@ GoRoute _route(
   String path,
   Widget Function(GoRouterState state) build, {
   List<RouteBase> routes = const [],
+  GlobalKey<NavigatorState>? parent,
 }) => GoRoute(
   path: path,
+  parentNavigatorKey: parent,
   pageBuilder: (_, state) => _page(state, build(state)),
   routes: routes,
 );
@@ -56,7 +60,10 @@ final routerProvider = Provider<GoRouter>((ref) {
   );
   ref.listen(authControllerProvider, (_, next) => authChanges.value = next);
 
+  // Posts and people open over the tabs, on the root navigator.
+  final rootKey = GlobalKey<NavigatorState>();
   final router = GoRouter(
+    navigatorKey: rootKey,
     initialLocation: Routes.start,
     refreshListenable: authChanges,
     redirect: (context, state) => redirectFor(
@@ -81,9 +88,14 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [
               _route(
                 Routes.news,
-                (_) => const _Placeholder(Routes.news),
+                (_) => const NewsScreen(),
                 routes: [
-                  _route(':postId', (_) => const _Placeholder(Routes.post)),
+                  _route(
+                    ':postId',
+                    (state) =>
+                        PostScreen(postId: state.pathParameters['postId']!),
+                    parent: rootKey,
+                  ),
                 ],
               ),
             ],
@@ -94,7 +106,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                 Routes.directory,
                 (_) => const _Placeholder(Routes.directory),
                 routes: [
-                  _route(':userId', (_) => const _Placeholder(Routes.person)),
+                  _route(
+                    ':userId',
+                    (_) => const _Placeholder(Routes.person),
+                    parent: rootKey,
+                  ),
                 ],
               ),
             ],

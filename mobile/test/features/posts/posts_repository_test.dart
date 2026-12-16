@@ -39,4 +39,26 @@ void main() {
       'q': 'flu',
     });
   });
+
+  test('acknowledge posts to the post and decodes the answer', () async {
+    final adapter = FakeAdapter()
+      ..reply('POST /api/v1/posts/p1/acknowledge', 200, {
+        ...contract('post-detail'),
+        'id': 'p1',
+        'requiresAck': true,
+        'acknowledgedAt': '2026-12-16T10:00:00.000Z',
+      });
+    final result = await PostsRepository(fakeDio(adapter)).acknowledge('p1');
+    final detail = (result as Ok<PostDetail, Failure>).value;
+    expect(detail.summary.id, 'p1');
+    expect(detail.summary.acknowledgedAt, DateTime.utc(2026, 12, 16, 10));
+    expect(adapter.count('POST /api/v1/posts/p1/acknowledge'), 1);
+  });
+
+  test('post reads one post', () async {
+    final adapter = FakeAdapter()
+      ..reply('GET /api/v1/posts/p1', 200, contract('post-detail'));
+    final result = await PostsRepository(fakeDio(adapter)).post('p1');
+    expect(result, isA<Ok<PostDetail, Failure>>());
+  });
 }

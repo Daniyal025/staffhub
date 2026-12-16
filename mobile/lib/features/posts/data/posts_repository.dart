@@ -33,6 +33,22 @@ class PostsRepository {
     );
     return Paged.fromJson(response.data!, PostSummary.fromJson);
   });
+
+  /// One post, with its body.
+  Future<Result<PostDetail, Failure>> post(String id) => guard(() async {
+    final response = await _dio.get<Map<String, Object?>>(
+      '/api/v1/posts/${Uri.encodeComponent(id)}',
+    );
+    return PostDetail.fromJson(response.data!);
+  });
+
+  /// Records that this person has read the post; answers with it.
+  Future<Result<PostDetail, Failure>> acknowledge(String id) => guard(() async {
+    final response = await _dio.post<Map<String, Object?>>(
+      '/api/v1/posts/${Uri.encodeComponent(id)}/acknowledge',
+    );
+    return PostDetail.fromJson(response.data!);
+  });
 }
 
 final postsRepositoryProvider = Provider<PostsRepository>(

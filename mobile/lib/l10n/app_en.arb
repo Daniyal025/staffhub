@@ -156,5 +156,48 @@
       }
     }
   },
-  "profileButton": "Your profile"
+  "profileButton": "Your profile",
+  "newsFilterAll": "All",
+  "newsFilterAnnouncements": "Announcements",
+  "newsFilterNews": "News",
+  "newsSearch": "Search posts",
+  "newsEmpty": "No posts yet.",
+  "newsEmptySearch": "No posts match your search.",
+  "actionClearSearch": "Clear the search",
+  "postPinned": "Pinned",
+  "postKindAnnouncement": "Announcement",
+  "postAcknowledge": "I've read this",
+  "postAcknowledged": "You acknowledged this on {date}.",
+  "@postAcknowledged": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "dateJustNow": "Just now",
+  "dateMinutesAgo": "{minutes} min ago",
+  "@dateMinutesAgo": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "dateTodayAt": "Today at {time}",
+  "@dateTodayAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "dateYesterdayAt": "Yesterday at {time}",
+  "@dateYesterdayAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  }
 }

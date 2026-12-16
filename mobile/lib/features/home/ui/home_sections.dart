@@ -44,7 +44,7 @@ class PostLink extends StatelessWidget {
   Widget build(BuildContext context) => ListTile(
     title: Text(title),
     trailing: const Icon(Icons.chevron_right),
-    onTap: () => context.go(Routes.postPath(id)),
+    onTap: () => context.push(Routes.postPath(id)),
   );
 }
 

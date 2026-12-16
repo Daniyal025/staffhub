@@ -6,6 +6,7 @@ import 'package:staffhub_mobile/features/home/data/dashboard_repository.dart';
 import 'package:staffhub_mobile/features/home/models/dashboard.dart';
 import 'package:staffhub_mobile/features/posts/data/posts_repository.dart';
 import 'package:staffhub_mobile/features/posts/models/post.dart';
+import 'package:staffhub_mobile/features/posts/post_notifier.dart';
 
 /// Everything Home shows.
 @immutable
@@ -22,7 +23,9 @@ class HomeView {
 class HomeNotifier extends AsyncNotifier<HomeView> {
   @override
   Future<HomeView> build() async {
-    ref.watch(sessionKeyProvider);
+    ref
+      ..watch(sessionKeyProvider)
+      ..watch(acknowledgementsProvider);
     final (dashboard, feed) = await (
       ref.read(dashboardRepositoryProvider).fetch(),
       ref.read(postsRepositoryProvider).feed(kind: PostKind.announcement),

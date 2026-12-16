@@ -10,7 +10,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/label';
 import { useDepartments } from '@/features/departments/api';
-import { parseCsv, toCsv } from '@/lib/csv';
+import { decodeCsv, parseCsv, toCsv } from '@/lib/csv';
 import { useImportUsers, type AdminUser } from './api';
 import { IMPORT_HEADERS, MAX_IMPORT_ROWS, toImportRows, type ImportRow } from './import-rows';
 
@@ -186,9 +186,9 @@ export function ImportPage() {
               const input = event.currentTarget;
               const file = input.files?.[0];
               if (!file) return;
-              void file.text().then((text) => {
+              void file.arrayBuffer().then((bytes) => {
                 importUsers.reset();
-                setTable(parseCsv(text));
+                setTable(parseCsv(decodeCsv(bytes)));
                 input.value = '';
               });
             }}

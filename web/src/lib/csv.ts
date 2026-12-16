@@ -1,4 +1,17 @@
 /**
+ * A CSV file's text. Spreadsheets save UTF-8 ("CSV UTF-8") or, Excel's default on Windows,
+ * Windows-1252; bytes that are not valid UTF-8 are read as Windows-1252, so names keep their
+ * accents instead of turning into replacement characters.
+ */
+export function decodeCsv(bytes: ArrayBuffer): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes);
+  }
+}
+
+/**
  * Reads CSV text (RFC 4180): quoted cells may hold commas, line breaks and doubled quotes. A
  * leading byte-order mark is dropped, CRLF and LF both end a line, and lines with nothing but
  * spaces and commas are skipped.

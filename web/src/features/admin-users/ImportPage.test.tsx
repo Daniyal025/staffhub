@@ -101,6 +101,20 @@ describe('CSV invite import', () => {
     expect(screen.queryByRole('heading', { name: /Invited/ })).toBeNull();
   });
 
+  it('a CSV saved by Excel in Windows-1252 previews names with their accents intact', async () => {
+    renderRoute('/w/acme/admin/users/import', { session });
+    // "Name,Email\r\nJosé Müller,jose@acme.test\r\n" in Windows-1252: é is 0xE9, ü is 0xFC.
+    const head = new TextEncoder().encode('Name,Email\r\nJos');
+    const tail = new TextEncoder().encode('ller,jose@acme.test\r\n');
+    const file = new File([head, new Uint8Array([0xe9, 0x20, 0x4d, 0xfc]), tail], 'people.csv', {
+      type: 'text/csv',
+    });
+    const user = userEvent.setup();
+    await user.upload(await screen.findByLabelText('CSV file'), file);
+    expect(await screen.findByText('José Müller')).toBeVisible();
+    expect(screen.queryByText(/\uFFFD/)).toBeNull();
+  });
+
   it('a file without Name and Email columns says so', async () => {
     renderRoute('/w/acme/admin/users/import', { session });
     await choose('Phone\n555\n');

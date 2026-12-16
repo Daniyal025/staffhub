@@ -87,6 +87,9 @@ const refreshTicket = (queryClient: QueryClient, id: string, ticket?: Ticket) =>
   void queryClient.invalidateQueries({ queryKey: ['ticket', id] });
   void queryClient.invalidateQueries({ queryKey: ['tickets'] });
   void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+  // Staff reply from here too: the admin queue (first response, overdue) and counts move with it.
+  void queryClient.invalidateQueries({ queryKey: ['admin', 'tickets'] });
+  void queryClient.invalidateQueries({ queryKey: ['admin', 'dashboard'] });
 };
 
 export interface NewTicket {

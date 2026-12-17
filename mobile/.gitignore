@@ -46,3 +46,6 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Generated localisations (flutter gen-l10n regenerates them)
+/lib/l10n/gen/

@@ -8,7 +8,7 @@ import {
   sessionResponse,
 } from './auth.schemas';
 
-const clientType = z.object({
+export const clientType = z.object({
   'X-Client-Type': z.enum(['mobile']).optional().meta({
     description: 'Send "mobile" to receive the refresh token in the body instead of a cookie.',
   }),

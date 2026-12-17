@@ -298,7 +298,7 @@ The tenancy work is split into three plans. Each one is mergeable and green on i
 | **Old 05 → 08 Helpdesk, documents, dashboards, search** (done) | `ticket_categories` table; per-organisation `HD-####` counter; storage quota checks |
 | **Old 06 → 09 Web foundation** (done) | Workspace routing (`/w/<slug>`), sign-up, onboarding checklist, "Try a demo" |
 | **Old 07 → 10 Web admin** (done) | Owner settings (logo, transfer, delete workspace), CSV invite import, operator console UI |
-| Old 08 → 11, Old 09 → 12 Mobile | Workspace entry, demo button with the Turnstile WebView, delete account. Start the Play closed test (12 testers × 14 days) as soon as Plan 12's build is usable, not at the end |
+| **Old 08 → 11 Mobile foundation** (done), Old 09 → 12 Mobile | Workspace entry, demo button with the Turnstile WebView, delete account. Start the Play closed test (12 testers × 14 days) as soon as Plan 12's build is usable, not at the end |
 | Old 10 → 13 Deployment | Student Pack hosts (must allow creating roles; no `BYPASSRLS` needed); the role setup script in production; mail provider with SPF, DKIM and DMARC; scheduled clean-up jobs; Play Console setup; AAB release workflow; production access application |
 | Old 11 → 14 Docs and showcase | Public website (§10.3); Search Console; Play Store listing assets; README states the isolation design and links the tests |
 

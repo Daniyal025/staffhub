@@ -1,0 +1,242 @@
+{
+  "@@locale": "en",
+  "appTitle": "StaffHub",
+  "@appTitle": {
+    "description": "The app's name."
+  },
+  "errorNetwork": "Can't reach StaffHub. Check your connection and try again.",
+  "errorGeneric": "Something went wrong. Try again.",
+  "errorInvalidCredentials": "That email and password don't match an account in this workspace.",
+  "errorAccountDisabled": "This account has been deactivated. Ask an admin in your workspace.",
+  "errorWorkspaceNotFound": "There's no workspace with that name.",
+  "errorWorkspaceSuspended": "This workspace has been suspended.",
+  "errorWorkspaceExpired": "This demo has closed.",
+  "errorRateLimited": "Too many attempts. Wait a minute and try again.",
+  "errorBotCheckFailed": "The bot check didn't pass. Complete it again.",
+  "errorSandboxCapacity": "Too many demos are running right now. Try again in a few minutes.",
+  "errorPasswordIncorrect": "That password isn't right.",
+  "errorOwnerMustTransfer": "Transfer ownership to another admin before deleting your account.",
+  "actionTryAgain": "Try again",
+  "stateLoading": "Loading",
+  "welcomeTagline": "Your organisation's news, people and requests in one place.",
+  "actionEnterWorkspace": "Enter your workspace",
+  "actionCreateWorkspace": "Create a workspace",
+  "actionTryDemo": "Try a demo",
+  "startWakingTitle": "Waking the server",
+  "startWakingBody": "The free server sleeps when no one has used it for a while. The first visit can take up to a minute.",
+  "notFoundTitle": "Page not found",
+  "actionGoHome": "Go home",
+  "navHome": "Home",
+  "navNews": "News",
+  "navDirectory": "Directory",
+  "navNotifications": "Notifications",
+  "navProfile": "Profile",
+  "workspaceTitle": "Which workspace are you signing in to?",
+  "fieldWorkspace": "Workspace name",
+  "fieldWorkspaceHint": "The name in your workspace's web address, for example acme",
+  "actionContinue": "Continue",
+  "validationWorkspaceEmpty": "Enter your workspace name.",
+  "validationWorkspaceInvalid": "Workspace names are 3 to 32 letters, numbers and dashes.",
+  "findWorkspaceTitle": "Find my workspace",
+  "findWorkspaceIntro": "Enter your work email. We'll email you the workspaces it belongs to.",
+  "findWorkspaceAction": "Send me the list",
+  "findWorkspaceSent": "If that email has accounts, we've sent it a list.",
+  "loginTitle": "Sign in to {workspaceName}",
+  "@loginTitle": {
+    "description": "Sign-in heading.",
+    "placeholders": {
+      "workspaceName": {
+        "type": "String"
+      }
+    }
+  },
+  "actionChangeWorkspace": "Change workspace",
+  "fieldEmail": "Email",
+  "fieldPassword": "Password",
+  "actionShowPassword": "Show password",
+  "actionHidePassword": "Hide password",
+  "actionSignIn": "Sign in",
+  "actionForgotPassword": "Forgot password?",
+  "validationEmailEmpty": "Enter your email address.",
+  "validationEmailInvalid": "Enter an email address like name@example.com.",
+  "validationPasswordEmpty": "Enter your password.",
+  "forgotPasswordTitle": "Reset your password",
+  "forgotPasswordIntro": "Enter the email you sign in with. We'll send a link to choose a new password.",
+  "forgotPasswordAction": "Send link",
+  "forgotPasswordSent": "If that email has an account in this workspace, we've sent it a link to set a new password.",
+  "sessionEndedExpired": "Your session ended. Sign in again.",
+  "sessionEndedDeleted": "Your account has been deleted.",
+  "demoIntro": "You'll get your own demo workspace with sample people and content, signed in as its admin. It closes after 24 hours.",
+  "demoCreating": "Setting up your demo…",
+  "sandboxBannerHours": "This is a demo workspace. It closes in {hours, plural, =1{1 hour} other{{hours} hours}}.",
+  "@sandboxBannerHours": {
+    "description": "Demo banner, an hour or more left.",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "sandboxBannerMinutes": "This is a demo workspace. It closes in {minutes, plural, =1{1 minute} other{{minutes} minutes}}.",
+  "@sandboxBannerMinutes": {
+    "description": "Demo banner, under an hour left.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "sandboxBannerClosed": "This demo workspace has closed.",
+  "homeGreetingMorning": "Good morning, {firstName}",
+  "@homeGreetingMorning": {
+    "placeholders": {
+      "firstName": {
+        "type": "String"
+      }
+    }
+  },
+  "homeGreetingAfternoon": "Good afternoon, {firstName}",
+  "@homeGreetingAfternoon": {
+    "placeholders": {
+      "firstName": {
+        "type": "String"
+      }
+    }
+  },
+  "homeGreetingEvening": "Good evening, {firstName}",
+  "@homeGreetingEvening": {
+    "placeholders": {
+      "firstName": {
+        "type": "String"
+      }
+    }
+  },
+  "homeToAcknowledge": "To acknowledge",
+  "homePinned": "Pinned",
+  "homeLeave": "Your leave",
+  "homeLeaveLeft": "{available} of {entitled} days left",
+  "@homeLeaveLeft": {
+    "placeholders": {
+      "available": {
+        "type": "String"
+      },
+      "entitled": {
+        "type": "String"
+      }
+    }
+  },
+  "homeLeaveNotTracked": "Not tracked",
+  "homeTickets": "Your tickets",
+  "homeTicketsOpen": "Open",
+  "homeTicketsInProgress": "In progress",
+  "homeTicketsOverdue": "{count} overdue",
+  "@homeTicketsOverdue": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeHolidays": "Upcoming holidays",
+  "homeApprovals": "Approvals",
+  "homePendingApprovals": "{count, plural, =1{1 leave request is waiting for you.} other{{count} leave requests are waiting for you.}}",
+  "@homePendingApprovals": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homePendingApprovalsSoon": "Approving on mobile is coming soon. Use the web portal for now.",
+  "notificationsButton": "{count, plural, =0{Notifications} other{Notifications, {count} unread}}",
+  "@notificationsButton": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "profileButton": "Your profile",
+  "newsFilterAll": "All",
+  "newsFilterAnnouncements": "Announcements",
+  "newsFilterNews": "News",
+  "newsSearch": "Search posts",
+  "newsEmpty": "No posts yet.",
+  "newsEmptySearch": "No posts match your search.",
+  "actionClearSearch": "Clear the search",
+  "postPinned": "Pinned",
+  "postKindAnnouncement": "Announcement",
+  "postAcknowledge": "I've read this",
+  "postAcknowledged": "You acknowledged this on {date}.",
+  "@postAcknowledged": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "dateJustNow": "Just now",
+  "dateMinutesAgo": "{minutes} min ago",
+  "@dateMinutesAgo": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "dateTodayAt": "Today at {time}",
+  "@dateTodayAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "dateYesterdayAt": "Yesterday at {time}",
+  "@dateYesterdayAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "directorySearch": "Search people",
+  "directoryDepartment": "Department",
+  "directoryAllDepartments": "All departments",
+  "directoryEmpty": "No people yet.",
+  "directoryEmptySearch": "No one matches your search.",
+  "personEmail": "Email",
+  "personPhone": "Phone",
+  "personExtension": "Extension",
+  "personLocation": "Location",
+  "personManager": "Manager",
+  "personDirectReports": "Direct reports",
+  "actionCancel": "Cancel",
+  "notificationsTitle": "Notifications",
+  "notificationsUnreadOnly": "Unread only",
+  "notificationsMarkAllRead": "Mark all as read",
+  "notificationsUnread": "Unread",
+  "notificationsEmpty": "You're all caught up.",
+  "notificationsOnWeb": "Open this on the web portal for now.",
+  "profileTitle": "Your profile",
+  "profileAppearance": "Appearance",
+  "themeSystem": "System",
+  "themeLight": "Light",
+  "themeDark": "Dark",
+  "profileDemo": "Demo",
+  "personaSwitchToEmployee": "Switch to employee view",
+  "personaSwitchToAdmin": "Switch to admin view",
+  "profileAccount": "Account",
+  "roleOwner": "Owner",
+  "roleAdmin": "Admin",
+  "roleEmployee": "Employee",
+  "signOutEverywhere": "Sign out on all devices",
+  "signOutEverywhereTitle": "Sign out on all devices?",
+  "signOutEverywhereBody": "Every device signed in to your account, this one included, will need to sign in again.",
+  "signOutEverywhereConfirm": "Sign out everywhere",
+  "deleteAccountTitle": "Delete your account?",
+  "deleteAccountBody": "Your name, email and contact details will be removed and you won't be able to sign in again. Your organisation keeps its records, shown as Deleted user.",
+  "deleteAccountAction": "Delete my account",
+  "actionSignOut": "Sign out",
+  "errorWorkspacePendingDeletion": "This workspace is scheduled for deletion. Only the owner can sign in, to cancel it."
+}

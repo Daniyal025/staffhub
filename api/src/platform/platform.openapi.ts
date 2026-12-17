@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { sessionResponse } from '../modules/auth/auth.schemas';
+import { clientType } from '../modules/auth/auth.openapi';
 import { problemResponses, registry } from '../openapi/registry';
 import { sandboxBody, sandboxSession } from './sandboxes/sandboxes.schemas';
 import {
@@ -56,7 +57,7 @@ registry.registerPath({
   tags: ['Sign-up'],
   summary: 'Confirm the owner email, open the workspace and sign the owner in',
   description:
-    'Needs the emailed token and the password chosen at sign-up. Spends the token, activates the workspace and answers with a session like login. The refresh token is always set as the staffhub_rt cookie. A used, expired, edited or unknown token, or a wrong password, answers 400 VERIFICATION_TOKEN_INVALID and changes nothing: after a wrong password the same link still works. Limited per IP like login.',
+    'Needs the emailed token and the password chosen at sign-up. Spends the token, activates the workspace and answers with a session like login. Web callers get the refresh token as the staffhub_rt cookie; a request sending X-Client-Type: mobile gets it in the body instead, as from sign-in. A used, expired, edited or unknown token, or a wrong password, answers 400 VERIFICATION_TOKEN_INVALID and changes nothing: after a wrong password the same link still works. Limited per IP like login.',
   request: { body: json(verifyEmailBody) },
   responses: {
     200: { description: 'Signed in', ...json(sessionResponse) },
@@ -85,7 +86,7 @@ registry.registerPath({
   summary: 'Try a demo: create a seeded 24-hour workspace and sign in as its owner',
   description:
     'Checks the Turnstile token first (403 BOT_CHECK_FAILED). Creates a demo workspace named demo- and 8 random characters, with eight departments and about sixty people, and answers with a session like login for its owner plus the workspace. The refresh token is always set as the staffhub_rt cookie. The workspace sends no mail and closes SANDBOX_TTL_HOURS (default 24) after creation; after that its sessions answer 403 WORKSPACE_EXPIRED. When SANDBOX_MAX_LIVE (default 200) sandboxes are live, answers 503 SANDBOX_CAPACITY. Limited to SANDBOX_IP_LIMIT_PER_HOUR (default 3) per IP per hour.',
-  request: { body: json(sandboxBody) },
+  request: { headers: clientType, body: json(sandboxBody) },
   responses: {
     201: { description: 'Sandbox created and signed in', ...json(sandboxSession) },
     ...problemResponses(403, 429, 503),

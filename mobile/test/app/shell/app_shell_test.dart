@@ -1,0 +1,80 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:staffhub_mobile/features/auth/auth_controller.dart';
+
+import '../../support/contracts.dart';
+import '../../support/fake_adapter.dart';
+import '../../support/fake_auth.dart';
+import '../../support/signed_in_api.dart';
+import '../../support/test_app.dart';
+
+void main() {
+  Future<void> pumpShell(
+    WidgetTester tester, {
+    double width = 400,
+    Map<String, Object?>? organization,
+    int unread = 0,
+  }) async {
+    tester.view
+      ..physicalSize = Size(width, 800)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final adapter = FakeAdapter();
+    replySignedInBasics(adapter, organization: organization, unread: unread);
+    await pumpStaffHub(
+      tester,
+      auth: const AuthSignedIn(samSession),
+      adapter: adapter,
+    );
+  }
+
+  testWidgets('a phone gets a navigation bar with three tabs', (tester) async {
+    await pumpShell(tester);
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(NavigationDestination), findsNWidgets(3));
+    expect(find.byType(NavigationRail), findsNothing);
+    expect(find.text('Test Organisation'), findsOneWidget);
+  });
+
+  testWidgets('a wide screen gets a navigation rail', (tester) async {
+    await pumpShell(tester, width: 800);
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+  });
+
+  testWidgets('the bell says how many notifications are unread', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await pumpShell(tester, unread: 3);
+    expect(find.bySemanticsLabel('Notifications, 3 unread'), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('a demo workspace shows the demo banner', (tester) async {
+    await pumpShell(
+      tester,
+      organization: {
+        ...contract('organization'),
+        'isSandbox': true,
+        'expiresAt': DateTime.now()
+            .add(const Duration(hours: 5, minutes: 30))
+            .toUtc()
+            .toIso8601String(),
+      },
+    );
+    expect(find.textContaining('This is a demo workspace.'), findsOneWidget);
+  });
+
+  testWidgets('a real workspace shows no demo banner', (tester) async {
+    await pumpShell(tester);
+    expect(find.textContaining('demo workspace'), findsNothing);
+  });
+
+  testWidgets('choosing a tab moves to it', (tester) async {
+    await pumpShell(tester);
+    await tester.tap(find.text('News').last);
+    await tester.pumpAndSettle();
+    expect(locationOf(tester), '/news');
+  });
+}

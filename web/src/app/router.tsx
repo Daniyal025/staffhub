@@ -428,6 +428,16 @@ export const routes: RouteObject[] = [
       { path: '*', element: <NotFoundPage /> },
     ],
   },
+  // The mobile app's bot check runs on the portal's origin and never boots a session.
+  {
+    path: '/mobile/bot-check',
+    lazy: page(
+      () => import('@/features/mobile/BotCheckBridgePage'),
+      (m) => m.BotCheckBridgePage,
+    ),
+    errorElement: <RouteErrorPage />,
+    hydrateFallbackElement: <FullPageLoading />,
+  },
   // The operator console has its own session and never boots the workspace one.
   {
     ...operatorRoutes,

@@ -1,4 +1,4 @@
-package com.daniyal.staffhub_mobile
+package com.staffhub.mobile
 
 import io.flutter.embedding.android.FlutterActivity
 

@@ -13,7 +13,7 @@ import {
 } from '../middleware/rate-limit';
 import { requireBotCheck } from '../middleware/require-bot-check';
 import { validate } from '../middleware/validate';
-import { webSessionBody } from '../modules/auth/auth.routes';
+import { sessionBody, webSessionBody } from '../modules/auth/auth.routes';
 import { createAuthService } from '../modules/auth/auth.service';
 import { createPasswordTokenService } from '../modules/password-tokens/password-tokens.service';
 import { createAbuseReportRouter, createOperatorAbuseRouter } from './abuse/abuse.routes';
@@ -128,7 +128,7 @@ export function createPlatformRouter(deps: PlatformRouterDeps): Router {
         ip: req.ip ?? null,
         ...(ua && { userAgent: ua }),
       });
-      res.status(201).json({ ...webSessionBody(res, env, session), workspace });
+      res.status(201).json({ ...sessionBody(req, res, env, session), workspace });
     },
   );
 

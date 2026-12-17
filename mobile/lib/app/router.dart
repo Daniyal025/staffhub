@@ -1,0 +1,133 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:staffhub_mobile/app/not_found_screen.dart';
+import 'package:staffhub_mobile/app/routes.dart';
+import 'package:staffhub_mobile/app/shell/app_shell.dart';
+import 'package:staffhub_mobile/app/start_screen.dart';
+import 'package:staffhub_mobile/core/storage/workspace_prefs.dart';
+import 'package:staffhub_mobile/features/auth/auth_controller.dart';
+import 'package:staffhub_mobile/features/auth/ui/login_screen.dart';
+import 'package:staffhub_mobile/features/auth/ui/welcome_screen.dart';
+import 'package:staffhub_mobile/features/auth/ui/workspace_screen.dart';
+import 'package:staffhub_mobile/features/demo/ui/demo_screen.dart';
+import 'package:staffhub_mobile/features/directory/ui/directory_screen.dart';
+import 'package:staffhub_mobile/features/directory/ui/person_screen.dart';
+import 'package:staffhub_mobile/features/home/ui/home_screen.dart';
+import 'package:staffhub_mobile/features/notifications/ui/notifications_screen.dart';
+import 'package:staffhub_mobile/features/posts/ui/news_screen.dart';
+import 'package:staffhub_mobile/features/posts/ui/post_screen.dart';
+import 'package:staffhub_mobile/features/profile/ui/profile_screen.dart';
+
+/// Where [auth] sends someone who asked for [path], or null to stay.
+Future<String?> redirectFor({
+  required AuthState auth,
+  required String path,
+  required Future<RememberedWorkspace?> Function() remembered,
+}) async {
+  final isPublic = Routes.public.contains(path);
+  switch (auth) {
+    case AuthRestoring() || AuthUnreachable():
+      return path == Routes.start ? null : Routes.start;
+    case AuthSignedOut():
+      final hasWorkspace = await remembered() != null;
+      if (path == Routes.login && !hasWorkspace) return Routes.workspace;
+      if (isPublic && path != Routes.start) return null;
+      return hasWorkspace ? Routes.login : Routes.welcome;
+    case AuthSignedIn():
+      return isPublic ? Routes.home : null;
+  }
+}
+
+Page<void> _page(GoRouterState state, Widget child) =>
+    MaterialPage<void>(key: state.pageKey, child: child);
+
+GoRoute _route(
+  String path,
+  Widget Function(GoRouterState state) build, {
+  List<RouteBase> routes = const [],
+  GlobalKey<NavigatorState>? parent,
+}) => GoRoute(
+  path: path,
+  parentNavigatorKey: parent,
+  pageBuilder: (_, state) => _page(state, build(state)),
+  routes: routes,
+);
+
+/// The app's single router. It follows the session state.
+final routerProvider = Provider<GoRouter>((ref) {
+  final authChanges = ValueNotifier<AuthState>(
+    ref.read(authControllerProvider),
+  );
+  ref.listen(authControllerProvider, (_, next) => authChanges.value = next);
+
+  // Posts and people open over the tabs, on the root navigator.
+  final rootKey = GlobalKey<NavigatorState>();
+  final router = GoRouter(
+    navigatorKey: rootKey,
+    initialLocation: Routes.start,
+    refreshListenable: authChanges,
+    redirect: (context, state) => redirectFor(
+      auth: ref.read(authControllerProvider),
+      path: state.uri.path,
+      remembered: () => ref.read(workspacePrefsProvider).read(),
+    ),
+    errorPageBuilder: (context, state) => _page(state, const NotFoundScreen()),
+    routes: [
+      _route(Routes.start, (_) => const StartScreen()),
+      _route(Routes.welcome, (_) => const WelcomeScreen()),
+      _route(Routes.workspace, (_) => const WorkspaceScreen()),
+      _route(Routes.login, (_) => const LoginScreen()),
+      _route(Routes.demo, (_) => const DemoScreen()),
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, shell) => AppShell(navigationShell: shell),
+        branches: [
+          StatefulShellBranch(
+            routes: [_route(Routes.home, (_) => const HomeScreen())],
+          ),
+          StatefulShellBranch(
+            routes: [
+              _route(
+                Routes.news,
+                (_) => const NewsScreen(),
+                routes: [
+                  _route(
+                    ':postId',
+                    (state) =>
+                        PostScreen(postId: state.pathParameters['postId']!),
+                    parent: rootKey,
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              _route(
+                Routes.directory,
+                (_) => const DirectoryScreen(),
+                routes: [
+                  _route(
+                    ':userId',
+                    (state) =>
+                        PersonScreen(userId: state.pathParameters['userId']!),
+                    parent: rootKey,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+      _route(Routes.notifications, (_) => const NotificationsScreen()),
+      _route(Routes.profile, (_) => const ProfileScreen()),
+    ],
+  );
+  ref.onDispose(() {
+    router.dispose();
+    authChanges.dispose();
+  });
+  return router;
+});

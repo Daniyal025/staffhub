@@ -159,6 +159,13 @@ export function createAuthService({ db, clock, env, storage }: Deps): AuthServic
       const now = clock.now();
 
       if (row.revokedAt) {
+        if (row.revokedReason === 'deactivated') {
+          // Say why while the account is still off, so the app can tell the person.
+          const user = await findActor(tx, row.userId);
+          if (user && !user.isActive) {
+            return new AppError(401, 'ACCOUNT_DISABLED', 'This account has been deactivated');
+          }
+        }
         if (row.revokedReason !== 'rotated') {
           return new AppError(401, 'REFRESH_INVALID', 'Session is not valid');
         }

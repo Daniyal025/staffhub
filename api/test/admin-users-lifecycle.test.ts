@@ -116,6 +116,44 @@ describe('POST /:id/deactivate', () => {
     expect(await auditCount('user.deactivated')).toBe(1);
   });
 
+  async function mobileLogin(): Promise<string> {
+    const login = await request(app)
+      .post('/api/v1/auth/login')
+      .set('X-Client-Type', 'mobile')
+      .send({ workspace: 'test-org', email: employee.email, password: DEFAULT_PASSWORD })
+      .expect(200);
+    return login.body.refreshToken as string;
+  }
+
+  const refresh = (refreshToken: string): request.Test =>
+    request(app).post('/api/v1/auth/refresh').set('X-Client-Type', 'mobile').send({ refreshToken });
+
+  it('a refresh after the account was deactivated answers 401 ACCOUNT_DISABLED', async () => {
+    const token = await mobileLogin();
+    await adminPost(`${BASE}/${employee.id}/deactivate`).expect(200);
+    const res = await refresh(token).expect(401);
+    expect(res.body.code).toBe('ACCOUNT_DISABLED');
+  });
+
+  it('a refresh after deactivation and reactivation answers REFRESH_INVALID', async () => {
+    const token = await mobileLogin();
+    await adminPost(`${BASE}/${employee.id}/deactivate`).expect(200);
+    await adminPost(`${BASE}/${employee.id}/reactivate`).expect(200);
+    const res = await refresh(token).expect(401);
+    expect(res.body.code).toBe('REFRESH_INVALID');
+  });
+
+  it('a refresh after logout still answers REFRESH_INVALID', async () => {
+    const token = await mobileLogin();
+    await request(app)
+      .post('/api/v1/auth/logout')
+      .set('X-Client-Type', 'mobile')
+      .send({ refreshToken: token })
+      .expect(204);
+    const res = await refresh(token).expect(401);
+    expect(res.body.code).toBe('REFRESH_INVALID');
+  });
+
   it('is idempotent: a second call is 200 with no new audit row', async () => {
     await adminPost(`${BASE}/${employee.id}/deactivate`).expect(200);
     await adminPost(`${BASE}/${employee.id}/deactivate`).expect(200);

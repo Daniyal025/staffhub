@@ -29,7 +29,7 @@ class AuthInterceptor extends Interceptor {
     final token = accessToken();
     if (token != null) {
       options.headers['Authorization'] = 'Bearer $token';
-      options.extra[_sentToken] = true;
+      options.extra[_sentToken] = token;
     }
     handler.next(options);
   }
@@ -55,14 +55,20 @@ class AuthInterceptor extends Interceptor {
         return handler.next(err);
       }
     }
-    if (status != 401 ||
-        options.extra[_sentToken] != true ||
-        _isSessionRoute(options.uri.path)) {
+    final sent = options.extra[_sentToken];
+    if (status != 401 || sent is! String || _isSessionRoute(options.uri.path)) {
       return handler.next(err);
     }
     if (options.extra[_retried] == true) {
       onSessionEnded(SessionEndReason.expired);
       return handler.next(err);
+    }
+    // Someone refreshed while this request was on the wire: use their token.
+    final current = accessToken();
+    if (current != null && current != sent) {
+      options.extra[_retried] = true;
+      await _retry(options, handler);
+      return;
     }
     final Result<String, Failure> refreshed;
     try {
@@ -73,11 +79,7 @@ class AuthInterceptor extends Interceptor {
     switch (refreshed) {
       case Ok():
         options.extra[_retried] = true;
-        try {
-          handler.resolve(await retry.fetch<Object?>(options));
-        } on DioException catch (retryError) {
-          handler.next(retryError);
-        }
+        await _retry(options, handler);
       case Err(failure: NetworkFailure()):
         handler.next(
           DioException(
@@ -93,6 +95,17 @@ class AuthInterceptor extends Interceptor {
         handler.next(err);
       case Err(failure: UnexpectedFailure()):
         handler.next(err);
+    }
+  }
+
+  Future<void> _retry(
+    RequestOptions options,
+    ErrorInterceptorHandler handler,
+  ) async {
+    try {
+      handler.resolve(await retry.fetch<Object?>(options));
+    } on DioException catch (retryError) {
+      handler.next(retryError);
     }
   }
 

@@ -115,6 +115,34 @@ void main() {
     },
   );
 
+  test('restore after deactivation signs out as disabled', () async {
+    tokens.token = 'refresh-1';
+    adapter.reply(
+      'POST /api/v1/auth/refresh',
+      401,
+      problem(401, 'ACCOUNT_DISABLED'),
+    );
+    await controller().restore();
+    expect(
+      container.read(authControllerProvider),
+      const AuthSignedOut(reason: SessionEndReason.disabled),
+    );
+  });
+
+  test('sign out is immediate even when the API is slow', () async {
+    tokens.token = 'refresh-1';
+    adapter
+      ..reply('POST /api/v1/auth/refresh', 200, sessionBody())
+      ..on(
+        'POST /api/v1/auth/logout',
+        (_) => const FakeReply(204, delay: Duration(seconds: 30)),
+      );
+    await controller().restore();
+    await controller().signOut().timeout(const Duration(seconds: 2));
+    expect(container.read(authControllerProvider), const AuthSignedOut());
+    expect(tokens.token, isNull);
+  });
+
   test('sessionEnded(demoClosed) signs out and keeps the remembered '
       'workspace', () async {
     tokens.token = 'refresh-1';

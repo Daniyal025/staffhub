@@ -33,7 +33,13 @@ class _AppShellState extends ConsumerState<AppShell> {
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(
-      onResume: () => ref.invalidate(unreadCountProvider),
+      onResume: () {
+        ref.invalidate(unreadCountProvider);
+        // One failed load would otherwise hide the logo all session.
+        if (ref.read(organizationProvider).hasError) {
+          ref.invalidate(organizationProvider);
+        }
+      },
     );
   }
 

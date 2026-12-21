@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:staffhub_mobile/core/result/failure.dart';
@@ -81,6 +83,36 @@ void main() {
       ),
     );
     expect(tokens.token, isNull);
+  });
+
+  test('a REFRESH_RACE retry waits before re-reading the token', () async {
+    tokens.token = 'refresh-1';
+    adapter.on('POST /api/v1/auth/refresh', (o) {
+      final sent = (o.data! as Map<String, Object?>)['refreshToken'];
+      if (sent == 'refresh-2') return FakeReply(200, body: sessionBody());
+      // The competing refresh writes its token a moment later.
+      Timer(
+        const Duration(milliseconds: 200),
+        () => tokens.token = 'refresh-2',
+      );
+      return FakeReply(401, body: problem(401, 'REFRESH_RACE'));
+    });
+    expect(await repo.restore(), isA<Ok<Session?, Failure>>());
+  });
+
+  test('restore and an interceptor refresh at the same moment make one '
+      'refresh call', () async {
+    tokens.token = 'refresh-1';
+    adapter.on(
+      'POST /api/v1/auth/refresh',
+      (_) => FakeReply(
+        200,
+        body: sessionBody(),
+        delay: const Duration(milliseconds: 50),
+      ),
+    );
+    await Future.wait([repo.restore(), repo.refreshAccessToken()]);
+    expect(adapter.count('POST /api/v1/auth/refresh'), 1);
   });
 
   test('restore signs back in to the remembered workspace', () async {

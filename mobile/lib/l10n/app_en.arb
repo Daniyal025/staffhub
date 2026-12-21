@@ -238,5 +238,17 @@
   "deleteAccountBody": "Your name, email and contact details will be removed and you won't be able to sign in again. Your organisation keeps its records, shown as Deleted user.",
   "deleteAccountAction": "Delete my account",
   "actionSignOut": "Sign out",
-  "errorWorkspacePendingDeletion": "This workspace is scheduled for deletion. Only the owner can sign in, to cancel it."
+  "errorWorkspacePendingDeletion": "This workspace is scheduled for deletion. Only the owner can sign in, to cancel it.",
+  "errorLeaveOverlap": "You already have leave booked on some of these days.",
+  "errorLeaveInsufficientBalance": "You don't have enough days left of this leave type.",
+  "errorTicketClosed": "This ticket is closed. Raise a new one if you still need help.",
+  "errorUnsupportedFileType": "Upload a PDF, Word, Excel, PowerPoint, PNG, JPEG or WebP file.",
+  "errorLeaveInvalidTransition": "Someone has already dealt with this request.",
+  "errorTicketInvalidTransition": "This ticket has already moved on. Pull to refresh.",
+  "errorTicketAlreadyRated": "You've already rated this ticket.",
+  "errorTicketAttachmentLimit": "This ticket has as many attachments as it can take.",
+  "errorFileTooLarge": "That file is too big. The limit is 20 MB (1 MB in a demo).",
+  "errorStorageQuota": "Your workspace is out of storage. Ask an admin.",
+  "errorForbidden": "You can't do that here.",
+  "botCheckFrameTitle": "Bot check"
 }

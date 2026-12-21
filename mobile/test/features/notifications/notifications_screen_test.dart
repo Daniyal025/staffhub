@@ -13,11 +13,12 @@ Map<String, Object?> note(
   String? link,
   String title = 'A notification',
   String? readAt,
+  String? body = 'Something happened.',
 }) => {
   'id': id,
   'type': 'announcement.published',
   'title': title,
-  'body': 'Something happened.',
+  'body': body,
   'link': link,
   'readAt': readAt,
   'createdAt': '2026-12-07T13:56:00.000Z',
@@ -125,5 +126,23 @@ void main() {
   testWidgets('nothing left says so', (tester) async {
     await openNotifications(tester, []);
     expect(find.text("You're all caught up."), findsOneWidget);
+  });
+
+  testWidgets('a notification with an empty body shows only its title and '
+      'time', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await openNotifications(tester, [
+      note(
+        'n1',
+        title: 'Quiet one',
+        body: '',
+        readAt: '2026-12-07T14:00:00.000Z',
+      ),
+    ]);
+    expect(
+      find.bySemanticsLabel(RegExp(r'^Quiet one\n[^\n]+$')),
+      findsOneWidget,
+    );
+    semantics.dispose();
   });
 }

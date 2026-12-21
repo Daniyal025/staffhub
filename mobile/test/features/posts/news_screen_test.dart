@@ -140,4 +140,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Post 1'), findsOneWidget);
   });
+
+  testWidgets('the news search stops at 100 characters', (tester) async {
+    await openNews(tester, onePage);
+    final field = find.widgetWithText(TextField, 'Search posts');
+    await tester.enterText(field, 'a' * 120);
+    await tester.pump();
+    expect(tester.widget<TextField>(field).controller!.text.length, 100);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+  });
 }

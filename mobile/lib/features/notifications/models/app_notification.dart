@@ -18,7 +18,7 @@ class AppNotification {
     id: json['id']! as String,
     type: json['type']! as String,
     title: json['title']! as String,
-    body: json['body'] as String?,
+    body: nonEmpty(json['body'] as String?),
     link: json['link'] as String?,
     readAt: jsonTime(json, 'readAt'),
     createdAt: DateTime.parse(json['createdAt']! as String),

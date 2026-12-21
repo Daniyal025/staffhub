@@ -31,5 +31,6 @@ bool botCheckNavigationAllowed(Uri url, Uri portalUrl) {
   if (url.isScheme('https') && url.host == 'challenges.cloudflare.com') {
     return true;
   }
-  return url.hasScheme && url.origin == portalUrl.origin;
+  return (url.isScheme('http') || url.isScheme('https')) &&
+      url.origin == portalUrl.origin;
 }

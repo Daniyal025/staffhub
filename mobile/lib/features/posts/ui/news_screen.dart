@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:staffhub_mobile/core/l10n/failure_message.dart';
 import 'package:staffhub_mobile/core/theme/staffhub_tokens.dart';
+import 'package:staffhub_mobile/core/validation/search.dart';
 import 'package:staffhub_mobile/core/widgets/async_body.dart';
 import 'package:staffhub_mobile/features/posts/feed_notifier.dart';
 import 'package:staffhub_mobile/features/posts/models/post.dart';
@@ -82,10 +83,12 @@ class _NewsScreenState extends ConsumerState<NewsScreen> {
               ),
               const SizedBox(height: 12),
               TextField(
+                maxLength: maxSearchLength,
                 controller: _search,
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
                   labelText: l10n.newsSearch,
+                  counterText: '',
                   prefixIcon: const Icon(Icons.search),
                 ),
                 onChanged: _searchChanged,

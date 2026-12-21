@@ -15,6 +15,11 @@ DateTime? jsonTime(Json json, String key) => switch (json[key]) {
   _ => null,
 };
 
+/// [value], or null when it is null or empty: the API sends `''` for an
+/// unset text field.
+String? nonEmpty(String? value) =>
+    value == null || value.isEmpty ? null : value;
+
 /// A calendar date (`2026-12-25`) at [key], as a local date.
 DateTime jsonDate(Json json, String key) {
   final parts = (json[key]! as String).split('-').map(int.parse).toList();

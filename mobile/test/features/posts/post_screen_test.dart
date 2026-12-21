@@ -41,6 +41,47 @@ void main() {
     expect(find.text('Alex Morgan'), findsOneWidget);
   });
 
+  testWidgets('a post with no author opens and shows no byline', (
+    tester,
+  ) async {
+    adapter = FakeAdapter();
+    replySignedInBasics(adapter);
+    adapter.reply(
+      'GET /api/v1/posts/p1',
+      200,
+      postDetail('p1', also: {'title': 'An orphan post', 'author': null}),
+    );
+    await pumpStaffHub(
+      tester,
+      auth: const AuthSignedIn(samSession),
+      adapter: adapter,
+    );
+    routerOf(tester).go('/news/p1');
+    await tester.pumpAndSettle();
+    expect(find.text('An orphan post'), findsOneWidget);
+    expect(find.text('Alex Morgan'), findsNothing);
+  });
+
+  testWidgets('an author with no job title shows no stray comma', (
+    tester,
+  ) async {
+    adapter = FakeAdapter();
+    replySignedInBasics(adapter);
+    final detail = postDetail('p1');
+    adapter.reply('GET /api/v1/posts/p1', 200, {
+      ...detail,
+      'author': {...detail['author']! as Map<String, Object?>, 'jobTitle': ''},
+    });
+    await pumpStaffHub(
+      tester,
+      auth: const AuthSignedIn(samSession),
+      adapter: adapter,
+    );
+    routerOf(tester).go('/news/p1');
+    await tester.pumpAndSettle();
+    expect(find.textContaining(RegExp('^, ')), findsNothing);
+  });
+
   testWidgets("I've read this acknowledges once, then says when", (
     tester,
   ) async {

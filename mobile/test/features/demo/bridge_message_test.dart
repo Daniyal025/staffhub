@@ -59,4 +59,15 @@ void main() {
     expect(allowed('https://evil.test/'), isFalse);
     expect(allowed('http://localhost:4000/'), isFalse);
   });
+
+  test('a blob: or data: link is not allowed and does not throw', () {
+    final portalUrl = Uri.parse(portal);
+    for (final url in [
+      'blob:http://localhost:5173/x',
+      'data:text/html,hi',
+      'intent://x#Intent;end',
+    ]) {
+      expect(botCheckNavigationAllowed(Uri.parse(url), portalUrl), isFalse);
+    }
+  });
 }

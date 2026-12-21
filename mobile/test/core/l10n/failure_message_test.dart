@@ -25,6 +25,27 @@ void main() {
       'PASSWORD_INCORRECT': "That password isn't right.",
       'OWNER_MUST_TRANSFER':
           'Transfer ownership to another admin before deleting your account.',
+      'LEAVE_OVERLAP': 'You already have leave booked on some of these days.',
+      'LEAVE_INSUFFICIENT_BALANCE':
+          "You don't have enough days left of this leave type.",
+      'TICKET_CLOSED':
+          'This ticket is closed. Raise a new one if you still need help.',
+      'UNSUPPORTED_FILE_TYPE':
+          'Upload a PDF, Word, Excel, PowerPoint, PNG, JPEG or WebP file.',
+      'LEAVE_INVALID_TRANSITION':
+          'Someone has already dealt with this request.',
+      'TICKET_INVALID_TRANSITION':
+          'This ticket has already moved on. Pull to refresh.',
+      'TICKET_ALREADY_RATED': "You've already rated this ticket.",
+      'TICKET_ATTACHMENT_LIMIT':
+          'This ticket has as many attachments as it can take.',
+      'FILE_TOO_LARGE':
+          'That file is too big. The limit is 20 MB (1 MB in a demo).',
+      'PAYLOAD_TOO_LARGE':
+          'That file is too big. The limit is 20 MB (1 MB in a demo).',
+      'STORAGE_QUOTA_EXCEEDED':
+          'Your workspace is out of storage. Ask an admin.',
+      'FORBIDDEN': "You can't do that here.",
       'SOMETHING_NEW': 'Something went wrong. Try again.',
     };
     for (final MapEntry(:key, :value) in expected.entries) {

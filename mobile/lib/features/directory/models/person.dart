@@ -21,13 +21,13 @@ class DirectoryPerson {
     id: json['id']! as String,
     fullName: json['fullName']! as String,
     email: json['email']! as String,
-    jobTitle: json['jobTitle'] as String?,
-    avatarUrl: json['avatarUrl'] as String?,
+    jobTitle: nonEmpty(json['jobTitle'] as String?),
+    avatarUrl: nonEmpty(json['avatarUrl'] as String?),
     departmentId: json['departmentId'] as String?,
-    departmentName: json['departmentName'] as String?,
-    phone: json['phone'] as String?,
-    extension: json['extension'] as String?,
-    location: json['location'] as String?,
+    departmentName: nonEmpty(json['departmentName'] as String?),
+    phone: nonEmpty(json['phone'] as String?),
+    extension: nonEmpty(json['extension'] as String?),
+    location: nonEmpty(json['location'] as String?),
   );
 
   final String id;
@@ -58,8 +58,8 @@ class PersonRef {
   factory fromJson(Json json) => PersonRef(
     id: json['id']! as String,
     fullName: json['fullName']! as String,
-    jobTitle: json['jobTitle'] as String?,
-    avatarUrl: json['avatarUrl'] as String?,
+    jobTitle: nonEmpty(json['jobTitle'] as String?),
+    avatarUrl: nonEmpty(json['avatarUrl'] as String?),
   );
 
   final String id;

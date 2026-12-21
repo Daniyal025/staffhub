@@ -121,4 +121,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Person 1'), findsOneWidget);
   });
+
+  testWidgets('the directory search stops at 100 characters', (tester) async {
+    await openDirectory(tester, twoPeople);
+    final field = find.widgetWithText(TextField, 'Search people');
+    await tester.enterText(field, 'a' * 120);
+    await tester.pump();
+    expect(tester.widget<TextField>(field).controller!.text.length, 100);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+  });
 }

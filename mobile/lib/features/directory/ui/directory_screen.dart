@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:staffhub_mobile/app/routes.dart';
 import 'package:staffhub_mobile/core/l10n/failure_message.dart';
 import 'package:staffhub_mobile/core/theme/staffhub_tokens.dart';
+import 'package:staffhub_mobile/core/validation/search.dart';
 import 'package:staffhub_mobile/core/widgets/async_body.dart';
 import 'package:staffhub_mobile/core/widgets/person_avatar.dart';
 import 'package:staffhub_mobile/features/directory/directory_notifier.dart';
@@ -62,10 +63,12 @@ class _DirectoryScreenState extends ConsumerState<DirectoryScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               TextField(
+                maxLength: maxSearchLength,
                 controller: _search,
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
                   labelText: l10n.directorySearch,
+                  counterText: '',
                   prefixIcon: const Icon(Icons.search),
                 ),
                 onChanged: _searchChanged,

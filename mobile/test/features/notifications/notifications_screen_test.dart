@@ -4,6 +4,7 @@ import 'package:staffhub_mobile/features/auth/auth_controller.dart';
 
 import '../../support/fake_adapter.dart';
 import '../../support/fake_auth.dart';
+import '../../support/layout.dart';
 import '../../support/posts.dart';
 import '../../support/signed_in_api.dart';
 import '../../support/test_app.dart';
@@ -144,5 +145,15 @@ void main() {
       findsOneWidget,
     );
     semantics.dispose();
+  });
+
+  testWidgets('at text scale 2.0 on a 640x360 landscape screen the '
+      'notifications can be scrolled to the last one', (tester) async {
+    useCrampedLandscape(tester);
+    await openNotifications(tester, [
+      note('n1', title: 'First one'),
+      note('n2', title: 'Last one'),
+    ]);
+    await scrollTo(tester, find.text('Last one'));
   });
 }

@@ -21,23 +21,36 @@ import 'package:staffhub_mobile/features/posts/ui/news_screen.dart';
 import 'package:staffhub_mobile/features/posts/ui/post_screen.dart';
 import 'package:staffhub_mobile/features/profile/ui/profile_screen.dart';
 
-/// Where [auth] sends someone who asked for [path], or null to stay.
+/// Where [auth] sends someone who asked for [uri], or null to stay.
+///
+/// A signed-in page asked for before the session is known is kept in a
+/// `from` parameter, and opened once signed in.
 Future<String?> redirectFor({
   required AuthState auth,
-  required String path,
+  required Uri uri,
   required Future<RememberedWorkspace?> Function() remembered,
 }) async {
+  final path = uri.path;
   final isPublic = Routes.public.contains(path);
+  final from = switch (uri.queryParameters['from']) {
+    final String from when Routes.isSignedInPath(from) => from,
+    _ => Routes.isSignedInPath(path) ? path : null,
+  };
+  String keeping(String target) => from == null
+      ? target
+      : Uri(path: target, queryParameters: {'from': from}).toString();
   switch (auth) {
     case AuthRestoring() || AuthUnreachable():
-      return path == Routes.start ? null : Routes.start;
+      return path == Routes.start ? null : keeping(Routes.start);
     case AuthSignedOut():
       final hasWorkspace = await remembered() != null;
-      if (path == Routes.login && !hasWorkspace) return Routes.workspace;
+      if (path == Routes.login && !hasWorkspace) {
+        return keeping(Routes.workspace);
+      }
       if (isPublic && path != Routes.start) return null;
-      return hasWorkspace ? Routes.login : Routes.welcome;
+      return keeping(hasWorkspace ? Routes.login : Routes.welcome);
     case AuthSignedIn():
-      return isPublic ? Routes.home : null;
+      return isPublic ? from ?? Routes.home : null;
   }
 }
 
@@ -71,7 +84,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     refreshListenable: authChanges,
     redirect: (context, state) => redirectFor(
       auth: ref.read(authControllerProvider),
-      path: state.uri.path,
+      uri: state.uri,
       remembered: () => ref.read(workspacePrefsProvider).read(),
     ),
     errorPageBuilder: (context, state) => _page(state, const NotFoundScreen()),

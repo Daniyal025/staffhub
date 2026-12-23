@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:staffhub_mobile/core/clock/clock.dart';
@@ -57,6 +59,18 @@ class _HomeList extends ConsumerWidget {
           DayPart.afternoon => l10n.homeGreetingAfternoon(firstName),
           DayPart.evening => l10n.homeGreetingEvening(firstName),
         }, style: Theme.of(context).textTheme.headlineSmall),
+        if (view.announcementsFailure != null)
+          HomeSection(
+            title: l10n.homeToAcknowledge,
+            children: [
+              _SectionFailure(
+                message: l10n.homeAnnouncementsFailed,
+                onRetry: () => unawaited(
+                  ref.read(homeNotifierProvider.notifier).retryAnnouncements(),
+                ),
+              ),
+            ],
+          ),
         if (view.toAcknowledge.isNotEmpty)
           HomeSection(
             title: l10n.homeToAcknowledge,
@@ -102,4 +116,23 @@ class _HomeList extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// A section that could not load, with a Try again for it alone.
+class _SectionFailure extends StatelessWidget {
+  const new({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(child: Text(message)),
+      TextButton(
+        onPressed: onRetry,
+        child: Text(AppLocalizations.of(context).actionTryAgain),
+      ),
+    ],
+  );
 }

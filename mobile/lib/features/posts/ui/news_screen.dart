@@ -6,6 +6,7 @@ import 'package:staffhub_mobile/core/l10n/failure_message.dart';
 import 'package:staffhub_mobile/core/theme/staffhub_tokens.dart';
 import 'package:staffhub_mobile/core/validation/search.dart';
 import 'package:staffhub_mobile/core/widgets/async_body.dart';
+import 'package:staffhub_mobile/core/widgets/headered_list.dart';
 import 'package:staffhub_mobile/features/posts/feed_notifier.dart';
 import 'package:staffhub_mobile/features/posts/models/post.dart';
 import 'package:staffhub_mobile/features/posts/ui/post_tile.dart';
@@ -52,90 +53,81 @@ class _NewsScreenState extends ConsumerState<NewsScreen> {
     final l10n = AppLocalizations.of(context);
     final query = ref.watch(newsQueryProvider);
     final gutter = context.tokens.gutterNarrow;
-    return Column(
-      children: [
-        Padding(
-          padding: EdgeInsetsDirectional.fromSTEB(gutter, gutter, gutter, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SegmentedButton<String>(
-                showSelectedIcon: false,
-                segments: [
-                  ButtonSegment(value: 'all', label: Text(l10n.newsFilterAll)),
-                  ButtonSegment(
-                    value: PostKind.announcement.name,
-                    label: Text(l10n.newsFilterAnnouncements),
-                  ),
-                  ButtonSegment(
-                    value: PostKind.news.name,
-                    label: Text(l10n.newsFilterNews),
-                  ),
-                ],
-                selected: {query.kind?.name ?? 'all'},
-                onSelectionChanged: (selected) => ref
-                    .read(newsQueryProvider.notifier)
-                    .showKind(
-                      PostKind.values
-                          .where((k) => k.name == selected.single)
-                          .firstOrNull,
-                    ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                maxLength: maxSearchLength,
-                controller: _search,
-                textInputAction: TextInputAction.search,
-                decoration: InputDecoration(
-                  labelText: l10n.newsSearch,
-                  counterText: '',
-                  prefixIcon: const Icon(Icons.search),
+    return _Feed(
+      query: query,
+      onClearSearch: _clearSearch,
+      header: Padding(
+        padding: EdgeInsetsDirectional.fromSTEB(gutter, gutter, gutter, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SegmentedButton<String>(
+              showSelectedIcon: false,
+              segments: [
+                ButtonSegment(value: 'all', label: Text(l10n.newsFilterAll)),
+                ButtonSegment(
+                  value: PostKind.announcement.name,
+                  label: Text(l10n.newsFilterAnnouncements),
                 ),
-                onChanged: _searchChanged,
+                ButtonSegment(
+                  value: PostKind.news.name,
+                  label: Text(l10n.newsFilterNews),
+                ),
+              ],
+              selected: {query.kind?.name ?? 'all'},
+              onSelectionChanged: (selected) => ref
+                  .read(newsQueryProvider.notifier)
+                  .showKind(
+                    PostKind.values
+                        .where((k) => k.name == selected.single)
+                        .firstOrNull,
+                  ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              maxLength: maxSearchLength,
+              controller: _search,
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                labelText: l10n.newsSearch,
+                counterText: '',
+                prefixIcon: const Icon(Icons.search),
               ),
-            ],
-          ),
+              onChanged: _searchChanged,
+            ),
+          ],
         ),
-        Expanded(
-          child: _Feed(query: query, onClearSearch: _clearSearch),
-        ),
-      ],
+      ),
     );
   }
 }
 
 class _Feed extends ConsumerWidget {
-  const new({required this.query, required this.onClearSearch});
+  const new({
+    required this.query,
+    required this.onClearSearch,
+    required this.header,
+  });
 
   final FeedQuery query;
   final VoidCallback onClearSearch;
+  final Widget header;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final provider = feedProvider(query);
-    return AsyncBody<FeedState>(
+    return HeaderedList<FeedState>(
+      header: header,
       value: ref.watch(provider),
       onRetry: () => ref.invalidate(provider),
       isEmpty: (feed) => feed.items.isEmpty,
       empty: _EmptyFeed(searching: query.q.isNotEmpty, onClear: onClearSearch),
-      data: (feed) => RefreshIndicator(
-        onRefresh: () => ref.read(provider.notifier).refresh(),
-        child: NotificationListener<ScrollNotification>(
-          onNotification: (note) {
-            if (note.metrics.extentAfter < 400) {
-              unawaited(ref.read(provider.notifier).loadMore());
-            }
-            return false;
-          },
-          child: ListView.builder(
-            physics: const AlwaysScrollableScrollPhysics(),
-            itemCount: feed.items.length + 1,
-            itemBuilder: (context, index) => index < feed.items.length
-                ? PostTile(feed.items[index])
-                : _FeedFooter(feed: feed, query: query),
-          ),
-        ),
-      ),
+      onRefresh: () => ref.read(provider.notifier).refresh(),
+      onNearEnd: () => unawaited(ref.read(provider.notifier).loadMore()),
+      itemCount: (feed) => feed.items.length + 1,
+      itemBuilder: (context, feed, index) => index < feed.items.length
+          ? PostTile(feed.items[index])
+          : _FeedFooter(feed: feed, query: query),
     );
   }
 }

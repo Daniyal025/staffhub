@@ -108,4 +108,25 @@ void main() {
     expect(find.text('Good morning, Sam'), findsOneWidget);
     expect(calls, 2);
   });
+
+  testWidgets('Home shows the dashboard when the announcements call fails, '
+      'and Try again reloads only that section', (tester) async {
+    replySignedInBasics(adapter);
+    var posts = 0;
+    adapter.on('GET /api/v1/posts', (_) {
+      posts++;
+      return posts == 1
+          ? FakeReply(500, body: problem(500, 'INTERNAL'))
+          : FakeReply(200, body: contract('posts-feed'));
+    });
+    await pumpHome(tester, reply: false);
+    expect(find.text('Good morning, Sam'), findsOneWidget);
+    expect(find.text("Couldn't load announcements."), findsOneWidget);
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(find.text("Couldn't load announcements."), findsNothing);
+    expect(find.text('To acknowledge'), findsOneWidget);
+    expect(adapter.count('GET /api/v1/dashboard'), 1);
+    expect(posts, 2);
+  });
 }

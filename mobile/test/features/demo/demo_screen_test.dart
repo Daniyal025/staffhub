@@ -7,6 +7,7 @@ import 'package:staffhub_mobile/features/demo/bot_check/bot_check_view.dart';
 
 import '../../support/fake_adapter.dart';
 import '../../support/fakes.dart';
+import '../../support/layout.dart';
 import '../../support/test_app.dart';
 
 Map<String, Object?> sandboxAnswer() => {
@@ -119,5 +120,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Pass bot check'), findsOneWidget);
     expect(authOf(tester), const AuthSignedOut());
+  });
+
+  testWidgets('at text scale 2.0 on a 640x360 landscape screen the demo '
+      'can be scrolled to the bot check', (tester) async {
+    useCrampedLandscape(tester);
+    await openDemo(tester);
+    await scrollTo(tester, find.text('Pass bot check'));
+  });
+
+  testWidgets('the back button is announced as Back once', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await openDemo(tester);
+    expect(tester.getSemantics(find.byType(BackButton)).label, 'Back');
+    semantics.dispose();
   });
 }

@@ -16,6 +16,19 @@ abstract final class Routes {
   /// Paths a signed-out person may be on.
   static const Set<String> public = {start, welcome, workspace, login, demo};
 
+  /// Signed-in pages a link may lead back to after signing in.
+  static final List<RegExp> _signedIn = [
+    RegExp(r'^/home$'),
+    RegExp(r'^/news(/[\w-]+)?$'),
+    RegExp(r'^/directory(/[\w-]+)?$'),
+    RegExp(r'^/notifications$'),
+    RegExp(r'^/profile$'),
+  ];
+
+  /// Whether [path] is a signed-in page of this app (never another site).
+  static bool isSignedInPath(String path) =>
+      _signedIn.any((pattern) => pattern.hasMatch(path));
+
   static String postPath(String postId) => '$news/$postId';
   static String personPath(String userId) => '$directory/$userId';
 }

@@ -8,6 +8,7 @@ import 'package:staffhub_mobile/core/l10n/failure_message.dart';
 import 'package:staffhub_mobile/core/theme/staffhub_tokens.dart';
 import 'package:staffhub_mobile/core/validation/search.dart';
 import 'package:staffhub_mobile/core/widgets/async_body.dart';
+import 'package:staffhub_mobile/core/widgets/headered_list.dart';
 import 'package:staffhub_mobile/core/widgets/person_avatar.dart';
 import 'package:staffhub_mobile/features/directory/directory_notifier.dart';
 import 'package:staffhub_mobile/features/directory/models/person.dart';
@@ -55,66 +56,67 @@ class _DirectoryScreenState extends ConsumerState<DirectoryScreen> {
     final query = ref.watch(directoryQueryProvider);
     final departments = ref.watch(departmentsProvider).value ?? const [];
     final gutter = context.tokens.gutterNarrow;
-    return Column(
-      children: [
-        Padding(
-          padding: EdgeInsetsDirectional.fromSTEB(gutter, gutter, gutter, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextField(
-                maxLength: maxSearchLength,
-                controller: _search,
-                textInputAction: TextInputAction.search,
-                decoration: InputDecoration(
-                  labelText: l10n.directorySearch,
-                  counterText: '',
-                  prefixIcon: const Icon(Icons.search),
-                ),
-                onChanged: _searchChanged,
+    return _People(
+      query: query,
+      onClearSearch: _clearSearch,
+      header: Padding(
+        padding: EdgeInsetsDirectional.fromSTEB(gutter, gutter, gutter, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              maxLength: maxSearchLength,
+              controller: _search,
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                labelText: l10n.directorySearch,
+                counterText: '',
+                prefixIcon: const Icon(Icons.search),
               ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String?>(
-                initialValue: query.departmentId,
-                isExpanded: true,
-                decoration: InputDecoration(
-                  labelText: l10n.directoryDepartment,
-                ),
-                items: [
-                  DropdownMenuItem(child: Text(l10n.directoryAllDepartments)),
-                  for (final department in departments)
-                    DropdownMenuItem(
-                      value: department.id,
-                      child: Text(department.name),
-                    ),
-                ],
-                onChanged: ref
-                    .read(directoryQueryProvider.notifier)
-                    .showDepartment,
-              ),
-            ],
-          ),
+              onChanged: _searchChanged,
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String?>(
+              initialValue: query.departmentId,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: l10n.directoryDepartment),
+              items: [
+                DropdownMenuItem(child: Text(l10n.directoryAllDepartments)),
+                for (final department in departments)
+                  DropdownMenuItem(
+                    value: department.id,
+                    child: Text(department.name),
+                  ),
+              ],
+              onChanged: ref
+                  .read(directoryQueryProvider.notifier)
+                  .showDepartment,
+            ),
+          ],
         ),
-        Expanded(
-          child: _People(query: query, onClearSearch: _clearSearch),
-        ),
-      ],
+      ),
     );
   }
 }
 
 class _People extends ConsumerWidget {
-  const new({required this.query, required this.onClearSearch});
+  const new({
+    required this.query,
+    required this.onClearSearch,
+    required this.header,
+  });
 
   final DirectoryQuery query;
   final VoidCallback onClearSearch;
+  final Widget header;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final provider = directoryProvider(query);
     final searching = query.q.isNotEmpty || query.departmentId != null;
-    return AsyncBody<DirectoryState>(
+    return HeaderedList<DirectoryState>(
+      header: header,
       value: ref.watch(provider),
       onRetry: () => ref.invalidate(provider),
       isEmpty: (people) => people.items.isEmpty,
@@ -139,24 +141,12 @@ class _People extends ConsumerWidget {
           ),
         ),
       ),
-      data: (people) => RefreshIndicator(
-        onRefresh: () => ref.read(provider.notifier).refresh(),
-        child: NotificationListener<ScrollNotification>(
-          onNotification: (note) {
-            if (note.metrics.extentAfter < 400) {
-              unawaited(ref.read(provider.notifier).loadMore());
-            }
-            return false;
-          },
-          child: ListView.builder(
-            physics: const AlwaysScrollableScrollPhysics(),
-            itemCount: people.items.length + 1,
-            itemBuilder: (context, index) => index < people.items.length
-                ? PersonTile(people.items[index])
-                : _Footer(people: people, query: query),
-          ),
-        ),
-      ),
+      onRefresh: () => ref.read(provider.notifier).refresh(),
+      onNearEnd: () => unawaited(ref.read(provider.notifier).loadMore()),
+      itemCount: (people) => people.items.length + 1,
+      itemBuilder: (context, people, index) => index < people.items.length
+          ? PersonTile(people.items[index])
+          : _Footer(people: people, query: query),
     );
   }
 }

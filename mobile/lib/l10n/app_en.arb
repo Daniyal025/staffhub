@@ -250,5 +250,6 @@
   "errorFileTooLarge": "That file is too big. The limit is 20 MB (1 MB in a demo).",
   "errorStorageQuota": "Your workspace is out of storage. Ask an admin.",
   "errorForbidden": "You can't do that here.",
-  "botCheckFrameTitle": "Bot check"
+  "botCheckFrameTitle": "Bot check",
+  "homeAnnouncementsFailed": "Couldn't load announcements."
 }

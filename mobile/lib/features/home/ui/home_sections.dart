@@ -77,7 +77,8 @@ class LeaveBalanceRow extends StatelessWidget {
       ),
       minLeadingWidth: 12,
       title: Text(type.name),
-      trailing: Text(
+      // Below the name, not beside it: large text needs the whole width.
+      subtitle: Text(
         type.tracksBalance
             ? l10n.homeLeaveLeft(
                 formatDays(balance.available, locale),
@@ -133,7 +134,7 @@ class HolidayRow extends StatelessWidget {
     final locale = Localizations.localeOf(context).toString();
     return ListTile(
       title: Text(holiday.name),
-      trailing: Text(DateFormat.MMMEd(locale).format(holiday.date)),
+      subtitle: Text(DateFormat.MMMEd(locale).format(holiday.date)),
     );
   }
 }

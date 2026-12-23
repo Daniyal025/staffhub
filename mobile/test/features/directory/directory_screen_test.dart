@@ -6,6 +6,7 @@ import 'package:staffhub_mobile/features/auth/auth_controller.dart';
 import '../../support/contracts.dart';
 import '../../support/fake_adapter.dart';
 import '../../support/fake_auth.dart';
+import '../../support/layout.dart';
 import '../../support/people.dart';
 import '../../support/signed_in_api.dart';
 import '../../support/test_app.dart';
@@ -91,7 +92,7 @@ void main() {
               ),
             ),
     );
-    final list = find.byType(Scrollable).last;
+    final list = mainList();
     await tester.scrollUntilVisible(
       find.text('Person 22'),
       300,
@@ -130,5 +131,12 @@ void main() {
     expect(tester.widget<TextField>(field).controller!.text.length, 100);
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('at text scale 2.0 on a 640x360 landscape screen the directory '
+      'can be scrolled to its last person', (tester) async {
+    useCrampedLandscape(tester);
+    await openDirectory(tester, twoPeople);
+    await scrollTo(tester, find.text(personRow(2)['fullName']! as String));
   });
 }

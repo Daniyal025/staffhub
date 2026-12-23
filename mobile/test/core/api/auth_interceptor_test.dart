@@ -251,4 +251,25 @@ void main() {
     expect(adapter.requests.single.headers['X-Client-Type'], 'mobile');
     expect(adapter.requests.single.headers['Authorization'], 'Bearer old');
   });
+
+  test('a file upload that meets an expired token is sent again after the '
+      'refresh', () async {
+    adapter
+      ..on('POST /api/v1/helpdesk/tickets/t1/attachments', byToken)
+      ..reply(
+        'POST /api/v1/auth/refresh',
+        200,
+        sessionBody(access: 'new', refresh: 'refresh-new'),
+      );
+    final result = await guard(
+      () => api.post<Object?>(
+        '/api/v1/helpdesk/tickets/t1/attachments',
+        data: FormData.fromMap({
+          'file': MultipartFile.fromBytes([1, 2, 3], filename: 'a.png'),
+        }),
+      ),
+    );
+    expect(result, isA<Ok<Object?, Failure>>(), reason: '$result');
+    expect(adapter.count('POST /api/v1/helpdesk/tickets/t1/attachments'), 2);
+  });
 }

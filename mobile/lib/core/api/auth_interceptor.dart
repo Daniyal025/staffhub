@@ -102,8 +102,13 @@ class AuthInterceptor extends Interceptor {
     RequestOptions options,
     ErrorInterceptorHandler handler,
   ) async {
+    // A FormData can be sent only once; the retry sends a fresh copy.
+    final data = options.data;
+    final again = data is FormData
+        ? options.copyWith(data: data.clone())
+        : options;
     try {
-      handler.resolve(await retry.fetch<Object?>(options));
+      handler.resolve(await retry.fetch<Object?>(again));
     } on DioException catch (retryError) {
       handler.next(retryError);
     }

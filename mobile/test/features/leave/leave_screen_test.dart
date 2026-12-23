@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:staffhub_mobile/app/routes.dart';
 import 'package:staffhub_mobile/features/auth/auth_controller.dart';
+import 'package:staffhub_mobile/features/leave/ui/leave_screen.dart';
 import 'package:staffhub_mobile/features/leave/ui/leave_status_chip.dart';
 
 import '../../support/contracts.dart';
@@ -49,6 +50,24 @@ void main() {
     expect(find.text('Unpaid'), findsOneWidget);
     expect(find.text('Not tracked'), findsOneWidget);
     expect(find.text('3 taken · 0 pending'), findsOneWidget);
+  });
+
+  testWidgets('balance cards line up, each as wide as the list', (
+    tester,
+  ) async {
+    await openLeave(tester);
+    final cardRects = [
+      for (final card in find.byType(LeaveBalanceCard).evaluate())
+        tester.getRect(
+          find.descendant(
+            of: find.byWidget(card.widget),
+            matching: find.byType(Card),
+          ),
+        ),
+    ];
+    expect(cardRects.length, greaterThan(1));
+    expect(cardRects.map((rect) => rect.left).toSet(), hasLength(1));
+    expect(cardRects.map((rect) => rect.width).toSet(), hasLength(1));
   });
 
   testWidgets('shows the pending request with its status', (tester) async {

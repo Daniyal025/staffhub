@@ -150,6 +150,7 @@ class _Balances extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     return switch (ref.watch(leaveBalancesProvider)) {
       AsyncData(:final value) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [for (final balance in value) LeaveBalanceCard(balance)],
       ),
       AsyncError() => Row(

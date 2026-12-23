@@ -556,5 +556,26 @@
         "type": "String"
       }
     }
+  },
+  "announcementNew": "New announcement",
+  "announcementTitle": "New announcement",
+  "announcementFieldTitle": "Title",
+  "announcementFieldSummary": "Summary (optional)",
+  "announcementFieldMessage": "Message (optional)",
+  "announcementMarkdownHelp": "You can use Markdown.",
+  "announcementAudience": "Who sees it",
+  "announcementEveryone": "Everyone",
+  "announcementPin": "Pin to the top",
+  "announcementAskAck": "Ask people to acknowledge",
+  "announcementPublish": "Publish",
+  "announcementPublished": "Announcement published.",
+  "announcementDraftOnly": "Saved as a draft, but it couldn't be published: {reason} Publish it from the web portal.",
+  "@announcementDraftOnly": {
+    "description": "reason is a full sentence that ends with its own full stop.",
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
   }
 }

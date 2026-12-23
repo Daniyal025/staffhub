@@ -1,12 +1,15 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:staffhub_mobile/app/routes.dart';
 import 'package:staffhub_mobile/core/l10n/failure_message.dart';
 import 'package:staffhub_mobile/core/theme/staffhub_tokens.dart';
 import 'package:staffhub_mobile/core/validation/search.dart';
 import 'package:staffhub_mobile/core/widgets/async_body.dart';
 import 'package:staffhub_mobile/core/widgets/headered_list.dart';
+import 'package:staffhub_mobile/features/auth/roles.dart';
 import 'package:staffhub_mobile/features/posts/feed_notifier.dart';
 import 'package:staffhub_mobile/features/posts/models/post.dart';
 import 'package:staffhub_mobile/features/posts/ui/post_tile.dart';
@@ -53,49 +56,58 @@ class _NewsScreenState extends ConsumerState<NewsScreen> {
     final l10n = AppLocalizations.of(context);
     final query = ref.watch(newsQueryProvider);
     final gutter = context.tokens.gutterNarrow;
-    return _Feed(
-      query: query,
-      onClearSearch: _clearSearch,
-      header: Padding(
-        padding: EdgeInsetsDirectional.fromSTEB(gutter, gutter, gutter, 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SegmentedButton<String>(
-              showSelectedIcon: false,
-              segments: [
-                ButtonSegment(value: 'all', label: Text(l10n.newsFilterAll)),
-                ButtonSegment(
-                  value: PostKind.announcement.name,
-                  label: Text(l10n.newsFilterAnnouncements),
-                ),
-                ButtonSegment(
-                  value: PostKind.news.name,
-                  label: Text(l10n.newsFilterNews),
-                ),
-              ],
-              selected: {query.kind?.name ?? 'all'},
-              onSelectionChanged: (selected) => ref
-                  .read(newsQueryProvider.notifier)
-                  .showKind(
-                    PostKind.values
-                        .where((k) => k.name == selected.single)
-                        .firstOrNull,
+    return Scaffold(
+      floatingActionButton: ref.watch(isAdminProvider)
+          ? FloatingActionButton.extended(
+              onPressed: () => unawaited(context.push(Routes.newAnnouncement)),
+              icon: const Icon(Icons.campaign_outlined),
+              label: Text(l10n.announcementNew),
+            )
+          : null,
+      body: _Feed(
+        query: query,
+        onClearSearch: _clearSearch,
+        header: Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(gutter, gutter, gutter, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SegmentedButton<String>(
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(value: 'all', label: Text(l10n.newsFilterAll)),
+                  ButtonSegment(
+                    value: PostKind.announcement.name,
+                    label: Text(l10n.newsFilterAnnouncements),
                   ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              maxLength: maxSearchLength,
-              controller: _search,
-              textInputAction: TextInputAction.search,
-              decoration: InputDecoration(
-                labelText: l10n.newsSearch,
-                counterText: '',
-                prefixIcon: const Icon(Icons.search),
+                  ButtonSegment(
+                    value: PostKind.news.name,
+                    label: Text(l10n.newsFilterNews),
+                  ),
+                ],
+                selected: {query.kind?.name ?? 'all'},
+                onSelectionChanged: (selected) => ref
+                    .read(newsQueryProvider.notifier)
+                    .showKind(
+                      PostKind.values
+                          .where((k) => k.name == selected.single)
+                          .firstOrNull,
+                    ),
               ),
-              onChanged: _searchChanged,
-            ),
-          ],
+              const SizedBox(height: 12),
+              TextField(
+                maxLength: maxSearchLength,
+                controller: _search,
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                  labelText: l10n.newsSearch,
+                  counterText: '',
+                  prefixIcon: const Icon(Icons.search),
+                ),
+                onChanged: _searchChanged,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -148,7 +160,8 @@ class _FeedFooter extends ConsumerWidget {
             unawaited(ref.read(feedProvider(query).notifier).loadMore()),
       );
     }
-    if (!feed.hasMore) return const SizedBox(height: 24);
+    // Room for the New announcement button to sit clear of the last post.
+    if (!feed.hasMore) return const SizedBox(height: 96);
     return const Padding(
       padding: EdgeInsets.all(16),
       child: Center(child: CircularProgressIndicator()),

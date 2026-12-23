@@ -24,6 +24,7 @@ import 'package:staffhub_mobile/features/leave/ui/leave_request_screen.dart';
 import 'package:staffhub_mobile/features/leave/ui/leave_screen.dart';
 import 'package:staffhub_mobile/features/leave/ui/request_leave_screen.dart';
 import 'package:staffhub_mobile/features/notifications/ui/notifications_screen.dart';
+import 'package:staffhub_mobile/features/posts/ui/new_announcement_screen.dart';
 import 'package:staffhub_mobile/features/posts/ui/news_screen.dart';
 import 'package:staffhub_mobile/features/posts/ui/post_screen.dart';
 import 'package:staffhub_mobile/features/profile/ui/profile_screen.dart';
@@ -113,6 +114,12 @@ final routerProvider = Provider<GoRouter>((ref) {
                 Routes.news,
                 (_) => const NewsScreen(),
                 routes: [
+                  // Before :postId, which would otherwise take it.
+                  _route(
+                    'new-announcement',
+                    (_) => const NewAnnouncementScreen(),
+                    parent: rootKey,
+                  ),
                   _route(
                     ':postId',
                     (state) =>

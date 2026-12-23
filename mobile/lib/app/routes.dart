@@ -8,6 +8,7 @@ abstract final class Routes {
   static const home = '/home';
   static const news = '/news';
   static const post = '/news/:postId';
+  static const newAnnouncement = '/news/new-announcement';
   static const directory = '/directory';
   static const person = '/directory/:userId';
   static const notifications = '/notifications';

@@ -10,8 +10,7 @@ import 'package:staffhub_mobile/core/theme/staffhub_tokens.dart';
 import 'package:staffhub_mobile/core/validation/search.dart';
 import 'package:staffhub_mobile/core/widgets/async_body.dart';
 import 'package:staffhub_mobile/core/widgets/headered_list.dart';
-import 'package:staffhub_mobile/features/auth/auth_controller.dart';
-import 'package:staffhub_mobile/features/auth/models/public_user.dart';
+import 'package:staffhub_mobile/features/auth/roles.dart';
 import 'package:staffhub_mobile/features/helpdesk/models/ticket.dart';
 import 'package:staffhub_mobile/features/helpdesk/queue_notifier.dart';
 import 'package:staffhub_mobile/features/helpdesk/tickets_notifier.dart';
@@ -20,13 +19,6 @@ import 'package:staffhub_mobile/l10n/gen/app_localizations.dart';
 
 const _searchDebounce = Duration(milliseconds: 300);
 
-/// Whether the signed-in person works the queue: admins and the owner.
-final Provider<bool> worksQueueProvider = Provider.autoDispose<bool>((ref) {
-  final auth = ref.watch(authControllerProvider);
-  final role = auth is AuthSignedIn ? auth.session.user.role : null;
-  return role == UserRole.admin || role == UserRole.owner;
-});
-
 /// This person's helpdesk tickets, and for admins the whole queue.
 class HelpdeskScreen extends ConsumerWidget {
   const new({super.key});
@@ -34,7 +26,7 @@ class HelpdeskScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final worksQueue = ref.watch(worksQueueProvider);
+    final worksQueue = ref.watch(isAdminProvider);
     final view = worksQueue
         ? ref.watch(helpdeskViewProvider)
         : HelpdeskView.mine;

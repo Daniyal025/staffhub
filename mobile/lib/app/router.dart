@@ -16,6 +16,7 @@ import 'package:staffhub_mobile/features/demo/ui/demo_screen.dart';
 import 'package:staffhub_mobile/features/directory/ui/directory_screen.dart';
 import 'package:staffhub_mobile/features/directory/ui/person_screen.dart';
 import 'package:staffhub_mobile/features/home/ui/home_screen.dart';
+import 'package:staffhub_mobile/features/leave/ui/approvals_screen.dart';
 import 'package:staffhub_mobile/features/leave/ui/leave_request_screen.dart';
 import 'package:staffhub_mobile/features/leave/ui/leave_screen.dart';
 import 'package:staffhub_mobile/features/leave/ui/request_leave_screen.dart';
@@ -144,6 +145,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                   _route(
                     'new',
                     (_) => const RequestLeaveScreen(),
+                    parent: rootKey,
+                  ),
+                  _route(
+                    'approvals',
+                    (_) => const ApprovalsScreen(),
                     parent: rootKey,
                   ),
                   _route(

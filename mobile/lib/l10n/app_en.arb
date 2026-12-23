@@ -333,5 +333,39 @@
   "requestLeaveCountFailed": "Couldn't count the days.",
   "requestLeaveSubmit": "Submit request",
   "requestLeaveSent": "Request sent.",
-  "requestLeaveTypesFailed": "Couldn't load the leave types."
+  "requestLeaveTypesFailed": "Couldn't load the leave types.",
+  "approvalsTitle": "Approvals",
+  "approvalsEntry": "Approvals",
+  "approvalsWaiting": "{count, plural, =1{Approvals, 1 waiting} other{Approvals, {count} waiting}}",
+  "@approvalsWaiting": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "approvalsEmpty": "Nothing waiting for you.",
+  "approveAction": "Approve",
+  "rejectAction": "Reject",
+  "approveTitle": "Approve {name}'s leave?",
+  "@approveTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "rejectTitle": "Reject {name}'s leave?",
+  "@rejectTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "decisionNote": "Note (optional)",
+  "decisionReason": "Reason",
+  "decisionReasonRequired": "Say why, so they know.",
+  "approvedSnack": "Approved.",
+  "rejectedSnack": "Rejected."
 }

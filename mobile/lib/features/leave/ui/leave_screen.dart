@@ -10,6 +10,9 @@ import 'package:staffhub_mobile/core/state/paged_list.dart';
 import 'package:staffhub_mobile/core/theme/staffhub_tokens.dart';
 import 'package:staffhub_mobile/core/widgets/async_body.dart';
 import 'package:staffhub_mobile/core/widgets/headered_list.dart';
+import 'package:staffhub_mobile/features/auth/auth_controller.dart';
+import 'package:staffhub_mobile/features/auth/models/public_user.dart';
+import 'package:staffhub_mobile/features/leave/approvals_notifier.dart';
 import 'package:staffhub_mobile/features/leave/leave_notifier.dart';
 import 'package:staffhub_mobile/features/leave/models/leave.dart';
 import 'package:staffhub_mobile/features/leave/ui/leave_status_chip.dart';
@@ -71,6 +74,7 @@ class _Header extends ConsumerWidget {
             icon: const Icon(Icons.add),
             label: Text(l10n.leaveRequestAction),
           ),
+          const _ApprovalsEntry(),
           const SizedBox(height: 24),
           _Heading(l10n.leaveYourRequests),
           const SizedBox(height: 8),
@@ -92,6 +96,36 @@ class _Header extends ConsumerWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Approvals, for those who decide leave: admins and owners always, and
+/// anyone with requests waiting for them (a line manager).
+class _ApprovalsEntry extends ConsumerWidget {
+  const new();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final auth = ref.watch(authControllerProvider);
+    final role = auth is AuthSignedIn ? auth.session.user.role : null;
+    final waiting = ref.watch(pendingApprovalsProvider);
+    final decides = role == UserRole.admin || role == UserRole.owner;
+    if (!decides && waiting == 0) return const SizedBox.shrink();
+    return Card(
+      margin: const EdgeInsetsDirectional.only(top: 16),
+      child: ListTile(
+        leading: const Icon(Icons.fact_check_outlined),
+        title: Text(
+          l10n.approvalsEntry,
+          semanticsLabel: waiting > 0 ? l10n.approvalsWaiting(waiting) : null,
+        ),
+        trailing: waiting > 0
+            ? ExcludeSemantics(child: Badge(label: Text('$waiting')))
+            : const Icon(Icons.chevron_right),
+        onTap: () => unawaited(context.push(Routes.approvals)),
       ),
     );
   }

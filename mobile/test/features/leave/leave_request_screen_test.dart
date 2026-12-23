@@ -110,4 +110,28 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('a request this person may decide offers Approve and Reject', (
+    tester,
+  ) async {
+    await openRequest(tester, pendingRequest(also: {'canDecide': true}));
+    adapter.reply(
+      'POST /api/v1/leave/requests/$id/approve',
+      200,
+      pendingRequest(also: {'status': 'approved', 'canCancel': false}),
+    );
+    expect(find.text('Reject'), findsOneWidget);
+    await tester.tap(find.text('Approve'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('Approve'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(adapter.count('POST /api/v1/leave/requests/$id/approve'), 1);
+    expect(find.text('Approved.'), findsOneWidget);
+    expect(find.text('Reject'), findsNothing);
+  });
 }

@@ -5,6 +5,8 @@ import 'package:staffhub_mobile/core/result/failure.dart';
 import 'package:staffhub_mobile/core/result/result.dart';
 import 'package:staffhub_mobile/core/state/submit_state.dart';
 import 'package:staffhub_mobile/features/auth/auth_controller.dart';
+import 'package:staffhub_mobile/features/home/home_notifier.dart';
+import 'package:staffhub_mobile/features/leave/approvals_notifier.dart';
 import 'package:staffhub_mobile/features/leave/data/leave_repository.dart';
 import 'package:staffhub_mobile/features/leave/leave_notifier.dart';
 import 'package:staffhub_mobile/features/leave/models/leave.dart';
@@ -38,6 +40,12 @@ class LeaveRequestNotifier extends AsyncNotifier<LeaveRequestView> {
   Future<Failure?> cancel() =>
       _act(() => ref.read(leaveRepositoryProvider).cancel(id));
 
+  /// Approves or rejects the request. Does nothing while an action is
+  /// being sent. Answers with why it failed, or null.
+  Future<Failure?> decide(Decision decision, String? note) => _act(
+    () => sendDecision(ref.read(leaveRepositoryProvider), id, decision, note),
+  );
+
   /// Sends [send] once at a time, and takes the request it answers with.
   Future<Failure?> _act(
     Future<Result<LeaveRequest, Failure>> Function() send,
@@ -54,7 +62,9 @@ class LeaveRequestNotifier extends AsyncNotifier<LeaveRequestView> {
         state = AsyncData(LeaveRequestView(request: value));
         ref
           ..invalidate(leaveBalancesProvider)
-          ..invalidate(myLeaveRequestsProvider);
+          ..invalidate(myLeaveRequestsProvider)
+          ..invalidate(approvalsProvider)
+          ..invalidate(homeNotifierProvider);
         return null;
       case Err(:final failure):
         state = AsyncData(LeaveRequestView(request: current.request));

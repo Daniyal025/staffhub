@@ -15,6 +15,7 @@ abstract final class Routes {
   static const leave = '/leave';
   static const leaveRequest = '/leave/requests/:requestId';
   static const requestLeave = '/leave/new';
+  static const approvals = '/leave/approvals';
 
   /// Paths a signed-out person may be on.
   static const Set<String> public = {start, welcome, workspace, login, demo};
@@ -26,7 +27,7 @@ abstract final class Routes {
     RegExp(r'^/directory(/[\w-]+)?$'),
     RegExp(r'^/notifications$'),
     RegExp(r'^/profile$'),
-    RegExp(r'^/leave(/new|/requests/[\w-]+)?$'),
+    RegExp(r'^/leave(/new|/approvals|/requests/[\w-]+)?$'),
   ];
 
   /// Whether [path] is a signed-in page of this app (never another site).

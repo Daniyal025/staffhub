@@ -7,8 +7,10 @@ import 'package:staffhub_mobile/core/formatting/days.dart';
 import 'package:staffhub_mobile/core/l10n/failure_message.dart';
 import 'package:staffhub_mobile/core/theme/staffhub_tokens.dart';
 import 'package:staffhub_mobile/core/widgets/async_body.dart';
+import 'package:staffhub_mobile/features/leave/approvals_notifier.dart';
 import 'package:staffhub_mobile/features/leave/leave_request_notifier.dart';
 import 'package:staffhub_mobile/features/leave/models/leave.dart';
+import 'package:staffhub_mobile/features/leave/ui/decision_sheet.dart';
 import 'package:staffhub_mobile/features/leave/ui/leave_status_chip.dart';
 import 'package:staffhub_mobile/l10n/gen/app_localizations.dart';
 
@@ -84,10 +86,58 @@ class _Details extends StatelessWidget {
           if (request.decisionNote case final note?)
             _Labelled(label: l10n.leaveDecisionNote, value: note),
         ],
+        if (request.canDecide) ...[
+          const SizedBox(height: 24),
+          _DecideButtons(request: request, busy: view.action.submitting),
+        ],
         if (request.canCancel) ...[
           const SizedBox(height: 24),
           _CancelButton(request: request, busy: view.action.submitting),
         ],
+      ],
+    );
+  }
+}
+
+class _DecideButtons extends ConsumerWidget {
+  const new({required this.request, required this.busy});
+
+  final LeaveRequest request;
+  final bool busy;
+
+  Future<void> _decide(
+    BuildContext context,
+    WidgetRef ref,
+    Decision decision,
+  ) async {
+    final notifier = ref.read(leaveRequestProvider(request.id).notifier);
+    await decideWithSheet(
+      context,
+      name: request.user.fullName,
+      decision: decision,
+      send: (note) => notifier.decide(decision, note),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    return OverflowBar(
+      spacing: 8,
+      overflowSpacing: 8,
+      children: [
+        OutlinedButton(
+          onPressed: busy
+              ? null
+              : () => unawaited(_decide(context, ref, Decision.reject)),
+          child: Text(l10n.rejectAction),
+        ),
+        FilledButton(
+          onPressed: busy
+              ? null
+              : () => unawaited(_decide(context, ref, Decision.approve)),
+          child: Text(l10n.approveAction),
+        ),
       ],
     );
   }

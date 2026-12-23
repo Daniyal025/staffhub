@@ -131,4 +131,42 @@ void main() {
       'reason': 'Wedding',
     });
   });
+
+  test('approvals decodes as a page of requests', () async {
+    final adapter = FakeAdapter()
+      ..reply('GET /api/v1/leave/approvals', 200, contract('leave-approvals'));
+    final result = await LeaveRepository(fakeDio(adapter)).approvals();
+    expect(
+      switch (result) {
+        Ok(:final value) => (value.total, value.items.first.canDecide),
+        Err() => null,
+      },
+      (7, true),
+    );
+  });
+
+  test('approve sends the note only when there is one', () async {
+    final adapter = FakeAdapter()
+      ..reply(
+        'POST /api/v1/leave/requests/r1/approve',
+        200,
+        contract('leave-request'),
+      );
+    final repository = LeaveRepository(fakeDio(adapter));
+    await repository.approve('r1', note: 'Enjoy');
+    expect(adapter.requests.single.data, {'note': 'Enjoy'});
+    await repository.approve('r1');
+    expect(adapter.requests.last.data, anyOf(isNull, isEmpty));
+  });
+
+  test('reject sends the reason', () async {
+    final adapter = FakeAdapter()
+      ..reply(
+        'POST /api/v1/leave/requests/r1/reject',
+        200,
+        contract('leave-request'),
+      );
+    await LeaveRepository(fakeDio(adapter)).reject('r1', note: 'Clash');
+    expect(adapter.requests.single.data, {'note': 'Clash'});
+  });
 }

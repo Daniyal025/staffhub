@@ -105,6 +105,39 @@ class LeaveRepository {
     return LeaveRequest.fromJson(response.data!);
   });
 
+  /// One page of the requests waiting for this person's decision.
+  Future<Result<Paged<LeaveRequest>, Failure>> approvals({int page = 1}) =>
+      guard(() async {
+        final response = await _dio.get<Map<String, Object?>>(
+          '/api/v1/leave/approvals',
+          queryParameters: {'page': page, 'pageSize': leavePageSize},
+        );
+        return Paged.fromJson(response.data!, LeaveRequest.fromJson);
+      });
+
+  /// Approves a request, with an optional note for the requester.
+  Future<Result<LeaveRequest, Failure>> approve(String id, {String? note}) =>
+      guard(() async {
+        final trimmed = note?.trim() ?? '';
+        final response = await _dio.post<Map<String, Object?>>(
+          '${_request(id)}/approve',
+          data: trimmed.isEmpty ? null : {'note': trimmed},
+        );
+        return LeaveRequest.fromJson(response.data!);
+      });
+
+  /// Rejects a request; [note] tells the requester why.
+  Future<Result<LeaveRequest, Failure>> reject(
+    String id, {
+    required String note,
+  }) => guard(() async {
+    final response = await _dio.post<Map<String, Object?>>(
+      '${_request(id)}/reject',
+      data: {'note': note.trim()},
+    );
+    return LeaveRequest.fromJson(response.data!);
+  });
+
   /// Cancels this person's own request; answers with it as it now stands.
   Future<Result<LeaveRequest, Failure>> cancel(String id) => guard(() async {
     final response = await _dio.post<Map<String, Object?>>(

@@ -77,7 +77,9 @@ class _TicketAdminPanelState extends ConsumerState<TicketAdminPanel> {
           value: _status ?? ticket.status,
           items: {
             for (final status in TicketStatus.values)
-              status: ticketStatusLabel(status, l10n),
+              if (status == ticket.status ||
+                  ticket.status.movesTo.contains(status))
+                status: ticketStatusLabel(status, l10n),
           },
           onChanged: busy
               ? null

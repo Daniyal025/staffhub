@@ -31,6 +31,14 @@ enum TicketStatus {
   /// Reads the API's status; anything else is a contract break.
   static TicketStatus parse(Object? value) =>
       _parse(values, (status) => status.wire, value);
+
+  /// The statuses an admin can move this one to, as the API allows them.
+  Set<TicketStatus> get movesTo => switch (this) {
+    open => const {inProgress, resolved},
+    inProgress => const {open, resolved},
+    resolved => const {open, closed},
+    closed => const {},
+  };
 }
 
 /// How urgent a ticket is.

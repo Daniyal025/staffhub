@@ -52,6 +52,39 @@ void main() {
       )
       .value;
 
+  List<TicketStatus?> offeredStatuses(WidgetTester tester) => [
+    for (final item
+        in tester
+            .widget<DropdownButton<TicketStatus>>(
+              find.byType(DropdownButton<TicketStatus>),
+            )
+            .items!)
+      item.value,
+  ];
+
+  testWidgets('an open ticket cannot be closed straight away', (tester) async {
+    await openTicket(tester, {...managed, 'status': 'open'});
+    expect(offeredStatuses(tester), [
+      TicketStatus.open,
+      TicketStatus.inProgress,
+      TicketStatus.resolved,
+    ]);
+  });
+
+  testWidgets('a resolved ticket can reopen or close', (tester) async {
+    await openTicket(tester, {...managed, 'status': 'resolved'});
+    expect(offeredStatuses(tester), [
+      TicketStatus.open,
+      TicketStatus.resolved,
+      TicketStatus.closed,
+    ]);
+  });
+
+  testWidgets('a closed ticket offers no other status', (tester) async {
+    await openTicket(tester, {...managed, 'status': 'closed'});
+    expect(offeredStatuses(tester), [TicketStatus.closed]);
+  });
+
   testWidgets('a ticket someone may not manage has no admin panel', (
     tester,
   ) async {
@@ -96,10 +129,11 @@ void main() {
     'wording',
     (tester) async {
       await openTicket(tester, managed);
+      // Someone else closed it first, so the API refuses this move.
       adapter.reply(patch, 409, problem(409, 'TICKET_INVALID_TRANSITION'));
       await tester.tap(find.byType(DropdownButton<TicketStatus>));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Closed').last);
+      await tester.tap(find.text('Resolved').last);
       await tester.pumpAndSettle();
       expect(
         find.text('This ticket has already moved on. Pull to refresh.'),

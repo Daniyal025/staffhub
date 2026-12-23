@@ -321,5 +321,17 @@
   "leaveCancelConfirmTitle": "Cancel this request?",
   "leaveCancelKeep": "Keep it",
   "leaveCancelled": "Request cancelled.",
-  "leaveBalanceFailed": "Couldn't load your balance."
+  "leaveBalanceFailed": "Couldn't load your balance.",
+  "requestLeaveTitle": "Request leave",
+  "requestLeaveType": "Leave type",
+  "requestLeaveDates": "Dates",
+  "requestLeaveDatesHint": "Choose dates",
+  "requestLeaveHalfDay": "Half day",
+  "requestLeaveHalfDayHelp": "Only for a single day",
+  "requestLeaveReason": "Reason (optional)",
+  "requestLeaveCounting": "Counting…",
+  "requestLeaveCountFailed": "Couldn't count the days.",
+  "requestLeaveSubmit": "Submit request",
+  "requestLeaveSent": "Request sent.",
+  "requestLeaveTypesFailed": "Couldn't load the leave types."
 }

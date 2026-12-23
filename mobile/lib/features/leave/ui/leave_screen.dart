@@ -67,7 +67,7 @@ class _Header extends ConsumerWidget {
           const _Balances(),
           const SizedBox(height: 16),
           FilledButton.icon(
-            onPressed: null,
+            onPressed: () => unawaited(context.push(Routes.requestLeave)),
             icon: const Icon(Icons.add),
             label: Text(l10n.leaveRequestAction),
           ),

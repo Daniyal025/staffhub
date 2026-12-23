@@ -76,4 +76,59 @@ void main() {
     expect(result, isA<Ok<LeaveRequest, Failure>>());
     expect(adapter.count('POST /api/v1/leave/requests/r1/cancel'), 1);
   });
+
+  test('types reads the leave types', () async {
+    final adapter = FakeAdapter()
+      ..reply('GET /api/v1/leave/types', 200, contract('leave-types'));
+    final result = await LeaveRepository(fakeDio(adapter)).types();
+    expect(switch (result) {
+      Ok(:final value) => value.first.name,
+      Err() => null,
+    }, 'Annual');
+  });
+
+  test('workingDays sends calendar dates and half day', () async {
+    final adapter = FakeAdapter()
+      ..reply('GET /api/v1/leave/working-days', 200, {'workingDays': 3});
+    final result = await LeaveRepository(fakeDio(adapter))
+        .workingDays(start: DateTime(2027, 3, 3), end: DateTime(2027, 3, 5));
+    expect(result, isA<Ok<num, Failure>>());
+    expect(adapter.requests.single.uri.queryParameters, {
+      'startDate': '2027-03-03',
+      'endDate': '2027-03-05',
+      'halfDay': 'false',
+    });
+  });
+
+  test('submit posts calendar dates and leaves out a blank reason', () async {
+    final adapter = FakeAdapter()
+      ..reply('POST /api/v1/leave/requests', 201, contract('leave-request'));
+    final repository = LeaveRepository(fakeDio(adapter));
+    await repository.submit(
+      leaveTypeId: 't1',
+      start: DateTime(2027, 3, 3, 23, 30),
+      end: DateTime(2027, 3, 5),
+      reason: '   ',
+    );
+    expect(adapter.requests.single.data, {
+      'leaveTypeId': 't1',
+      'startDate': '2027-03-03',
+      'endDate': '2027-03-05',
+      'halfDay': false,
+    });
+    await repository.submit(
+      leaveTypeId: 't1',
+      start: DateTime(2027, 3, 3),
+      end: DateTime(2027, 3, 3),
+      halfDay: true,
+      reason: ' Wedding ',
+    );
+    expect(adapter.requests.last.data, {
+      'leaveTypeId': 't1',
+      'startDate': '2027-03-03',
+      'endDate': '2027-03-03',
+      'halfDay': true,
+      'reason': 'Wedding',
+    });
+  });
 }

@@ -18,6 +18,7 @@ import 'package:staffhub_mobile/features/directory/ui/person_screen.dart';
 import 'package:staffhub_mobile/features/home/ui/home_screen.dart';
 import 'package:staffhub_mobile/features/leave/ui/leave_request_screen.dart';
 import 'package:staffhub_mobile/features/leave/ui/leave_screen.dart';
+import 'package:staffhub_mobile/features/leave/ui/request_leave_screen.dart';
 import 'package:staffhub_mobile/features/notifications/ui/notifications_screen.dart';
 import 'package:staffhub_mobile/features/posts/ui/news_screen.dart';
 import 'package:staffhub_mobile/features/posts/ui/post_screen.dart';
@@ -140,6 +141,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                 Routes.leave,
                 (_) => const LeaveScreen(),
                 routes: [
+                  _route(
+                    'new',
+                    (_) => const RequestLeaveScreen(),
+                    parent: rootKey,
+                  ),
                   _route(
                     'requests/:requestId',
                     (state) => LeaveRequestScreen(

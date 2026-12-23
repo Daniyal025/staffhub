@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:staffhub_mobile/core/api/api_providers.dart';
 import 'package:staffhub_mobile/core/api/failure_from_error.dart';
 import 'package:staffhub_mobile/core/api/paged.dart';
+import 'package:staffhub_mobile/core/formatting/calendar_date.dart';
 import 'package:staffhub_mobile/core/result/failure.dart';
 import 'package:staffhub_mobile/core/result/result.dart';
 import 'package:staffhub_mobile/features/leave/models/leave.dart';
@@ -31,6 +32,56 @@ class LeaveRepository {
             LeaveBalance.fromJson(item! as Map<String, Object?>),
         ];
       });
+
+  /// The leave types this organisation offers.
+  Future<Result<List<LeaveTypeRef>, Failure>> types() => guard(() async {
+    final response = await _dio.get<Map<String, Object?>>(
+      '/api/v1/leave/types',
+    );
+    return [
+      for (final item in response.data!['items']! as List<Object?>)
+        LeaveTypeRef.fromJson(item! as Map<String, Object?>),
+    ];
+  });
+
+  /// How many working days [start] to [end] would take.
+  Future<Result<num, Failure>> workingDays({
+    required DateTime start,
+    required DateTime end,
+    bool halfDay = false,
+  }) => guard(() async {
+    final response = await _dio.get<Map<String, Object?>>(
+      '/api/v1/leave/working-days',
+      queryParameters: {
+        'startDate': calendarDate(start),
+        'endDate': calendarDate(end),
+        'halfDay': '$halfDay',
+      },
+    );
+    return response.data!['workingDays']! as num;
+  });
+
+  /// Sends a request for leave; answers with it, pending.
+  Future<Result<LeaveRequest, Failure>> submit({
+    required String leaveTypeId,
+    required DateTime start,
+    required DateTime end,
+    bool halfDay = false,
+    String? reason,
+  }) => guard(() async {
+    final trimmed = reason?.trim() ?? '';
+    final response = await _dio.post<Map<String, Object?>>(
+      '/api/v1/leave/requests',
+      data: {
+        'leaveTypeId': leaveTypeId,
+        'startDate': calendarDate(start),
+        'endDate': calendarDate(end),
+        'halfDay': halfDay,
+        if (trimmed.isNotEmpty) 'reason': trimmed,
+      },
+    );
+    return LeaveRequest.fromJson(response.data!);
+  });
 
   /// One page of this person's own requests, newest first.
   Future<Result<Paged<LeaveRequest>, Failure>> myRequests({

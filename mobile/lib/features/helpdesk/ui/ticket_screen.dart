@@ -12,6 +12,7 @@ import 'package:staffhub_mobile/core/widgets/async_body.dart';
 import 'package:staffhub_mobile/features/helpdesk/models/ticket.dart';
 import 'package:staffhub_mobile/features/helpdesk/ticket_notifier.dart';
 import 'package:staffhub_mobile/features/helpdesk/ui/rating_row.dart';
+import 'package:staffhub_mobile/features/helpdesk/ui/ticket_admin_panel.dart';
 import 'package:staffhub_mobile/features/helpdesk/ui/ticket_chips.dart';
 import 'package:staffhub_mobile/features/helpdesk/ui/ticket_timeline.dart';
 import 'package:staffhub_mobile/l10n/gen/app_localizations.dart';
@@ -76,6 +77,12 @@ class _Details extends ConsumerWidget {
       padding: EdgeInsets.all(context.tokens.gutterNarrow),
       children: [
         _Header(ticket),
+        if (ticket.canManage) ...[
+          const SizedBox(height: 24),
+          _Heading(l10n.ticketManage),
+          const SizedBox(height: 12),
+          TicketAdminPanel(ticket),
+        ],
         if (ticket.description case final description?) ...[
           const SizedBox(height: 24),
           _Heading(l10n.ticketDescription),
@@ -139,7 +146,11 @@ class _Details extends ConsumerWidget {
         TicketTimeline(comments: view.comments, events: view.events),
         if (ticket.canComment) ...[
           const SizedBox(height: 8),
-          _CommentBox(ticketId: ticket.id, busy: busy),
+          _CommentBox(
+            ticketId: ticket.id,
+            busy: busy,
+            canWriteInternal: ticket.canManage,
+          ),
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: OutlinedButton.icon(
@@ -220,10 +231,17 @@ class _Header extends StatelessWidget {
 }
 
 class _CommentBox extends ConsumerStatefulWidget {
-  const new({required this.ticketId, required this.busy});
+  const new({
+    required this.ticketId,
+    required this.busy,
+    required this.canWriteInternal,
+  });
 
   final String ticketId;
   final bool busy;
+
+  /// Whether this person may write internal notes (admins).
+  final bool canWriteInternal;
 
   @override
   ConsumerState<_CommentBox> createState() => _CommentBoxState();
@@ -231,6 +249,7 @@ class _CommentBox extends ConsumerStatefulWidget {
 
 class _CommentBoxState extends ConsumerState<_CommentBox> {
   final _body = TextEditingController();
+  bool _internal = false;
 
   @override
   void initState() {
@@ -249,7 +268,7 @@ class _CommentBoxState extends ConsumerState<_CommentBox> {
     final l10n = AppLocalizations.of(context);
     final failure = await ref
         .read(ticketProvider(widget.ticketId).notifier)
-        .comment(_body.text);
+        .comment(_body.text, internal: _internal);
     if (!mounted) return;
     if (failure == null) {
       _body.clear();
@@ -267,6 +286,14 @@ class _CommentBoxState extends ConsumerState<_CommentBox> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
+        if (widget.canWriteInternal)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(l10n.ticketInternalNote),
+            subtitle: Text(l10n.ticketInternalHelp),
+            value: _internal,
+            onChanged: (value) => setState(() => _internal = value),
+          ),
         TextField(
           controller: _body,
           maxLength: maxCommentLength,

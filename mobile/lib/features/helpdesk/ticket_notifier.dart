@@ -99,6 +99,22 @@ class TicketNotifier extends AsyncNotifier<TicketView> {
     (view, ticket) => view.copyWith(ticket: ticket),
   );
 
+  /// Changes the ticket's status, priority or assignee (admins); see
+  /// [HelpdeskRepository.update].
+  Future<Failure?> manage({
+    TicketStatus? status,
+    TicketPriority? priority,
+    Object? assigneeId = unchanged,
+  }) => _act(
+    () => _helpdesk.update(
+      id,
+      status: status,
+      priority: priority,
+      assigneeId: assigneeId,
+    ),
+    (view, ticket) => view.copyWith(ticket: ticket),
+  );
+
   /// Uploads [file] and lists it.
   Future<Failure?> attach(PickedFile file) => _act(
     () => _helpdesk.addAttachment(id, file),

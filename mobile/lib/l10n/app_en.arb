@@ -534,5 +534,27 @@
         "type": "String"
       }
     }
+  },
+  "ticketManage": "Manage",
+  "ticketSaved": "Saved.",
+  "ticketAdminStatus": "Status",
+  "ticketAdminPriority": "Priority",
+  "ticketAdminAssignee": "Assignee",
+  "ticketUnassigned": "Unassigned",
+  "ticketInternalHelp": "Only admins see internal notes.",
+  "helpdeskQueue": "Queue",
+  "queueAnyStatus": "Any status",
+  "queueAnyPriority": "Any priority",
+  "queueUnassignedOnly": "Unassigned only",
+  "queueOverdueOnly": "Overdue only",
+  "queueSearch": "Search tickets or HD-1042",
+  "queueEmpty": "No tickets match these filters.",
+  "queueAssignedTo": "Assigned to {name}",
+  "@queueAssignedTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   }
 }

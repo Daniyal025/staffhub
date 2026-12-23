@@ -63,6 +63,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       (Icons.newspaper_outlined, Icons.newspaper, l10n.navNews),
       (Icons.people_outline, Icons.people, l10n.navDirectory),
       (Icons.event_available_outlined, Icons.event_available, l10n.navLeave),
+      (Icons.support_agent_outlined, Icons.support_agent, l10n.navHelpdesk),
     ];
     final body = Column(
       children: [

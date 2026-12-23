@@ -367,5 +367,143 @@
   "decisionReason": "Reason",
   "decisionReasonRequired": "Say why, so they know.",
   "approvedSnack": "Approved.",
-  "rejectedSnack": "Rejected."
+  "rejectedSnack": "Rejected.",
+  "navHelpdesk": "Helpdesk",
+  "helpdeskYourTickets": "Your tickets",
+  "helpdeskFilterAll": "All",
+  "helpdeskNewTicket": "New ticket",
+  "helpdeskEmpty": "No tickets yet. Raise one when you need help.",
+  "helpdeskEmptyFiltered": "No tickets with this status.",
+  "ticketStatusOpen": "Open",
+  "ticketStatusInProgress": "In progress",
+  "ticketStatusResolved": "Resolved",
+  "ticketStatusClosed": "Closed",
+  "ticketPriorityLow": "Low",
+  "ticketPriorityMedium": "Medium",
+  "ticketPriorityHigh": "High",
+  "ticketPriorityUrgent": "Urgent",
+  "ticketOverdue": "Overdue",
+  "ticketTitle": "Ticket",
+  "ticketDue": "Due {date}",
+  "@ticketDue": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "ticketAssignee": "Handled by {name}",
+  "@ticketAssignee": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "ticketNotAssigned": "Not assigned yet",
+  "ticketDescription": "Description",
+  "ticketAttachments": "Attachments",
+  "ticketActivity": "Activity",
+  "ticketActivityBy": "{name} on {date}",
+  "@ticketActivityBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "ticketEventCreated": "Raised",
+  "ticketEventStatusChanged": "Status changed from {from, select, open{open} in_progress{in progress} resolved{resolved} closed{closed} other{another status}} to {to, select, open{open} in_progress{in progress} resolved{resolved} closed{closed} other{another status}}",
+  "@ticketEventStatusChanged": {
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "ticketEventPriorityChanged": "Priority changed from {from, select, low{low} medium{medium} high{high} urgent{urgent} other{another priority}} to {to, select, low{low} medium{medium} high{high} urgent{urgent} other{another priority}}",
+  "@ticketEventPriorityChanged": {
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "ticketEventCategoryChanged": "Moved from {from} to {to}",
+  "@ticketEventCategoryChanged": {
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "ticketEventAssigned": "Assigned to {name}",
+  "@ticketEventAssigned": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "ticketEventUnassigned": "Unassigned",
+  "ticketEventAttachmentAdded": "Added an attachment",
+  "ticketEventRated": "Rated it",
+  "ticketInternalNote": "Internal note",
+  "ticketCommentLabel": "Add a comment",
+  "ticketCommentSend": "Send",
+  "ticketReopen": "Reopen",
+  "ticketClose": "Close",
+  "ticketRateQuestion": "How did we do?",
+  "ticketRateStar": "Rate {rating} out of 5",
+  "@ticketRateStar": {
+    "placeholders": {
+      "rating": {
+        "type": "int"
+      }
+    }
+  },
+  "ticketRated": "You rated this {rating} out of 5.",
+  "@ticketRated": {
+    "placeholders": {
+      "rating": {
+        "type": "int"
+      }
+    }
+  },
+  "fileSizeBytes": "{size} B",
+  "@fileSizeBytes": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "fileSizeKb": "{size} KB",
+  "@fileSizeKb": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "fileSizeMb": "{size} MB",
+  "@fileSizeMb": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  }
 }

@@ -15,6 +15,8 @@ import 'package:staffhub_mobile/features/auth/ui/workspace_screen.dart';
 import 'package:staffhub_mobile/features/demo/ui/demo_screen.dart';
 import 'package:staffhub_mobile/features/directory/ui/directory_screen.dart';
 import 'package:staffhub_mobile/features/directory/ui/person_screen.dart';
+import 'package:staffhub_mobile/features/helpdesk/ui/helpdesk_screen.dart';
+import 'package:staffhub_mobile/features/helpdesk/ui/ticket_screen.dart';
 import 'package:staffhub_mobile/features/home/ui/home_screen.dart';
 import 'package:staffhub_mobile/features/leave/ui/approvals_screen.dart';
 import 'package:staffhub_mobile/features/leave/ui/leave_request_screen.dart';
@@ -156,6 +158,23 @@ final routerProvider = Provider<GoRouter>((ref) {
                     'requests/:requestId',
                     (state) => LeaveRequestScreen(
                       requestId: state.pathParameters['requestId']!,
+                    ),
+                    parent: rootKey,
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              _route(
+                Routes.helpdesk,
+                (_) => const HelpdeskScreen(),
+                routes: [
+                  _route(
+                    'tickets/:ticketId',
+                    (state) => TicketScreen(
+                      ticketId: state.pathParameters['ticketId']!,
                     ),
                     parent: rootKey,
                   ),

@@ -29,19 +29,18 @@ void main() {
   }
 
   testWidgets(
-    'a phone gets a navigation bar with four tabs, the fourth Leave',
+    'a phone gets a navigation bar with five tabs, the fifth Helpdesk',
     (tester) async {
       await pumpShell(tester);
       expect(find.byType(NavigationBar), findsOneWidget);
-      expect(find.byType(NavigationDestination), findsNWidgets(4));
-      expect(
-        tester
-            .widget<NavigationDestination>(
-              find.byType(NavigationDestination).at(3),
-            )
-            .label,
-        'Leave',
-      );
+      expect(find.byType(NavigationDestination), findsNWidgets(5));
+      String label(int index) => tester
+          .widget<NavigationDestination>(
+            find.byType(NavigationDestination).at(index),
+          )
+          .label;
+      expect(label(3), 'Leave');
+      expect(label(4), 'Helpdesk');
       expect(find.byType(NavigationRail), findsNothing);
       expect(find.text('Test Organisation'), findsOneWidget);
     },

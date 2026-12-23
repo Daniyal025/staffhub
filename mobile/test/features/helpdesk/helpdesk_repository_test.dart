@@ -1,0 +1,105 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:staffhub_mobile/core/result/failure.dart';
+import 'package:staffhub_mobile/core/result/result.dart';
+import 'package:staffhub_mobile/features/helpdesk/data/helpdesk_repository.dart';
+import 'package:staffhub_mobile/features/helpdesk/models/ticket.dart';
+
+import '../../support/contracts.dart';
+import '../../support/fake_adapter.dart';
+import '../../support/tickets.dart';
+
+T ok<T>(Result<T, Failure> result) => switch (result) {
+  Ok(:final value) => value,
+  Err(:final failure) => throw StateError('$failure'),
+};
+
+void main() {
+  test('decodes the ticket fixtures', () {
+    final ticket = Ticket.fromJson(contract('helpdesk-ticket'));
+    expect(ticket.reference, 'HD-1017');
+    expect(ticket.status, TicketStatus.inProgress);
+    expect(ticket.priority, TicketPriority.medium);
+    expect(ticket.isOverdue, isTrue);
+    expect(ticket.assignee?.fullName, 'Alex Morgan');
+    expect(ticket.category.name, 'IT');
+    expect(ticket.description, startsWith('My password was reset'));
+
+    final listed = Ticket.fromJson(
+      (contract('helpdesk-tickets')['items']! as List<Object?>).first!
+          as Map<String, Object?>,
+    );
+    expect(listed.description, isNull);
+
+    final comment = TicketComment.fromJson(
+      (contract('helpdesk-comments')['items']! as List<Object?>).first!
+          as Map<String, Object?>,
+    );
+    expect(comment.author?.fullName, 'Alex Morgan');
+    expect(comment.isInternal, isFalse);
+
+    final events = [
+      for (final item in contract('helpdesk-events')['items']! as List<Object?>)
+        TicketEvent.fromJson(item! as Map<String, Object?>),
+    ];
+    expect(events.map((e) => e.type), [
+      TicketEventType.created,
+      TicketEventType.assigned,
+      TicketEventType.statusChanged,
+    ]);
+    expect(events.last.from, 'open');
+
+    final attachment = TicketAttachment.fromJson(attachmentJson());
+    expect(attachment.sizeBytes, 2516582);
+    expect(attachment.downloadUrl.path, '/files/a1');
+  });
+
+  test('categories, tickets, comments, events and attachments load', () async {
+    final base = '/api/v1/helpdesk/tickets/$hd1017';
+    final adapter = FakeAdapter()
+      ..reply(
+        'GET /api/v1/helpdesk/categories',
+        200,
+        contract('helpdesk-categories'),
+      )
+      ..reply('GET $base/attachments', 200, contract('helpdesk-attachments'));
+    replyHelpdesk(adapter);
+    replyTicket(adapter, ticketJson());
+    final repository = HelpdeskRepository(fakeDio(adapter));
+    expect(ok(await repository.categories()), hasLength(5));
+    expect(ok(await repository.myTickets()).total, 2);
+    expect(ok(await repository.ticket(hd1017)).reference, 'HD-1017');
+    expect(ok(await repository.comments(hd1017)), hasLength(1));
+    expect(ok(await repository.events(hd1017)), hasLength(3));
+    expect(ok(await repository.attachments(hd1017)), isEmpty);
+  });
+
+  test('myTickets sends the status as the API spells it', () async {
+    final adapter = FakeAdapter();
+    replyHelpdesk(adapter);
+    await HelpdeskRepository(fakeDio(adapter))
+        .myTickets(status: TicketStatus.inProgress);
+    expect(
+      adapter.requests.single.uri.queryParameters['status'],
+      'in_progress',
+    );
+  });
+
+  test('rate posts the rating', () async {
+    final adapter = FakeAdapter()
+      ..reply('POST /api/v1/helpdesk/tickets/t1/rating', 200, ticketJson());
+    await HelpdeskRepository(fakeDio(adapter)).rate('t1', 4);
+    expect(adapter.requests.single.data, {'rating': 4});
+  });
+
+  test('addComment posts the body, and internal only when asked', () async {
+    final comment =
+        (contract('helpdesk-comments')['items']! as List<Object?>).first;
+    final adapter = FakeAdapter()
+      ..reply('POST /api/v1/helpdesk/tickets/t1/comments', 201, comment);
+    final repository = HelpdeskRepository(fakeDio(adapter));
+    await repository.addComment('t1', ' Still broken ');
+    expect(adapter.requests.last.data, {'body': 'Still broken'});
+    await repository.addComment('t1', 'Checked', internal: true);
+    expect(adapter.requests.last.data, {'body': 'Checked', 'isInternal': true});
+  });
+}

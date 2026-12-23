@@ -330,6 +330,8 @@
   "requestLeaveReason": "Reason (optional)",
   "requestLeaveCounting": "Counting…",
   "requestLeaveCountFailed": "Couldn't count the days.",
+  "requestLeaveCrossesYear": "Leave can't cross the new year. Split it into two requests.",
+  "requestLeaveNoWorkingDays": "These dates have no working days.",
   "requestLeaveSubmit": "Submit request",
   "requestLeaveSent": "Request sent.",
   "requestLeaveTypesFailed": "Couldn't load the leave types.",

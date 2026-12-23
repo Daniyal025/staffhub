@@ -14,6 +14,15 @@ bool _sameDay(DateTime a, DateTime b) =>
 
 DateTime _day(DateTime at) => DateTime(at.year, at.month, at.day);
 
+/// Why chosen dates cannot be requested as they are; trying again won't help.
+enum RangeProblem {
+  /// The API takes a request within one calendar year only.
+  crossesYear,
+
+  /// The dates hold only weekends and holidays.
+  noWorkingDays,
+}
+
 /// What the request-leave form holds.
 @immutable
 class RequestFormState {
@@ -41,9 +50,21 @@ class RequestFormState {
   bool get isSingleDay =>
       start != null && end != null && _sameDay(start!, end!);
 
+  /// Why the chosen dates cannot be requested, if they cannot.
+  RangeProblem? get rangeProblem => switch (workingDays) {
+    AsyncError(error: final RangeProblem problem) => problem,
+    AsyncError(error: ApiFailure(code: 'VALIDATION_FAILED')) =>
+      RangeProblem.noWorkingDays,
+    _ => null,
+  };
+
   /// Whether the form has what it needs and is not already sending.
   bool get canSubmit =>
-      leaveTypeId != null && start != null && end != null && !submit.submitting;
+      leaveTypeId != null &&
+      start != null &&
+      end != null &&
+      rangeProblem == null &&
+      !submit.submitting;
 
   RequestFormState copyWith({
     String? leaveTypeId,
@@ -103,6 +124,15 @@ class RequestFormNotifier extends Notifier<RequestFormState> {
     final end = state.end;
     if (start == null || end == null) return;
     final ticket = ++_count;
+    if (start.year != end.year) {
+      state = state.copyWith(
+        workingDays: const AsyncError(
+          RangeProblem.crossesYear,
+          StackTrace.empty,
+        ),
+      );
+      return;
+    }
     state = state.copyWith(workingDays: const AsyncLoading());
     unawaited(() async {
       final result = await ref

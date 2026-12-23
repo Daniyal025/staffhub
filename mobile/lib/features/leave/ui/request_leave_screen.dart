@@ -55,7 +55,8 @@ class _RequestLeaveState extends ConsumerState<RequestLeaveScreen> {
     final today = DateTime(now.year, now.month, now.day);
     final range = await ref.read(dateRangePickerProvider)(
       context,
-      first: today,
+      // The API takes a start up to 30 days back.
+      first: DateTime(today.year, today.month, today.day - 30),
       last: today.add(const Duration(days: 365)),
     );
     if (range == null || !mounted) return;
@@ -212,6 +213,13 @@ class _WorkingDays extends StatelessWidget {
         child: switch (count) {
           AsyncData(:final value) => Text(
             l10n.leaveWorkingDays(value, formatDays(value, l10n.localeName)),
+          ),
+          AsyncError() when form.rangeProblem != null => Text(
+            switch (form.rangeProblem!) {
+              RangeProblem.crossesYear => l10n.requestLeaveCrossesYear,
+              RangeProblem.noWorkingDays => l10n.requestLeaveNoWorkingDays,
+            },
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
           AsyncError() => Row(
             children: [

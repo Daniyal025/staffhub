@@ -18,6 +18,7 @@ void main() {
   late List<Map<String, Object?>> mine;
   DateTime? pickerFirst;
   DateTime? pickerLast;
+  late DateTimeRange pickedRange;
 
   final picked = pendingRequest(
     also: {
@@ -41,6 +42,10 @@ void main() {
     addTearDown(tester.view.reset);
     adapter = FakeAdapter();
     mine = [];
+    pickedRange = DateTimeRange(
+      start: DateTime(2027, 3, 3),
+      end: DateTime(2027, 3, 5),
+    );
     replySignedInBasics(adapter);
     adapter
       ..reply('GET /api/v1/leave/balances', 200, contract('leave-balances'))
@@ -63,10 +68,7 @@ void main() {
         }) async {
           pickerFirst = first;
           pickerLast = last;
-          return DateTimeRange(
-            start: DateTime(2027, 3, 3),
-            end: DateTime(2027, 3, 5),
-          );
+          return pickedRange;
         }),
       ],
     );
@@ -100,7 +102,9 @@ void main() {
     await fillIn(tester);
     expect(find.text('3 working days'), findsOneWidget);
     final today = DateTime(2027, 3);
-    expect(pickerFirst, today);
+    // The API takes a start up to 30 days back, so sick leave can be
+    // recorded afterwards.
+    expect(pickerFirst, today.subtract(const Duration(days: 30)));
     expect(pickerLast, today.add(const Duration(days: 365)));
     expect(
       adapter.seen('GET /api/v1/leave/working-days').last.uri.queryParameters,
@@ -178,5 +182,50 @@ void main() {
       'endDate': '2027-03-05',
       'halfDay': false,
     });
+  });
+
+  testWidgets('a range across the new year says to split it, asks nothing of '
+      'the API, and keeps Submit off', (tester) async {
+    await openForm(tester);
+    pickedRange = DateTimeRange(
+      start: DateTime(2027, 12, 30),
+      end: DateTime(2028, 1, 3),
+    );
+    await fillIn(tester);
+    expect(
+      find.text("Leave can't cross the new year. Split it into two requests."),
+      findsOneWidget,
+    );
+    expect(find.text('Try again'), findsNothing);
+    expect(adapter.seen('GET /api/v1/leave/working-days'), isEmpty);
+    expect(submitButton(tester).onPressed, isNull);
+  });
+
+  testWidgets('dates with no working days say so, with no Try again, and '
+      'keep Submit off', (tester) async {
+    await openForm(tester);
+    adapter.reply(
+      'GET /api/v1/leave/working-days',
+      422,
+      problem(422, 'VALIDATION_FAILED'),
+    );
+    await fillIn(tester);
+    expect(find.text('These dates have no working days.'), findsOneWidget);
+    expect(find.text('Try again'), findsNothing);
+    expect(submitButton(tester).onPressed, isNull);
+  });
+
+  testWidgets('a count that fails for another reason still offers Try again', (
+    tester,
+  ) async {
+    await openForm(tester);
+    adapter.reply(
+      'GET /api/v1/leave/working-days',
+      500,
+      problem(500, 'INTERNAL'),
+    );
+    await fillIn(tester);
+    expect(find.text("Couldn't count the days."), findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
   });
 }

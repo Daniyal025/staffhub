@@ -28,13 +28,24 @@ void main() {
     );
   }
 
-  testWidgets('a phone gets a navigation bar with three tabs', (tester) async {
-    await pumpShell(tester);
-    expect(find.byType(NavigationBar), findsOneWidget);
-    expect(find.byType(NavigationDestination), findsNWidgets(3));
-    expect(find.byType(NavigationRail), findsNothing);
-    expect(find.text('Test Organisation'), findsOneWidget);
-  });
+  testWidgets(
+    'a phone gets a navigation bar with four tabs, the fourth Leave',
+    (tester) async {
+      await pumpShell(tester);
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.byType(NavigationDestination), findsNWidgets(4));
+      expect(
+        tester
+            .widget<NavigationDestination>(
+              find.byType(NavigationDestination).at(3),
+            )
+            .label,
+        'Leave',
+      );
+      expect(find.byType(NavigationRail), findsNothing);
+      expect(find.text('Test Organisation'), findsOneWidget);
+    },
+  );
 
   testWidgets('a wide screen gets a navigation rail', (tester) async {
     await pumpShell(tester, width: 800);

@@ -251,5 +251,75 @@
   "errorStorageQuota": "Your workspace is out of storage. Ask an admin.",
   "errorForbidden": "You can't do that here.",
   "botCheckFrameTitle": "Bot check",
-  "homeAnnouncementsFailed": "Couldn't load announcements."
+  "homeAnnouncementsFailed": "Couldn't load announcements.",
+  "navLeave": "Leave",
+  "leaveBalanceTitle": "Your balance",
+  "leaveDaysLeft": "{count, plural, =1{{days} day left} other{{days} days left}}",
+  "@leaveDaysLeft": {
+    "placeholders": {
+      "count": {
+        "type": "num",
+        "format": "compact"
+      },
+      "days": {
+        "type": "String"
+      }
+    }
+  },
+  "leaveNotTracked": "Not tracked",
+  "leaveTakenPending": "{taken} taken · {pending} pending",
+  "@leaveTakenPending": {
+    "placeholders": {
+      "taken": {
+        "type": "String"
+      },
+      "pending": {
+        "type": "String"
+      }
+    }
+  },
+  "leaveRequestAction": "Request leave",
+  "leaveYourRequests": "Your requests",
+  "leaveFilterAll": "All",
+  "leaveStatusPending": "Pending",
+  "leaveStatusApproved": "Approved",
+  "leaveStatusRejected": "Rejected",
+  "leaveStatusCancelled": "Cancelled",
+  "leaveWorkingDays": "{count, plural, =1{{days} working day} other{{days} working days}}",
+  "@leaveWorkingDays": {
+    "placeholders": {
+      "count": {
+        "type": "num",
+        "format": "compact"
+      },
+      "days": {
+        "type": "String"
+      }
+    }
+  },
+  "leaveHalfDay": "Half day",
+  "leaveEmpty": "No leave requests yet.",
+  "leaveEmptyFiltered": "No requests with this status.",
+  "leaveDecidedBy": "{status} by {name} on {date}",
+  "@leaveDecidedBy": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "leaveRequestTitle": "Leave request",
+  "leaveReason": "Reason",
+  "leaveDecisionNote": "Note",
+  "leaveCancelAction": "Cancel request",
+  "leaveCancelConfirmTitle": "Cancel this request?",
+  "leaveCancelKeep": "Keep it",
+  "leaveCancelled": "Request cancelled.",
+  "leaveBalanceFailed": "Couldn't load your balance."
 }

@@ -2,8 +2,10 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:staffhub_mobile/app/routes.dart';
+import 'package:staffhub_mobile/core/formatting/days.dart';
 import 'package:staffhub_mobile/core/theme/staffhub_tokens.dart';
 import 'package:staffhub_mobile/features/home/models/dashboard.dart';
+import 'package:staffhub_mobile/features/leave/models/leave.dart';
 import 'package:staffhub_mobile/l10n/gen/app_localizations.dart';
 
 /// A titled block on Home.
@@ -49,10 +51,6 @@ class PostLink extends StatelessWidget {
   );
 }
 
-/// A whole or part number of days, as people write it.
-String formatDays(num days, String locale) =>
-    NumberFormat('#,##0.#', locale).format(days);
-
 Color? _hexColour(String? hex) {
   if (hex == null || !RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(hex)) return null;
   return Color(int.parse('FF${hex.substring(1)}', radix: 16));
@@ -62,7 +60,7 @@ Color? _hexColour(String? hex) {
 class LeaveBalanceRow extends StatelessWidget {
   const new(this.balance, {super.key});
 
-  final LeaveBalanceSummary balance;
+  final LeaveBalance balance;
 
   @override
   Widget build(BuildContext context) {
@@ -79,9 +77,9 @@ class LeaveBalanceRow extends StatelessWidget {
       title: Text(type.name),
       // Below the name, not beside it: large text needs the whole width.
       subtitle: Text(
-        type.tracksBalance
+        balance.tracksBalance && balance.available != null
             ? l10n.homeLeaveLeft(
-                formatDays(balance.available, locale),
+                formatDays(balance.available!, locale),
                 formatDays(balance.entitled, locale),
               )
             : l10n.homeLeaveNotTracked,

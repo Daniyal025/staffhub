@@ -16,6 +16,8 @@ import 'package:staffhub_mobile/features/demo/ui/demo_screen.dart';
 import 'package:staffhub_mobile/features/directory/ui/directory_screen.dart';
 import 'package:staffhub_mobile/features/directory/ui/person_screen.dart';
 import 'package:staffhub_mobile/features/home/ui/home_screen.dart';
+import 'package:staffhub_mobile/features/leave/ui/leave_request_screen.dart';
+import 'package:staffhub_mobile/features/leave/ui/leave_screen.dart';
 import 'package:staffhub_mobile/features/notifications/ui/notifications_screen.dart';
 import 'package:staffhub_mobile/features/posts/ui/news_screen.dart';
 import 'package:staffhub_mobile/features/posts/ui/post_screen.dart';
@@ -126,6 +128,23 @@ final routerProvider = Provider<GoRouter>((ref) {
                     ':userId',
                     (state) =>
                         PersonScreen(userId: state.pathParameters['userId']!),
+                    parent: rootKey,
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              _route(
+                Routes.leave,
+                (_) => const LeaveScreen(),
+                routes: [
+                  _route(
+                    'requests/:requestId',
+                    (state) => LeaveRequestScreen(
+                      requestId: state.pathParameters['requestId']!,
+                    ),
                     parent: rootKey,
                   ),
                 ],

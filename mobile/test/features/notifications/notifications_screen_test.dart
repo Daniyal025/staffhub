@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:staffhub_mobile/app/routes.dart';
 import 'package:staffhub_mobile/features/auth/auth_controller.dart';
 
+import '../../support/contracts.dart';
 import '../../support/fake_adapter.dart';
 import '../../support/fake_auth.dart';
 import '../../support/layout.dart';
@@ -27,6 +28,7 @@ Map<String, Object?> note(
 
 void main() {
   late FakeAdapter adapter;
+  final leaveId = contract('leave-request')['id']! as String;
 
   Future<void> openNotifications(
     WidgetTester tester,
@@ -82,14 +84,33 @@ void main() {
     );
   });
 
+  testWidgets('tapping a leave-decision notification opens that request', (
+    tester,
+  ) async {
+    await openNotifications(tester, [
+      note('n3', link: '/leave/requests/$leaveId', title: 'Leave approved'),
+    ]);
+    adapter
+      ..reply('POST /api/v1/notifications/n3/read', 204)
+      ..reply(
+        'GET /api/v1/leave/requests/$leaveId',
+        200,
+        contract('leave-request'),
+      );
+    await tester.tap(find.text('Leave approved'));
+    await tester.pumpAndSettle();
+    expect(locationOf(tester), Routes.leaveRequestPath(leaveId));
+    expect(find.text('Visiting relatives'), findsOneWidget);
+  });
+
   testWidgets('a notification with no app page points to the portal', (
     tester,
   ) async {
     await openNotifications(tester, [
-      note('n2', link: '/leave/requests/r1', title: 'Leave approved'),
+      note('n2', link: '/documents/d1', title: 'New policy'),
     ]);
     adapter.reply('POST /api/v1/notifications/n2/read', 204);
-    await tester.tap(find.text('Leave approved'));
+    await tester.tap(find.text('New policy'));
     await tester.pump();
     expect(find.text('Open this on the web portal for now.'), findsOneWidget);
     expect(locationOf(tester), Routes.notifications);
@@ -111,7 +132,8 @@ void main() {
   testWidgets('a failed mark-read puts the unread dot back', (tester) async {
     final semantics = tester.ensureSemantics();
     await openNotifications(tester, [
-      note('n3', link: '/leave/requests/r1', title: 'Leave approved'),
+      // A link with no app page, so the list stays on screen.
+      note('n3', link: '/documents/d1', title: 'Leave approved'),
     ]);
     adapter.reply(
       'POST /api/v1/notifications/n3/read',

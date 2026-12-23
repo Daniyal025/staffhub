@@ -59,6 +59,12 @@ class _HomeList extends ConsumerWidget {
           DayPart.afternoon => l10n.homeGreetingAfternoon(firstName),
           DayPart.evening => l10n.homeGreetingEvening(firstName),
         }, style: Theme.of(context).textTheme.headlineSmall),
+        // What waits on this person comes first.
+        if (dashboard.pendingApprovals > 0)
+          HomeSection(
+            title: l10n.homeApprovals,
+            children: [PendingApprovalsNote(dashboard.pendingApprovals)],
+          ),
         if (view.announcementsFailure != null)
           HomeSection(
             title: l10n.homeToAcknowledge,
@@ -107,11 +113,6 @@ class _HomeList extends ConsumerWidget {
               for (final holiday in dashboard.upcomingHolidays)
                 HolidayRow(holiday),
             ],
-          ),
-        if (dashboard.pendingApprovals > 0)
-          HomeSection(
-            title: l10n.homeApprovals,
-            children: [PendingApprovalsNote(dashboard.pendingApprovals)],
           ),
       ],
     );

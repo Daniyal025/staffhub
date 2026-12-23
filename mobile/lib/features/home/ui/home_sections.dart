@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +9,26 @@ import 'package:staffhub_mobile/core/theme/staffhub_tokens.dart';
 import 'package:staffhub_mobile/features/home/models/dashboard.dart';
 import 'package:staffhub_mobile/features/leave/models/leave.dart';
 import 'package:staffhub_mobile/l10n/gen/app_localizations.dart';
+
+/// The shell's tabs that Home leads to, in the bar's order.
+enum HomeTab {
+  leave(3, Routes.leave),
+  helpdesk(4, Routes.helpdesk);
+
+  new(this.branch, this.location);
+
+  final int branch;
+  final String location;
+
+  /// Moves to this tab where it was left, as tapping it in the bar does.
+  void open(BuildContext context) {
+    if (StatefulNavigationShell.maybeOf(context) case final shell?) {
+      shell.goBranch(branch);
+    } else {
+      context.go(location);
+    }
+  }
+}
 
 /// A titled block on Home.
 class HomeSection extends StatelessWidget {
@@ -68,6 +90,7 @@ class LeaveBalanceRow extends StatelessWidget {
     final locale = Localizations.localeOf(context).toString();
     final type = balance.leaveType;
     return ListTile(
+      onTap: () => HomeTab.leave.open(context),
       leading: Icon(
         Icons.circle,
         size: 12,
@@ -100,15 +123,18 @@ class TicketCountRows extends StatelessWidget {
     return Column(
       children: [
         ListTile(
+          onTap: () => HomeTab.helpdesk.open(context),
           title: Text(l10n.homeTicketsOpen),
           trailing: Text('${tickets.open}'),
         ),
         ListTile(
+          onTap: () => HomeTab.helpdesk.open(context),
           title: Text(l10n.homeTicketsInProgress),
           trailing: Text('${tickets.inProgress}'),
         ),
         if (tickets.overdue > 0)
           ListTile(
+            onTap: () => HomeTab.helpdesk.open(context),
             leading: Icon(
               Icons.warning_amber_rounded,
               color: context.tokens.warning,
@@ -137,7 +163,7 @@ class HolidayRow extends StatelessWidget {
   }
 }
 
-/// Says leave requests are waiting, and that approving is web-only for now.
+/// Says how many leave requests wait for this person, and opens Approvals.
 class PendingApprovalsNote extends StatelessWidget {
   const new(this.count, {super.key});
 
@@ -150,7 +176,8 @@ class PendingApprovalsNote extends StatelessWidget {
       leading: const Icon(Icons.inbox_outlined),
       minLeadingWidth: 20,
       title: Text(l10n.homePendingApprovals(count)),
-      subtitle: Text(l10n.homePendingApprovalsSoon),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => unawaited(context.push(Routes.approvals)),
     );
   }
 }

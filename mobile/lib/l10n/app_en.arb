@@ -138,8 +138,8 @@
     }
   },
   "homeHolidays": "Upcoming holidays",
-  "homeApprovals": "Approvals",
-  "homePendingApprovals": "{count, plural, =1{1 leave request is waiting for you.} other{{count} leave requests are waiting for you.}}",
+  "homeApprovals": "Needs you",
+  "homePendingApprovals": "{count, plural, =1{1 leave request waiting for you} other{{count} leave requests waiting for you}}",
   "@homePendingApprovals": {
     "placeholders": {
       "count": {
@@ -147,7 +147,6 @@
       }
     }
   },
-  "homePendingApprovalsSoon": "Approving on mobile is coming soon. Use the web portal for now.",
   "notificationsButton": "{count, plural, =0{Notifications} other{Notifications, {count} unread}}",
   "@notificationsButton": {
     "placeholders": {

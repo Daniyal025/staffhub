@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show Size;
+import 'package:staffhub_mobile/app/routes.dart';
 import 'package:staffhub_mobile/core/api/api_providers.dart';
 import 'package:staffhub_mobile/core/clock/clock.dart';
 import 'package:staffhub_mobile/features/auth/auth_controller.dart';
@@ -10,8 +11,11 @@ import '../../support/contracts.dart';
 import '../../support/fake_adapter.dart';
 import '../../support/fake_auth.dart';
 import '../../support/fakes.dart';
+import '../../support/leave.dart';
 import '../../support/pump_app.dart';
 import '../../support/signed_in_api.dart';
+import '../../support/test_app.dart';
+import '../../support/tickets.dart';
 
 void main() {
   late FakeAdapter adapter;
@@ -38,6 +42,21 @@ void main() {
       ],
     );
     await tester.pumpAndSettle();
+  }
+
+  /// The whole app on Home, so the tabs can be moved between.
+  Future<void> pumpWhole(WidgetTester tester, FakeAdapter app) async {
+    tester.view
+      ..physicalSize = const Size(800, 2400)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await pumpStaffHub(
+      tester,
+      auth: const AuthSignedIn(samSession),
+      adapter: app,
+    );
+    await tester.pumpAndSettle();
+    expect(locationOf(tester), Routes.home);
   }
 
   setUp(() => adapter = FakeAdapter());
@@ -71,18 +90,39 @@ void main() {
     expect(find.textContaining('waiting for you'), findsNothing);
   });
 
-  testWidgets('says when leave requests are waiting', (tester) async {
-    await pumpHome(
-      tester,
-      dashboard: {...contract('dashboard'), 'pendingApprovals': 2},
+  testWidgets("Home with 3 pending approvals shows '3 leave requests waiting "
+      "for you', which opens Approvals", (tester) async {
+    final app = FakeAdapter();
+    replySignedInBasics(
+      app,
+      dashboard: {...contract('dashboard'), 'pendingApprovals': 3},
     );
-    expect(find.text('2 leave requests are waiting for you.'), findsOneWidget);
-    expect(
-      find.text(
-        'Approving on mobile is coming soon. Use the web portal for now.',
-      ),
-      findsOneWidget,
-    );
+    app.reply('GET /api/v1/leave/approvals', 200, contract('leave-approvals'));
+    await pumpWhole(tester, app);
+    expect(find.text('Needs you'), findsOneWidget);
+    await tester.tap(find.text('3 leave requests waiting for you'));
+    await tester.pumpAndSettle();
+    expect(locationOf(tester), Routes.approvals);
+  });
+
+  testWidgets("Home's Annual card opens Leave", (tester) async {
+    final app = FakeAdapter();
+    replySignedInBasics(app);
+    replyLeave(app);
+    await pumpWhole(tester, app);
+    await tester.tap(find.text('Annual'));
+    await tester.pumpAndSettle();
+    expect(locationOf(tester), Routes.leave);
+  });
+
+  testWidgets("Home's tickets open Helpdesk", (tester) async {
+    final app = FakeAdapter();
+    replySignedInBasics(app);
+    replyHelpdesk(app);
+    await pumpWhole(tester, app);
+    await tester.tap(find.text('1 overdue'));
+    await tester.pumpAndSettle();
+    expect(locationOf(tester), Routes.helpdesk);
   });
 
   testWidgets('an error offers Try again, which loads again', (tester) async {

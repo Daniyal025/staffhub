@@ -4,6 +4,7 @@ import 'package:staffhub_mobile/core/api/api_providers.dart';
 import 'package:staffhub_mobile/core/api/failure_from_error.dart';
 import 'package:staffhub_mobile/core/api/paged.dart';
 import 'package:staffhub_mobile/core/json.dart';
+import 'package:staffhub_mobile/core/platform/file_picker_service.dart';
 import 'package:staffhub_mobile/core/result/failure.dart';
 import 'package:staffhub_mobile/core/result/result.dart';
 import 'package:staffhub_mobile/features/helpdesk/models/ticket.dart';
@@ -49,6 +50,37 @@ class HelpdeskRepository {
       },
     );
     return Paged.fromJson(response.data!, Ticket.fromJson);
+  });
+
+  /// Raises a ticket.
+  Future<Result<Ticket, Failure>> create({
+    required String categoryId,
+    required String subject,
+    required String description,
+    TicketPriority priority = TicketPriority.medium,
+  }) => guard(
+    () => _post('/api/v1/helpdesk/tickets', {
+      'categoryId': categoryId,
+      'priority': priority.name,
+      'subject': subject,
+      'description': description,
+    }),
+  );
+
+  /// Uploads [file] to ticket [ticketId].
+  Future<Result<TicketAttachment, Failure>> addAttachment(
+    String ticketId,
+    PickedFile file,
+  ) => guard(() async {
+    final path = file.path;
+    final part = path != null
+        ? await MultipartFile.fromFile(path, filename: file.name)
+        : MultipartFile.fromBytes(file.bytes!, filename: file.name);
+    final response = await _dio.post<Json>(
+      '${_ticket(ticketId)}/attachments',
+      data: FormData.fromMap({'file': part}),
+    );
+    return TicketAttachment.fromJson(response.data!);
   });
 
   /// One ticket, with its description.

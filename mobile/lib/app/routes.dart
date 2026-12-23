@@ -17,6 +17,7 @@ abstract final class Routes {
   static const requestLeave = '/leave/new';
   static const approvals = '/leave/approvals';
   static const helpdesk = '/helpdesk';
+  static const newTicket = '/helpdesk/new';
   static const ticket = '/helpdesk/tickets/:ticketId';
 
   /// Paths a signed-out person may be on.
@@ -30,7 +31,7 @@ abstract final class Routes {
     RegExp(r'^/notifications$'),
     RegExp(r'^/profile$'),
     RegExp(r'^/leave(/new|/approvals|/requests/[\w-]+)?$'),
-    RegExp(r'^/helpdesk(/tickets/[\w-]+)?$'),
+    RegExp(r'^/helpdesk(/new|/tickets/[\w-]+)?$'),
   ];
 
   /// Whether [path] is a signed-in page of this app (never another site).

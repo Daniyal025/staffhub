@@ -16,6 +16,7 @@ import 'package:staffhub_mobile/features/demo/ui/demo_screen.dart';
 import 'package:staffhub_mobile/features/directory/ui/directory_screen.dart';
 import 'package:staffhub_mobile/features/directory/ui/person_screen.dart';
 import 'package:staffhub_mobile/features/helpdesk/ui/helpdesk_screen.dart';
+import 'package:staffhub_mobile/features/helpdesk/ui/new_ticket_screen.dart';
 import 'package:staffhub_mobile/features/helpdesk/ui/ticket_screen.dart';
 import 'package:staffhub_mobile/features/home/ui/home_screen.dart';
 import 'package:staffhub_mobile/features/leave/ui/approvals_screen.dart';
@@ -171,6 +172,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                 Routes.helpdesk,
                 (_) => const HelpdeskScreen(),
                 routes: [
+                  _route(
+                    'new',
+                    (_) => const NewTicketScreen(),
+                    parent: rootKey,
+                  ),
                   _route(
                     'tickets/:ticketId',
                     (state) => TicketScreen(

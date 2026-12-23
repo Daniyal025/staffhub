@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:staffhub_mobile/core/formatting/dates.dart';
 import 'package:staffhub_mobile/core/formatting/file_size.dart';
 import 'package:staffhub_mobile/core/l10n/failure_message.dart';
+import 'package:staffhub_mobile/core/platform/file_picker_service.dart';
 import 'package:staffhub_mobile/core/result/failure.dart';
 import 'package:staffhub_mobile/core/theme/staffhub_tokens.dart';
 import 'package:staffhub_mobile/core/widgets/async_body.dart';
@@ -139,11 +140,35 @@ class _Details extends ConsumerWidget {
         if (ticket.canComment) ...[
           const SizedBox(height: 8),
           _CommentBox(ticketId: ticket.id, busy: busy),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: OutlinedButton.icon(
+              onPressed: busy
+                  ? null
+                  : () => unawaited(_attach(context, ref, ticket.id)),
+              icon: const Icon(Icons.attach_file),
+              label: Text(l10n.ticketAddFile),
+            ),
+          ),
         ],
         const SizedBox(height: 24),
       ],
     );
   }
+}
+
+/// Asks for a file and uploads it to ticket [ticketId].
+Future<void> _attach(
+  BuildContext context,
+  WidgetRef ref,
+  String ticketId,
+) async {
+  final file = await ref.read(filePickerServiceProvider).pick();
+  if (file == null || !context.mounted) return;
+  await runTicketAction(
+    context,
+    ref.read(ticketProvider(ticketId).notifier).attach(file),
+  );
 }
 
 class _Heading extends StatelessWidget {

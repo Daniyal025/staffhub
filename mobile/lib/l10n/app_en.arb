@@ -505,5 +505,34 @@
         "type": "String"
       }
     }
+  },
+  "ticketAddFile": "Add a file",
+  "newTicketTitle": "New ticket",
+  "newTicketCategory": "Category",
+  "newTicketPriority": "Priority",
+  "newTicketPriorityHelp": "Urgent: within 4 hours. High: 1 day. Medium: 3 days. Low: 5 days.",
+  "newTicketSubject": "Subject",
+  "newTicketDescription": "Describe the problem",
+  "newTicketRemoveFile": "Remove",
+  "newTicketSubmit": "Raise ticket",
+  "newTicketCategoriesFailed": "Couldn't load the categories.",
+  "newTicketRaised": "Ticket {reference} raised.",
+  "@newTicketRaised": {
+    "placeholders": {
+      "reference": {
+        "type": "String"
+      }
+    }
+  },
+  "newTicketRaisedFileFailed": "Ticket {reference} raised, but the file didn't upload: {reason}",
+  "@newTicketRaisedFileFailed": {
+    "placeholders": {
+      "reference": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
   }
 }

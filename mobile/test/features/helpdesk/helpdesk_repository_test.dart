@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:staffhub_mobile/core/result/failure.dart';
 import 'package:staffhub_mobile/core/result/result.dart';
@@ -6,6 +7,7 @@ import 'package:staffhub_mobile/features/helpdesk/models/ticket.dart';
 
 import '../../support/contracts.dart';
 import '../../support/fake_adapter.dart';
+import '../../support/files.dart';
 import '../../support/tickets.dart';
 
 T ok<T>(Result<T, Failure> result) => switch (result) {
@@ -102,4 +104,38 @@ void main() {
     await repository.addComment('t1', 'Checked', internal: true);
     expect(adapter.requests.last.data, {'body': 'Checked', 'isInternal': true});
   });
+
+  test('create posts the new ticket, medium unless asked', () async {
+    final adapter = FakeAdapter()
+      ..reply('POST /api/v1/helpdesk/tickets', 201, ticketJson());
+    await HelpdeskRepository(fakeDio(adapter)).create(
+      categoryId: 'c1',
+      subject: 'Printer jammed',
+      description: 'Error E-201',
+    );
+    expect(adapter.requests.single.data, {
+      'categoryId': 'c1',
+      'priority': 'medium',
+      'subject': 'Printer jammed',
+      'description': 'Error E-201',
+    });
+  });
+
+  test(
+    'addAttachment sends the file as the multipart part named file',
+    () async {
+      final adapter = FakeAdapter()
+        ..reply(
+          'POST /api/v1/helpdesk/tickets/t1/attachments',
+          201,
+          attachmentJson(),
+        );
+      final result = await HelpdeskRepository(fakeDio(adapter))
+          .addAttachment('t1', screenshotPng);
+      expect(ok(result).fileName, 'screenshot.png');
+      final form = adapter.requests.single.data! as FormData;
+      expect(form.files.single.key, 'file');
+      expect(form.files.single.value.filename, 'screenshot.png');
+    },
+  );
 }

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show AsyncNotifierProviderFamily;
 import 'package:staffhub_mobile/core/config/app_config.dart';
 import 'package:staffhub_mobile/core/platform/download_uri.dart';
+import 'package:staffhub_mobile/core/platform/file_picker_service.dart';
 import 'package:staffhub_mobile/core/platform/launcher.dart';
 import 'package:staffhub_mobile/core/result/failure.dart';
 import 'package:staffhub_mobile/core/result/result.dart';
@@ -96,6 +97,13 @@ class TicketNotifier extends AsyncNotifier<TicketView> {
   Future<Failure?> rate(int rating) => _act(
     () => _helpdesk.rate(id, rating),
     (view, ticket) => view.copyWith(ticket: ticket),
+  );
+
+  /// Uploads [file] and lists it.
+  Future<Failure?> attach(PickedFile file) => _act(
+    () => _helpdesk.addAttachment(id, file),
+    (view, attachment) =>
+        view.copyWith(attachments: [...view.attachments, attachment]),
   );
 
   /// Opens attachment [attachmentId] with a fresh link: links last only a

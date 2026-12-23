@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:staffhub_mobile/app/routes.dart';
+import 'package:staffhub_mobile/core/platform/file_picker_service.dart';
 import 'package:staffhub_mobile/core/platform/launcher.dart';
 import 'package:staffhub_mobile/features/auth/auth_controller.dart';
 
@@ -8,6 +9,7 @@ import '../../support/contracts.dart';
 import '../../support/fake_adapter.dart';
 import '../../support/fake_auth.dart';
 import '../../support/fake_launcher.dart';
+import '../../support/files.dart';
 import '../../support/signed_in_api.dart';
 import '../../support/test_app.dart';
 import '../../support/tickets.dart';
@@ -15,6 +17,7 @@ import '../../support/tickets.dart';
 void main() {
   late FakeAdapter adapter;
   late FakeLauncher launcher;
+  late FakeFilePicker picker;
   final base = '/api/v1/helpdesk/tickets/$hd1017';
   final resolved = ticketJson(
     also: {
@@ -38,6 +41,7 @@ void main() {
     addTearDown(tester.view.reset);
     adapter = FakeAdapter();
     launcher = FakeLauncher();
+    picker = FakeFilePicker();
     replySignedInBasics(adapter);
     replyHelpdesk(adapter);
     replyTicket(adapter, ticket, attachments: attachments);
@@ -45,7 +49,10 @@ void main() {
       tester,
       auth: const AuthSignedIn(samSession),
       adapter: adapter,
-      overrides: [launcherProvider.overrideWithValue(launcher)],
+      overrides: [
+        launcherProvider.overrideWithValue(launcher),
+        filePickerServiceProvider.overrideWithValue(picker),
+      ],
     );
     routerOf(tester).go(Routes.ticketPath(hd1017));
     await tester.pumpAndSettle();
@@ -222,4 +229,43 @@ void main() {
       ]);
     },
   );
+
+  testWidgets('Add a file on the ticket uploads and lists it', (tester) async {
+    await openTicket(tester, ticketJson());
+    adapter.reply('POST $base/attachments', 201, attachmentJson());
+    picker.next = screenshotPng;
+    await tester.tap(find.text('Add a file'));
+    await tester.pumpAndSettle();
+    expect(adapter.count('POST $base/attachments'), 1);
+    expect(find.text('screenshot.png'), findsOneWidget);
+    expect(find.text('Attachments'), findsOneWidget);
+  });
+
+  testWidgets('a 415 UNSUPPORTED_FILE_TYPE shows the type wording', (
+    tester,
+  ) async {
+    await openTicket(tester, ticketJson());
+    adapter.reply(
+      'POST $base/attachments',
+      415,
+      problem(415, 'UNSUPPORTED_FILE_TYPE'),
+    );
+    picker.next = screenshotPng;
+    await tester.tap(find.text('Add a file'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Upload a PDF, Word, Excel, PowerPoint, PNG, JPEG or WebP file.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('backing out of the picker sends nothing', (tester) async {
+    await openTicket(tester, ticketJson());
+    await tester.tap(find.text('Add a file'));
+    await tester.pumpAndSettle();
+    expect(picker.picks, 1);
+    expect(adapter.count('POST $base/attachments'), 0);
+  });
 }

@@ -25,7 +25,7 @@ class HelpdeskScreen extends ConsumerWidget {
     final provider = myTicketsProvider(status);
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: null,
+        onPressed: () => unawaited(context.push(Routes.newTicket)),
         icon: const Icon(Icons.add),
         label: Text(l10n.helpdeskNewTicket),
       ),

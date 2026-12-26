@@ -1,4 +1,5 @@
 import { loadEnv } from '../src/config/env';
+import { productionEnv } from './helpers/env';
 
 const valid = {
   DATABASE_URL: 'postgres://u:p@localhost:5432/db',
@@ -7,12 +8,7 @@ const valid = {
   FILES_SIGNING_SECRET: 'y'.repeat(32),
 };
 
-const prod = {
-  ...valid,
-  NODE_ENV: 'production',
-  PUBLIC_API_URL: 'https://api.staffhub.test',
-  TURNSTILE_SECRET_KEY: 'turnstile-secret',
-};
+const prod = productionEnv();
 
 describe('loadEnv', () => {
   it('parses a valid environment with defaults', () => {
@@ -88,7 +84,7 @@ describe('loadEnv', () => {
 
   it('requires PUBLIC_API_URL in production only', () => {
     expect(() => loadEnv({ ...prod, PUBLIC_API_URL: undefined })).toThrow(/PUBLIC_API_URL/);
-    expect(loadEnv({ ...prod }).PUBLIC_API_URL).toBe('https://api.staffhub.test');
+    expect(loadEnv({ ...prod }).PUBLIC_API_URL).toBe('https://app.example.com');
   });
 
   it('requires a long FILES_SIGNING_SECRET', () => {
@@ -109,7 +105,7 @@ describe('loadEnv', () => {
   it('defaults COOKIE_SECURE to true only in production', () => {
     expect(loadEnv(valid).COOKIE_SECURE).toBe(false);
     expect(loadEnv({ ...prod }).COOKIE_SECURE).toBe(true);
-    expect(loadEnv({ ...prod, COOKIE_SECURE: 'false' }).COOKIE_SECURE).toBe(false);
+    expect(loadEnv({ ...valid, COOKIE_SECURE: 'true' }).COOKIE_SECURE).toBe(true);
   });
 
   it('BACKGROUND_IDLE_INTERVAL_MS defaults to an hour, between a minute and a day', () => {
@@ -157,6 +153,64 @@ describe('loadEnv', () => {
       S3_SECRET_ACCESS_KEY: 'key',
     });
     expect(env.S3_REGION).toBe('auto');
+  });
+
+  describe('in production', () => {
+    const remoteDb = 'postgres://u:p@db.example.com/app';
+
+    it.each([
+      ['EDGE_PROXY_SECRET', { EDGE_PROXY_SECRET: undefined }],
+      ['EDGE_PROXY_SECRET', { EDGE_PROXY_SECRET: 'e'.repeat(31) }],
+      ['TURNSTILE_SECRET_KEY', { TURNSTILE_SECRET_KEY: '' }],
+      ['MAIL_SMTP_URL', { MAIL_SMTP_URL: undefined }],
+      ['MAIL_FROM', { MAIL_FROM: undefined }],
+      ['STORAGE_DRIVER', { STORAGE_DRIVER: 'local' }],
+      ['STORAGE_DRIVER', { STORAGE_DRIVER: undefined }],
+      ['PRODUCT_NAME', { PRODUCT_NAME: undefined }],
+      ['DATABASE_URL', { DATABASE_URL: remoteDb }],
+      ['DATABASE_URL', { DATABASE_URL: `${remoteDb}?sslmode=require` }],
+      ['PLATFORM_DATABASE_URL', { PLATFORM_DATABASE_URL: `${remoteDb}?sslmode=no-verify` }],
+      [
+        'APP_WEB_URL',
+        { APP_WEB_URL: 'http://app.example.com', PUBLIC_API_URL: 'http://app.example.com' },
+      ],
+      ['PUBLIC_API_URL', { PUBLIC_API_URL: 'https://api.example.com' }],
+      ['PUBLIC_API_URL', { PUBLIC_API_URL: undefined }],
+      ['COOKIE_SECURE', { COOKIE_SECURE: 'false' }],
+      ['MAIL_LOG_FULL_TEXT', { MAIL_LOG_FULL_TEXT: 'true' }],
+    ])('%s is refused when it is %p', (name, change) => {
+      let problems: string[] = [];
+      try {
+        loadEnv(productionEnv(change));
+      } catch (error) {
+        problems = (error as Error).message.split('\n').slice(1);
+      }
+      expect(problems.map((problem) => problem.split(':')[0])).toEqual([name]);
+    });
+
+    it('the complete environment passes, and so does one whose services are on this machine', () => {
+      expect(loadEnv(productionEnv())).toMatchObject({
+        COOKIE_SECURE: true,
+        PRODUCT_NAME: 'Rosterly',
+        EDGE_PROXY_SECRET: 'e'.repeat(32),
+      });
+      expect(() =>
+        loadEnv(
+          productionEnv({
+            DATABASE_URL: 'postgres://u:p@postgres:5432/app?sslmode=disable',
+            PLATFORM_DATABASE_URL: 'postgres://u:p@localhost:5432/app',
+            APP_WEB_URL: 'http://localhost:8787',
+            PUBLIC_API_URL: 'http://localhost:8787',
+          }),
+        ),
+      ).not.toThrow();
+    });
+
+    it('none of it is asked for in development', () => {
+      const env = loadEnv({ ...valid, DATABASE_URL: remoteDb, EDGE_PROXY_SECRET: '' });
+      expect(env.EDGE_PROXY_SECRET).toBeUndefined();
+      expect(env.PRODUCT_NAME).toBe('StaffHub');
+    });
   });
 
   it('names every invalid key in one error', () => {

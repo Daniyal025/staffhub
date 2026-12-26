@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isLocalHost } from '../lib/local-host';
 
 const booleanString = z
   .enum(['true', 'false', '1', '0'])
@@ -15,11 +16,19 @@ const S3_SETTINGS = [
   'S3_SECRET_ACCESS_KEY',
 ] as const;
 
+const REQUIRED_IN_PRODUCTION = [
+  'PRODUCT_NAME',
+  'EDGE_PROXY_SECRET',
+  'TURNSTILE_SECRET_KEY',
+  'PUBLIC_API_URL',
+  'MAIL_SMTP_URL',
+] as const;
+
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     /** What the product is called in mail and in authenticator apps. */
-    PRODUCT_NAME: z.string().trim().min(1).default('StaffHub'),
+    PRODUCT_NAME: z.string().trim().min(1).optional(),
     PORT: z.coerce.number().int().positive().default(4000),
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
     /** staffhub_platform: the mail dispatcher and other work across organisations. */
@@ -44,6 +53,11 @@ const envSchema = z
     LOGIN_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(10),
     /** Per client IP, across all emails (stops password spraying). */
     LOGIN_IP_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(30),
+    /**
+     * Shared with the edge proxy. When set, requests without it are refused, and the client address
+     * comes from the proxy instead of X-Forwarded-For.
+     */
+    EDGE_PROXY_SECRET: optional(z.string().min(32, 'must be at least 32 characters')),
     /** Reverse proxies in front of the API whose X-Forwarded-For is trusted. */
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).optional(),
     LOG_LEVEL: z
@@ -128,20 +142,44 @@ const envSchema = z
     path: ['OPERATOR_JWT_SECRET'],
     error: 'must differ from JWT_ACCESS_SECRET',
   })
-  .refine((env) => env.NODE_ENV !== 'production' || env.TURNSTILE_SECRET_KEY !== undefined, {
-    path: ['TURNSTILE_SECRET_KEY'],
-    error: 'is required in production',
-  })
-  .refine((env) => env.NODE_ENV !== 'production' || env.PUBLIC_API_URL !== undefined, {
-    path: ['PUBLIC_API_URL'],
-    error: 'is required in production',
-  })
-  .refine((env) => env.NODE_ENV !== 'production' || !env.MAIL_LOG_FULL_TEXT, {
-    path: ['MAIL_LOG_FULL_TEXT'],
-    error: 'must not be true in production: logged mail would expose live sign-in links',
+  .superRefine((env, ctx) => {
+    if (env.NODE_ENV !== 'production') return;
+    const refuse = (name: keyof typeof env, message: string): void => {
+      ctx.addIssue({ code: 'custom', path: [name], message });
+    };
+    for (const name of REQUIRED_IN_PRODUCTION) {
+      if (env[name] === undefined) refuse(name, 'is required in production');
+    }
+    if (/\.test>?\s*$/.test(env.MAIL_FROM)) {
+      refuse('MAIL_FROM', 'must be a real address in production');
+    }
+    if (env.STORAGE_DRIVER === 'local') {
+      refuse('STORAGE_DRIVER', 'must be s3 in production: local files are lost on every deploy');
+    }
+    if (env.MAIL_LOG_FULL_TEXT) {
+      refuse(
+        'MAIL_LOG_FULL_TEXT',
+        'must not be true in production: logged mail would expose live sign-in links',
+      );
+    }
+    if (env.COOKIE_SECURE === false) refuse('COOKIE_SECURE', 'must not be false in production');
+    for (const name of ['DATABASE_URL', 'PLATFORM_DATABASE_URL'] as const) {
+      const url = new URL(env[name]);
+      if (!isLocalHost(url.hostname) && url.searchParams.get('sslmode') !== 'verify-full') {
+        refuse(name, 'must have sslmode=verify-full in production');
+      }
+    }
+    const web = new URL(env.APP_WEB_URL);
+    if (web.protocol !== 'https:' && !isLocalHost(web.hostname)) {
+      refuse('APP_WEB_URL', 'must be https in production');
+    }
+    if (env.PUBLIC_API_URL !== undefined && new URL(env.PUBLIC_API_URL).origin !== web.origin) {
+      refuse('PUBLIC_API_URL', 'must have the same origin as APP_WEB_URL in production');
+    }
   })
   .transform((env) => ({
     ...env,
+    PRODUCT_NAME: env.PRODUCT_NAME ?? 'StaffHub',
     PUBLIC_API_URL: env.PUBLIC_API_URL ?? 'http://localhost:4000',
     COOKIE_SECURE: env.COOKIE_SECURE ?? env.NODE_ENV === 'production',
     TRUST_PROXY_HOPS: env.TRUST_PROXY_HOPS ?? (env.NODE_ENV === 'production' ? 1 : 0),

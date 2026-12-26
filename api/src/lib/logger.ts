@@ -1,16 +1,21 @@
 import type { IncomingMessage } from 'node:http';
-import { pino, stdSerializers, type Logger } from 'pino';
+import { pino, stdSerializers, type DestinationStream, type Logger } from 'pino';
 import type { Env } from '../config/env';
+import { EDGE_SECRET_HEADER } from '../middleware/edge-guard';
 
 export type { Logger };
 
-export function createLogger(env: Pick<Env, 'LOG_LEVEL' | 'NODE_ENV'>): Logger {
-  return pino({
+export function createLogger(
+  env: Pick<Env, 'LOG_LEVEL' | 'NODE_ENV'>,
+  destination?: DestinationStream,
+): Logger {
+  const options = {
     level: env.LOG_LEVEL,
     redact: {
       paths: [
         'req.headers.authorization',
         'req.headers.cookie',
+        `req.headers["${EDGE_SECRET_HEADER}"]`,
         'res.headers["set-cookie"]',
         '*.password',
         '*.currentPassword',
@@ -20,7 +25,8 @@ export function createLogger(env: Pick<Env, 'LOG_LEVEL' | 'NODE_ENV'>): Logger {
       ],
       censor: '[redacted]',
     },
-  });
+  };
+  return destination ? pino(options, destination) : pino(options);
 }
 
 const TOKEN_PATH = /(\/password-tokens\/)[^/?#]+/gi;

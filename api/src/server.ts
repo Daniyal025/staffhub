@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { createApp } from './app';
 import { loadEnv } from './config/env';
 import { createDb } from './db/db';
+import { assertRestrictedRoles } from './db/role-check';
 import { systemClock } from './lib/clock';
 import { createAllowAllBotCheck, createTurnstileBotCheck } from './lib/bot-check';
 import { createStorage } from './lib/create-storage';
@@ -74,32 +75,42 @@ const app = createApp({
     storage,
   }),
 });
-const server = app.listen(env.PORT, () => {
-  logger.info({ port: env.PORT }, 'StaffHub API listening');
-});
+async function start(): Promise<void> {
+  // Nothing is served until both logins are known to be held to row-level security.
+  await assertRestrictedRoles(env);
 
-dispatcher.start();
-announcements?.start();
-lifecycle?.start();
-
-function shutdown(signal: string): void {
-  logger.info({ signal }, 'Shutting down');
-  server.close(() => {
-    void Promise.all([dispatcher.stop(), lifecycle?.stop(), announcements?.stop()])
-      .then(() => mailer.close?.())
-      .then(() => Promise.all([db.close(), platform.close()]))
-      .then(() => process.exit(0));
+  const server = app.listen(env.PORT, () => {
+    logger.info({ port: env.PORT }, 'StaffHub API listening');
   });
-  // A clean-up pass cut off here rolls back the workspace it was on; the next start finishes it.
-  // A dispatcher pass can outlast this (up to 20 sends of MAIL_SEND_TIMEOUT_MS each). Cut off
-  // mid-send, its transaction rolls back and those rows stay pending. A message already handed to
-  // the mail server is then sent again with the same id, for the provider to drop.
-  setTimeout(() => process.exit(1), 10_000).unref();
+
+  dispatcher.start();
+  announcements?.start();
+  lifecycle?.start();
+
+  function shutdown(signal: string): void {
+    logger.info({ signal }, 'Shutting down');
+    server.close(() => {
+      void Promise.all([dispatcher.stop(), lifecycle?.stop(), announcements?.stop()])
+        .then(() => mailer.close?.())
+        .then(() => Promise.all([db.close(), platform.close()]))
+        .then(() => process.exit(0));
+    });
+    // A clean-up pass cut off here rolls back the workspace it was on; the next start finishes it.
+    // A dispatcher pass can outlast this (up to 20 sends of MAIL_SEND_TIMEOUT_MS each). Cut off
+    // mid-send, its transaction rolls back and those rows stay pending. A message already handed to
+    // the mail server is then sent again with the same id, for the provider to drop.
+    setTimeout(() => process.exit(1), 10_000).unref();
+  }
+
+  process.on('SIGTERM', () => {
+    shutdown('SIGTERM');
+  });
+  process.on('SIGINT', () => {
+    shutdown('SIGINT');
+  });
 }
 
-process.on('SIGTERM', () => {
-  shutdown('SIGTERM');
-});
-process.on('SIGINT', () => {
-  shutdown('SIGINT');
+start().catch((err: unknown) => {
+  logger.fatal({ err }, 'The API could not start');
+  process.exit(1);
 });

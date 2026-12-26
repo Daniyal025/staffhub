@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router';
 import { useSession } from './session';
+import { productName } from '@/lib/product';
 
 function pageHeading(): HTMLElement | null {
   const heading = document.querySelector<HTMLElement>('main h1') ?? document.querySelector('h1');
@@ -25,7 +26,9 @@ export function RouteAnnouncer() {
       const heading = pageHeading();
       if (!heading) return false;
       const title = heading.textContent.trim();
-      document.title = workspace ? `${title} – ${workspace} – StaffHub` : `${title} – StaffHub`;
+      document.title = workspace
+        ? `${title} – ${workspace} – ${productName}`
+        : `${title} – ${productName}`;
       if (moveFocus) {
         if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
         heading.focus();

@@ -14,7 +14,7 @@ async function main(): Promise<void> {
 
   const platform = createPlatformDb(url);
   try {
-    const created = await createOperator(platform, email);
+    const created = await createOperator(platform, email, process.env.PRODUCT_NAME ?? 'StaffHub');
     console.log(`Operator ${email} created. This is shown once; store it now.`);
     console.log(`Password:    ${created.password}`);
     console.log(`TOTP secret: ${created.secret}`);

@@ -61,7 +61,7 @@ describe('totp', () => {
   });
 
   it('builds an otpauth URI for authenticator apps', () => {
-    const uri = otpauthUri(RFC_SECRET, 'ops@example.com');
+    const uri = otpauthUri(RFC_SECRET, 'ops@example.com', 'StaffHub');
     expect(uri).toBe(
       `otpauth://totp/StaffHub:ops%40example.com?secret=${RFC_SECRET}&issuer=StaffHub&algorithm=SHA1&digits=6&period=30`,
     );

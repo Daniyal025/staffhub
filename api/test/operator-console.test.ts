@@ -39,7 +39,7 @@ beforeEach(async () => {
   clock = new FixedClock(TEST_NOW);
   storage = createTestStorage();
   ({ app } = buildTestApp({ clock, storage }));
-  operatorId = (await createOperator(platform, 'ops@staffhub.test')).id;
+  operatorId = (await createOperator(platform, 'ops@staffhub.test', 'StaffHub')).id;
 });
 
 const auth = (): Record<string, string> => ({

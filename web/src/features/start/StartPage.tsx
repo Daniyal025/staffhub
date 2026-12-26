@@ -10,6 +10,7 @@ import { PageTitle, PublicLayout, panelClasses } from '@/components/layout/publi
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/label';
+import { productName } from '@/lib/product';
 
 export const WORKSPACE_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const WORKSPACE_RULE = 'Use 3–32 lowercase letters, digits and single hyphens.';
@@ -96,7 +97,7 @@ export function StartPage() {
         </p>
       </form>
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg">New to StaffHub?</h2>
+        <h2 className="text-lg">New to {productName}?</h2>
         <div className="flex flex-wrap gap-3">
           <Link to="/signup" className={buttonVariants({ variant: 'secondary' })}>
             Create a workspace

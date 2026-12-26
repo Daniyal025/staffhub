@@ -27,7 +27,7 @@ beforeEach(async () => {
   await truncateAll();
   clock = new FixedClock(TEST_NOW);
   ({ app } = buildTestApp({ clock }));
-  operator = await createOperator(platform, EMAIL);
+  operator = await createOperator(platform, EMAIL, 'StaffHub');
 });
 
 const currentCode = (): string =>
@@ -157,7 +157,7 @@ describe('operator sign-in', () => {
   });
 
   it('createOperator refuses a duplicate email', async () => {
-    await expect(createOperator(platform, 'OPS@staffhub.test')).rejects.toThrow(
+    await expect(createOperator(platform, 'OPS@staffhub.test', 'StaffHub')).rejects.toThrow(
       'An operator with this email already exists',
     );
   });

@@ -7,6 +7,8 @@ const booleanString = z
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    /** What the product is called in mail and in authenticator apps. */
+    PRODUCT_NAME: z.string().trim().min(1).default('StaffHub'),
     PORT: z.coerce.number().int().positive().default(4000),
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
     /** staffhub_platform: the mail dispatcher and other work across organisations. */

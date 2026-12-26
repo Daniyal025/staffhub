@@ -2,6 +2,7 @@ import { Link } from 'react-router';
 import { buttonVariants } from '@/components/ui/button';
 import { PageTitle, PublicLayout } from '@/components/layout/public-layout';
 import type { ClosedReason } from './session';
+import { productName } from '@/lib/product';
 
 /** Shown when the session's workspace refused it: a closed demo, a suspension, a deletion. */
 export function WorkspaceClosedPage({ reason, slug }: { reason: ClosedReason; slug: string }) {
@@ -21,7 +22,7 @@ export function WorkspaceClosedPage({ reason, slug }: { reason: ClosedReason; sl
         <>
           <PageTitle
             title="This workspace has been suspended."
-            intro="Your workspace owner can contact StaffHub to have it restored."
+            intro={`Your workspace owner can contact ${productName} to have it restored.`}
           />
           <Link
             to="/"

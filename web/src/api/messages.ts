@@ -1,9 +1,10 @@
 import { isApiError } from './errors';
+import { productName } from '@/lib/product';
 
 export const GENERIC_MESSAGE = 'Something went wrong. Try again.';
 
 const MESSAGES: Record<string, string> = {
-  NETWORK: "Can't reach StaffHub. Check your connection and try again.",
+  NETWORK: `Can't reach ${productName}. Check your connection and try again.`,
   INVALID_CREDENTIALS: "That email and password don't match an account in this workspace.",
   ACCOUNT_DISABLED: 'This account has been deactivated. Ask an admin in your workspace.',
   WORKSPACE_NOT_FOUND: "There's no workspace with that name.",

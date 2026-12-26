@@ -8,8 +8,10 @@ import { checkBuildEnv } from './build-env';
 const API = 'http://localhost:4000';
 
 export default defineConfig(({ mode, command }) => {
-  if (command === 'build')
-    checkBuildEnv(mode, { ...loadEnv(mode, process.cwd(), 'VITE_'), ...process.env });
+  // index.html takes its title from this. A production build must name the product itself.
+  const env = { ...loadEnv(mode, process.cwd(), 'VITE_'), ...process.env };
+  if (command === 'build') checkBuildEnv(mode, env);
+  if (!env.VITE_PRODUCT_NAME?.trim()) process.env.VITE_PRODUCT_NAME = 'StaffHub';
   return {
     plugins: [react(), tailwindcss()],
     build: {

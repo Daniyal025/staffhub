@@ -18,6 +18,7 @@ import {
 } from '@/api/client';
 import { ApiError, isApiError } from '@/api/errors';
 import type { Organization, PublicUser, Session } from '@/api/types';
+import { productName } from '@/lib/product';
 
 export type ClosedReason = 'suspended' | 'expired' | 'pendingDeletion';
 
@@ -87,8 +88,7 @@ function unreachable(error: unknown): boolean {
   return isApiError(error) && (error.code === 'NETWORK' || error.status >= 500);
 }
 
-export const SIGN_OUT_FAILED =
-  "Sign-out didn't reach StaffHub. Check your connection and try again.";
+export const SIGN_OUT_FAILED = `Sign-out didn't reach ${productName}. Check your connection and try again.`;
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const initial = useContext(InitialSessionContext);

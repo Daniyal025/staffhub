@@ -1,4 +1,5 @@
 import type { components } from '@/api/schema';
+import { productName } from '@/lib/product';
 
 type UserSummary = components['schemas']['UserSummary'];
 /** The generator types a nullable person as an intersection; this is what the API sends. */
@@ -101,7 +102,7 @@ const SENTENCES: Record<string, (name: string | null) => string> = {
 
 /** One audit entry as a sentence: "Alex Morgan invited Sam Rivera." */
 export function describeAudit(entry: AuditLogEntry): string {
-  const actor = entry.actor?.fullName ?? 'StaffHub';
+  const actor = entry.actor?.fullName ?? productName;
   const sentence = SENTENCES[entry.action];
   if (!sentence) return `${actor} ${entry.action} ${entry.entityType}`;
   return `${actor} ${sentence(nameIn(entry.changes))}.`;

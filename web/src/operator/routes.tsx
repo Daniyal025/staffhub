@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { watchSystemTheme } from '@/app/theme';
 import { cn } from '@/lib/cn';
 import { OperatorSessionProvider, useOperatorSession } from './session';
+import { productName } from '@/lib/product';
 
 function page<M>(load: () => Promise<M>, pick: (module: M) => ComponentType) {
   return async () => ({ Component: pick(await load()) });
@@ -37,7 +38,7 @@ function RequireOperator() {
     <div className="min-h-dvh bg-canvas">
       <header className="border-b border-line bg-surface">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-gutter-narrow py-3 sm:px-gutter">
-          <span className="text-lg font-semibold">StaffHub operator</span>
+          <span className="text-lg font-semibold">{productName} operator</span>
           <nav aria-label="Operator" className="flex flex-wrap gap-1">
             {NAV.map((item) => (
               <NavLink

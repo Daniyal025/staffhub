@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:staffhub_mobile/app/routes.dart';
 import 'package:staffhub_mobile/core/config/app_config.dart';
+import 'package:staffhub_mobile/core/config/product.dart';
 import 'package:staffhub_mobile/core/platform/launcher.dart';
 import 'package:staffhub_mobile/core/theme/staffhub_tokens.dart';
 import 'package:staffhub_mobile/features/auth/ui/session_ended_banner.dart';
@@ -30,7 +31,7 @@ class WelcomeScreen extends ConsumerWidget {
                 children: [
                   const SessionEndedBanner(),
                   Text(
-                    l10n.appTitle,
+                    productName,
                     style: text.headlineLarge,
                     textAlign: TextAlign.center,
                   ),

@@ -111,7 +111,7 @@ function pdfText(text: string): string {
 export function samplePdf(title: string): Buffer {
   const content =
     `BT /F1 18 Tf 72 770 Td (${pdfText(title)}) Tj ET\n` +
-    'BT /F1 11 Tf 72 740 Td (A sample document in the StaffHub demo workspace.) Tj ET\n';
+    'BT /F1 11 Tf 72 740 Td (A sample document in a demo workspace.) Tj ET\n';
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',

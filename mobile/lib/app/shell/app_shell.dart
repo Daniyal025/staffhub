@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:staffhub_mobile/app/routes.dart';
 import 'package:staffhub_mobile/core/config/app_config.dart';
+import 'package:staffhub_mobile/core/config/product.dart';
 import 'package:staffhub_mobile/core/widgets/media_url.dart';
 import 'package:staffhub_mobile/core/widgets/person_avatar.dart';
 import 'package:staffhub_mobile/features/auth/auth_controller.dart';
@@ -125,7 +126,7 @@ class _OrganizationTitle extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final org = ref.watch(organizationProvider).value;
-    if (org == null) return Text(AppLocalizations.of(context).appTitle);
+    if (org == null) return const Text(productName);
     final logo = resolveMediaUrl(
       org.logoUrl,
       ref.watch(appConfigProvider).apiUrl,

@@ -3,6 +3,7 @@ import { ErrorState } from '@/components/error-state';
 import { LoadingRows } from '@/components/ui/skeleton';
 import { useTicketEvents, type TicketEvent } from './api';
 import { PRIORITY_LABELS } from './TicketStatus';
+import { productName } from '@/lib/product';
 
 const STATUS_WORDS: Record<string, string> = {
   open: 'Open',
@@ -15,7 +16,7 @@ const word = (value: string | null, words: Record<string, string>) =>
 
 /** One event in plain words: "Alex Morgan changed the status from Open to In progress". */
 export function describeEvent(e: TicketEvent): string {
-  const who = e.actor?.fullName ?? 'StaffHub';
+  const who = e.actor?.fullName ?? productName;
   switch (e.type) {
     case 'created':
       return `${who} raised the ticket with ${word(e.to, PRIORITY_LABELS)} priority`;

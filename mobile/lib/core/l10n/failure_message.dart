@@ -1,10 +1,11 @@
+import 'package:staffhub_mobile/core/config/product.dart';
 import 'package:staffhub_mobile/core/result/failure.dart';
 import 'package:staffhub_mobile/l10n/gen/app_localizations.dart';
 
 /// The words a person sees for [failure].
 String failureMessage(Failure failure, AppLocalizations l10n) =>
     switch (failure) {
-      NetworkFailure() => l10n.errorNetwork,
+      NetworkFailure() => l10n.errorNetwork(productName),
       UnexpectedFailure() => l10n.errorGeneric,
       ApiFailure(:final code) => switch (code) {
         'INVALID_CREDENTIALS' => l10n.errorInvalidCredentials,

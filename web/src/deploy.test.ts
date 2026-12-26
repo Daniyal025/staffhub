@@ -33,18 +33,25 @@ describe('deployment settings', () => {
     expect(csp).toContain("connect-src 'self'");
   });
 
-  it('a production build without VITE_TURNSTILE_SITE_KEY is refused', () => {
-    expect(() => {
-      checkBuildEnv('production', {});
-    }).toThrow('VITE_TURNSTILE_SITE_KEY must be set for a production build');
-    expect(() => {
-      checkBuildEnv('production', { VITE_TURNSTILE_SITE_KEY: '  ' });
-    }).toThrow();
-    expect(() => {
-      checkBuildEnv('production', { VITE_TURNSTILE_SITE_KEY: '1x00000000000000000000AA' });
-    }).not.toThrow();
-    expect(() => {
-      checkBuildEnv('development', {});
-    }).not.toThrow();
-  });
+  it.each(['VITE_TURNSTILE_SITE_KEY', 'VITE_PRODUCT_NAME', 'VITE_CONTACT_EMAIL'])(
+    'a production build without %s is refused',
+    (name) => {
+      const complete = {
+        VITE_TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
+        VITE_PRODUCT_NAME: 'Rosterly',
+        VITE_CONTACT_EMAIL: 'hi@example.com',
+      };
+      expect(() => {
+        checkBuildEnv('production', complete);
+      }).not.toThrow();
+      for (const missing of [undefined, '  ']) {
+        expect(() => {
+          checkBuildEnv('production', { ...complete, [name]: missing });
+        }).toThrow(`${name} must be set for a production build`);
+      }
+      expect(() => {
+        checkBuildEnv('development', {});
+      }).not.toThrow();
+    },
+  );
 });

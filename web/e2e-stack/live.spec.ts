@@ -117,7 +117,10 @@ test('the phone demo opens a demo workspace inside its frame', async ({ page }) 
   // The app draws on a canvas. This button, made for screen readers, adds elements to find.
   await app.locator('flt-semantics-placeholder').dispatchEvent('click');
   await app.getByRole('button', { name: 'Try a demo' }).click();
-  await expect(app.getByText(/This is a demo workspace/)).toBeVisible({ timeout: 60_000 });
+  // The banner's text is also announced to screen readers, from a second element.
+  await expect(app.getByText(/This is a demo workspace/).first()).toBeVisible({
+    timeout: 60_000,
+  });
 });
 
 test('a dark-theme visit is dark at first paint', async ({ page }) => {

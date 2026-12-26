@@ -7,6 +7,7 @@ import 'package:staffhub_mobile/app/not_found_screen.dart';
 import 'package:staffhub_mobile/app/routes.dart';
 import 'package:staffhub_mobile/app/shell/app_shell.dart';
 import 'package:staffhub_mobile/app/start_screen.dart';
+import 'package:staffhub_mobile/core/config/app_config.dart';
 import 'package:staffhub_mobile/core/storage/workspace_prefs.dart';
 import 'package:staffhub_mobile/features/auth/auth_controller.dart';
 import 'package:staffhub_mobile/features/auth/ui/login_screen.dart';
@@ -33,10 +34,13 @@ import 'package:staffhub_mobile/features/profile/ui/profile_screen.dart';
 ///
 /// A signed-in page asked for before the session is known is kept in a
 /// `from` parameter, and opened once signed in.
+///
+/// A [demoOnly] build has no sign-in: signed out, there is only the demo.
 Future<String?> redirectFor({
   required AuthState auth,
   required Uri uri,
   required Future<RememberedWorkspace?> Function() remembered,
+  bool demoOnly = false,
 }) async {
   final path = uri.path;
   final isPublic = Routes.public.contains(path);
@@ -50,6 +54,10 @@ Future<String?> redirectFor({
   switch (auth) {
     case AuthRestoring() || AuthUnreachable():
       return path == Routes.start ? null : keeping(Routes.start);
+    case AuthSignedOut() when demoOnly:
+      return path == Routes.welcome || path == Routes.demo
+          ? null
+          : keeping(Routes.welcome);
     case AuthSignedOut():
       final hasWorkspace = await remembered() != null;
       if (path == Routes.login && !hasWorkspace) {
@@ -94,6 +102,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       auth: ref.read(authControllerProvider),
       uri: state.uri,
       remembered: () => ref.read(workspacePrefsProvider).read(),
+      demoOnly: ref.read(appConfigProvider).demoOnly,
     ),
     errorPageBuilder: (context, state) => _page(state, const NotFoundScreen()),
     routes: [

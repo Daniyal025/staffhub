@@ -19,6 +19,7 @@ class WelcomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final text = Theme.of(context).textTheme;
+    final demoOnly = ref.watch(appConfigProvider).demoOnly;
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -38,20 +39,27 @@ class WelcomeScreen extends ConsumerWidget {
                   const SizedBox(height: 12),
                   Text(l10n.welcomeTagline, textAlign: TextAlign.center),
                   const SizedBox(height: 40),
-                  FilledButton(
-                    onPressed: () => context.go(Routes.workspace),
-                    child: Text(l10n.actionEnterWorkspace),
-                  ),
-                  const SizedBox(height: 12),
-                  OutlinedButton(
-                    onPressed: () => unawaited(_createWorkspace(ref)),
-                    child: Text(l10n.actionCreateWorkspace),
-                  ),
-                  const SizedBox(height: 12),
-                  TextButton(
-                    onPressed: () => context.go(Routes.demo),
-                    child: Text(l10n.actionTryDemo),
-                  ),
+                  if (demoOnly)
+                    FilledButton(
+                      onPressed: () => context.go(Routes.demo),
+                      child: Text(l10n.actionTryDemo),
+                    )
+                  else ...[
+                    FilledButton(
+                      onPressed: () => context.go(Routes.workspace),
+                      child: Text(l10n.actionEnterWorkspace),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                      onPressed: () => unawaited(_createWorkspace(ref)),
+                      child: Text(l10n.actionCreateWorkspace),
+                    ),
+                    const SizedBox(height: 12),
+                    TextButton(
+                      onPressed: () => context.go(Routes.demo),
+                      child: Text(l10n.actionTryDemo),
+                    ),
+                  ],
                 ],
               ),
             ),

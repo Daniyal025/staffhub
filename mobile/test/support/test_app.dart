@@ -34,6 +34,7 @@ Future<FakeAuthController> pumpStaffHub(
   FakeAdapter? adapter,
   MemoryTokenStore? tokens,
   MemoryThemePrefs? theme,
+  AppConfig? config,
   List<Override> overrides = const [],
 }) async {
   final controller = FakeAuthController(auth);
@@ -42,7 +43,7 @@ Future<FakeAuthController> pumpStaffHub(
     ProviderScope(
       retry: noRetry,
       overrides: [
-        appConfigProvider.overrideWithValue(testConfig),
+        appConfigProvider.overrideWithValue(config ?? testConfig),
         authControllerProvider.overrideWith(() => controller),
         workspacePrefsProvider.overrideWithValue(
           workspaces ?? MemoryWorkspacePrefs(remembered),

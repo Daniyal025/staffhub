@@ -16,6 +16,8 @@ export default defineConfig(({ mode, command }) => {
     plugins: [react(), tailwindcss()],
     build: {
       rolldownOptions: {
+        // The portal, and the page that shows the mobile app in a phone frame.
+        input: ['index.html', 'm/index.html'],
         output: {
           // The libraries every page needs, in long-cached chunks of their own; each area's code
           // and its own libraries (charts, tables) load with its first page.

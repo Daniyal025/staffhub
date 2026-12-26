@@ -114,11 +114,21 @@ describe('deployment settings', () => {
     }
   });
 
+  it('the phone page frames the app and says what it is', () => {
+    const page = new DOMParser().parseFromString(read('m/index.html'), 'text/html');
+    expect(page.querySelector('iframe')?.getAttribute('src')).toBe('/m/app/');
+    expect(page.querySelector('iframe')?.title).toBe('The %VITE_PRODUCT_NAME% app');
+    expect(page.title).toBe('%VITE_PRODUCT_NAME% on your phone');
+    expect(page.querySelector('a')?.getAttribute('href')).toBe('/');
+    // Styles stay in the stylesheet, and nothing on the page starts a script of its own.
+    expect(page.querySelectorAll('script')).toHaveLength(1);
+  });
+
   it('the bot check page may be framed by this site only', () => {
     expect(policyFor('/mobile/bot-check')).toEqual({ ...PORTAL, 'frame-ancestors': "'self'" });
   });
 
-  it.each(['index.html'])(
+  it.each(['index.html', 'm/index.html'])(
     '%s has no inline script, which the policy would block',
     (page) => {
       const html = read(page);

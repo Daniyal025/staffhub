@@ -66,8 +66,6 @@ export interface AppDeps {
   clock: Clock;
   logger: Logger;
   storage: FileStorage;
-  /** Set when files are stored locally; mounts the signed-URL file route. */
-  files?: { dir: string; secret: string };
   /** Extra routes mounted under /api/v1 (used by tests to exercise middleware). */
   extraRouter?: Router;
   /** Public cross-organisation routes (sign-up, sandboxes); built outside request code. */
@@ -103,7 +101,14 @@ export function createApp(deps: AppDeps): Express {
   });
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(openApi, { customSiteTitle: 'StaffHub API' }));
 
-  if (deps.files) app.use('/files', createFilesRouter({ clock: deps.clock, files: deps.files }));
+  app.use(
+    '/files',
+    createFilesRouter({
+      clock: deps.clock,
+      secret: env.FILES_SIGNING_SECRET,
+      storage: deps.storage,
+    }),
+  );
 
   app.use('/api/v1/workspaces', createWorkspacesRouter({ env, db, clock: deps.clock }));
 

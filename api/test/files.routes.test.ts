@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream';
 import request from 'supertest';
 import { FixedClock } from '../src/lib/clock';
 import { buildTestApp } from './helpers/app';
@@ -108,6 +109,48 @@ describe('GET /files/*key', () => {
       }),
     );
     expect((await request(app).get(named.replace('a.png', 'b.png'))).status).toBe(403);
+  });
+
+  it('a read that fails midway ends the response instead of hanging or crashing', async () => {
+    const broken = buildTestApp({
+      clock,
+      storage: {
+        ...storage,
+        open: () =>
+          Promise.resolve({
+            size: 100,
+            body: Readable.from(
+              (function* () {
+                yield Buffer.alloc(10);
+                throw new Error('the store went away');
+              })(),
+            ),
+          }),
+      },
+    }).app;
+    const url = signed('orgs/o1/documents/d1/v.pdf');
+    await expect(request(broken).get(url).responseType('blob')).rejects.toThrow(
+      /aborted|socket hang up/,
+    );
+    expect((await request(broken).get('/health')).status).toBe(200);
+  });
+
+  it('a store that cannot be reached answers 500 without a download header', async () => {
+    const { app: broken } = buildTestApp({
+      clock,
+      storage: { ...storage, open: () => Promise.reject(new Error('connect ECONNREFUSED')) },
+    });
+    const res = await request(broken).get(signed('orgs/o1/documents/d1/v.pdf'));
+    expect(res.status).toBe(500);
+    expect(res.headers['content-type']).toContain('application/problem+json');
+    expect(res.headers['content-disposition']).toBeUndefined();
+    expect(res.headers['cache-control']).toBeUndefined();
+  });
+
+  it('sends the length, so a browser can show progress', async () => {
+    await storage.put('avatars/u2/a.png', png, 'image/png');
+    const res = await request(app).get(signed('avatars/u2/a.png')).responseType('blob');
+    expect(res.headers['content-length']).toBe(String(png.length));
   });
 
   it('403 when the signature params are missing', async () => {

@@ -1,10 +1,11 @@
-import { basename, extname, resolve } from 'node:path';
+import { basename, extname } from 'node:path';
+import { pipeline } from 'node:stream/promises';
 import { create as contentDisposition } from 'content-disposition';
 import { Router } from 'express';
 import type { Clock } from '../../lib/clock';
 import { AppError } from '../../lib/errors';
-import { verifyFileSignature } from '../../lib/local-storage';
-import { isValidStorageKey } from '../../lib/storage';
+import { verifyFileSignature } from '../../lib/file-links';
+import { isValidStorageKey, type FileStorage } from '../../lib/storage';
 
 const CONTENT_TYPES: Record<string, string> = {
   '.png': 'image/png',
@@ -21,15 +22,16 @@ const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 
 interface Deps {
   clock: Clock;
-  files: { dir: string; secret: string };
+  /** Signs the links (FILES_SIGNING_SECRET). */
+  secret: string;
+  storage: FileStorage;
 }
 
-/** Serves locally stored files to holders of a valid signed link. */
-export function createFilesRouter({ clock, files }: Deps): Router {
+/** Serves stored files to holders of a valid signed link. */
+export function createFilesRouter({ clock, secret, storage }: Deps): Router {
   const router = Router();
-  const root = resolve(files.dir);
 
-  router.get('/*key', (req, res, next) => {
+  router.get('/*key', async (req, res) => {
     const segments = (req.params as { key?: string[] }).key ?? [];
     const key = segments.join('/');
     const { exp, sig } = req.query;
@@ -38,10 +40,12 @@ export function createFilesRouter({ clock, files }: Deps): Router {
     if (
       !isValidStorageKey(key) ||
       typeof sig !== 'string' ||
-      !verifyFileSignature(key, expiry, sig, { secret: files.secret, now: clock.now(), name })
+      !verifyFileSignature(key, expiry, sig, { secret, now: clock.now(), name })
     ) {
       throw new AppError(403, 'FORBIDDEN', 'File link is invalid or has expired');
     }
+    const file = await storage.open(key);
+    if (!file) throw new AppError(404, 'NOT_FOUND', 'File not found');
     const extension = extname(key).toLowerCase();
     res.type(CONTENT_TYPES[extension] ?? 'application/octet-stream');
     // Anything but an image always downloads, so a document can never render in the API's origin.
@@ -52,15 +56,11 @@ export function createFilesRouter({ clock, files }: Deps): Router {
     }
     res.setHeader('Cache-Control', 'private, max-age=3600');
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-    res.sendFile(key, { root, dotfiles: 'deny', cacheControl: false }, (err) => {
-      if (!err) return;
-      const code = (err as NodeJS.ErrnoException).code;
-      const status = (err as { status?: number }).status;
-      next(
-        code === 'ENOENT' || code === 'ENOTDIR' || status === 404
-          ? new AppError(404, 'NOT_FOUND', 'File not found')
-          : err,
-      );
+    res.setHeader('Content-Length', file.size);
+    // Once bytes have gone out there is no answer left to change: pipeline closes the connection, so
+    // the browser sees a failed download instead of a short file.
+    await pipeline(file.body, res).catch((err: unknown) => {
+      req.log.warn({ err }, 'File transfer ended early');
     });
   });
 

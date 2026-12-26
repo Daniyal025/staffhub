@@ -27,15 +27,17 @@ const botCheck = env.TURNSTILE_SECRET_KEY
   ? createTurnstileBotCheck({ secret: env.TURNSTILE_SECRET_KEY, logger })
   : createAllowAllBotCheck(logger);
 
-const files = { dir: env.UPLOADS_DIR, secret: env.FILES_SIGNING_SECRET };
-const storage = createLocalStorage({ ...files, publicBaseUrl: env.PUBLIC_API_URL });
+const storage = createLocalStorage({
+  dir: env.UPLOADS_DIR,
+  secret: env.FILES_SIGNING_SECRET,
+  publicBaseUrl: env.PUBLIC_API_URL,
+});
 const app = createApp({
   env,
   db,
   clock: systemClock,
   logger,
   storage,
-  files,
   platformRouter: createPlatformRouter({
     env,
     db,

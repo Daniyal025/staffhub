@@ -275,6 +275,7 @@ describe('PUT /api/v1/me/avatar', () => {
       storage: {
         put: deps.storage.put.bind(deps.storage),
         signedUrl: deps.storage.signedUrl.bind(deps.storage),
+        open: deps.storage.open.bind(deps.storage),
         delete: () => Promise.reject(new Error('disk gone')),
         deletePrefix: deps.storage.deletePrefix.bind(deps.storage),
         usage: deps.storage.usage.bind(deps.storage),

@@ -4,33 +4,52 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/golden_comparator.dart';
 
+/// An RGBA image, one character a pixel: `#` is ink, `+` is ink a rounding
+/// step away, and anything else is paper.
+Uint8List image(List<String> rows) => Uint8List.fromList([
+  for (final row in rows)
+    for (final pixel in row.split(''))
+      ...switch (pixel) {
+        '#' => [20, 30, 40, 255],
+        '+' => [22, 29, 40, 255],
+        _ => [255, 255, 255, 255],
+      },
+]);
+
 void main() {
-  test('a diff counts each pixel once, by its largest channel', () {
-    final golden = Uint8List.fromList([
-      ...[10, 10, 10, 255],
-      ...[10, 10, 10, 255],
-      ...[10, 10, 10, 255],
-      ...[10, 10, 10, 255],
-    ]);
-    final test = Uint8List.fromList([
-      ...[10, 10, 10, 255],
-      ...[11, 12, 10, 255],
-      ...[10, 60, 11, 255],
-      ...[210, 210, 210, 255],
-    ]);
-    final diff = GoldenDiff.between(test, golden);
-    expect(diff.over(0), 3);
-    expect(diff.over(2), 2);
-    expect(diff.over(50), 1);
-    expect(diff.shareOver(2), 0.5);
+  test('text one pixel row lower or higher is the same picture', () {
+    final golden = image(['....', '.##.', '.##.', '....', '....']);
+    final lower = image(['....', '....', '.##.', '.##.', '....']);
+    expect(GoldenDiff.between(lower, golden, width: 4).count, 0);
+    expect(GoldenDiff.between(golden, lower, width: 4).count, 0);
   });
 
-  test('the rows that clearly differ are named with their columns', () {
-    final golden = Uint8List(4 * 3 * 4);
-    final test = Uint8List(4 * 3 * 4)
-      ..[(1 * 4 + 1) * 4] = 200
-      ..[(1 * 4 + 3) * 4] = 200
-      ..[(2 * 4 + 0) * 4] = 5;
-    expect(goldenDiffRows(test, golden, 4), 'y 1-1 x 1-3 (2px)');
+  test('a rounding step in colour is the same picture', () {
+    final golden = image(['.##.', '.##.']);
+    final rounded = image(['.+#.', '.#+.']);
+    expect(GoldenDiff.between(rounded, golden, width: 4).count, 0);
+  });
+
+  test('a shift of two rows, or of one column, counts', () {
+    final golden = image(['.#..', '....', '....', '....']);
+    final twoLower = image(['....', '....', '.#..', '....']);
+    final oneAcross = image(['..#.', '....', '....', '....']);
+    expect(GoldenDiff.between(twoLower, golden, width: 4).count, 2);
+    expect(GoldenDiff.between(oneAcross, golden, width: 4).count, 2);
+  });
+
+  test('a hairline that went missing, or appeared, counts', () {
+    final line = image(['....', '####', '....']);
+    final blank = image(['....', '....', '....']);
+    expect(GoldenDiff.between(blank, line, width: 4).count, 4);
+    expect(GoldenDiff.between(line, blank, width: 4).count, 4);
+  });
+
+  test('a diff says what share differs and where', () {
+    final golden = image(['....', '....', '....', '....', '....']);
+    final changed = image(['.#.#', '....', '....', '....', '#...']);
+    final diff = GoldenDiff.between(changed, golden, width: 4);
+    expect(diff.share, 3 / 20);
+    expect(diff.where, 'y 0-0 x 1-3 (2px); y 4-4 x 0-0 (1px)');
   });
 }

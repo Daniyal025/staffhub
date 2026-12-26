@@ -4,117 +4,118 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// The share of pixels a golden may differ by and still pass: anti-aliasing
-/// differs a little between Windows, where goldens are made, and CI's Linux.
-const goldenTolerance = 0.005;
+/// The share of pixels a golden may differ by and still pass. Icons and
+/// rounded corners are smoothed a little differently on Windows, where goldens
+/// are made, and on CI's Linux.
+const goldenTolerance = 0.001;
 
-/// How far apart two renders of the same size are, by the largest difference
-/// in any one colour channel of each pixel.
+/// The most a colour channel, out of 255, may differ and count as the same.
+const _sameColour = 8;
+
+/// Where two renders of the same size differ to the eye.
+///
+/// Windows and Linux put a line of text on a different pixel row when it falls
+/// between two, so a pixel counts only when the other render has nothing like
+/// it there or one row above or below.
 @immutable
 class GoldenDiff {
-  const new _(this._sizes);
+  const new _(this._differs, this._width);
 
-  /// Compares two RGBA buffers of the same length.
-  factory between(Uint8List test, Uint8List golden) {
-    final sizes = List.filled(256, 0);
-    for (var i = 0; i < test.length; i += 4) {
-      var largest = 0;
-      for (var channel = i; channel < i + 4; channel++) {
-        largest = max(largest, (test[channel] - golden[channel]).abs());
+  /// Compares two RGBA buffers of the same length, [width] pixels wide.
+  factory between(Uint8List test, Uint8List golden, {required int width}) =>
+      GoldenDiff._([
+        for (var pixel = 0; pixel < test.length ~/ 4; pixel++)
+          !_hasLike(test, golden, pixel, width) ||
+              !_hasLike(golden, test, pixel, width),
+      ], width);
+
+  final List<bool> _differs;
+  final int _width;
+
+  /// How many pixels differ.
+  int get count => _differs.where((differs) => differs).length;
+
+  /// The share of pixels that differ, from 0 to 1.
+  double get share => count / _differs.length;
+
+  /// Each run of rows that differs, with the columns it spans and its pixels.
+  String get where {
+    final runs = <String>[];
+    final columns = <int>[];
+    var top = 0;
+    final height = _differs.length ~/ _width;
+    for (var y = 0; y <= height; y++) {
+      final row = [
+        for (var x = 0; y < height && x < _width; x++)
+          if (_differs[y * _width + x]) x,
+      ];
+      if (row.isNotEmpty) {
+        if (columns.isEmpty) top = y;
+        columns.addAll(row);
+      } else if (columns.isNotEmpty) {
+        runs.add(
+          'y $top-${y - 1} x ${columns.reduce(min)}-${columns.reduce(max)} '
+          '(${columns.length}px)',
+        );
+        columns.clear();
       }
-      sizes[largest]++;
     }
-    return GoldenDiff._(sizes);
+    return runs.join('; ');
   }
 
-  /// How many pixels differ by each amount, 0 to 255.
-  final List<int> _sizes;
-
-  int get _total => _sizes.fold(0, (sum, count) => sum + count);
-
-  /// How many pixels differ by more than [levels].
-  int over(int levels) =>
-      _sizes.skip(levels + 1).fold(0, (sum, count) => sum + count);
-
-  /// The share of pixels that differ by more than [levels].
-  double shareOver(int levels) => over(levels) / _total;
-
-  @override
-  String toString() => [
-    for (final levels in const [0, 2, 8, 16, 32, 64, 128])
-      '${over(levels)}px by more than $levels',
-  ].join(', ');
-}
-
-/// Where two renders [width] pixels wide clearly differ: each run of rows,
-/// with the columns it spans and how many pixels it holds.
-String goldenDiffRows(Uint8List test, Uint8List golden, int width) {
-  final runs = <String>[];
-  var top = -1;
-  var left = width;
-  var right = -1;
-  var count = 0;
-  final height = test.length ~/ 4 ~/ width;
-  for (var y = 0; y <= height; y++) {
-    var inRow = 0;
-    for (var x = 0; y < height && x < width; x++) {
-      final i = (y * width + x) * 4;
-      final differs = [
-        for (var c = i; c < i + 4; c++) (test[c] - golden[c]).abs(),
-      ].any((by) => by > 16);
-      if (!differs) continue;
-      inRow++;
-      left = min(left, x);
-      right = max(right, x);
+  /// Whether [b] has a pixel like [a]'s [pixel] there or a row away.
+  static bool _hasLike(Uint8List a, Uint8List b, int pixel, int width) {
+    for (final near in [pixel, pixel - width, pixel + width]) {
+      if (near < 0 || near * 4 >= b.length) continue;
+      var alike = true;
+      for (var channel = 0; channel < 4 && alike; channel++) {
+        final by = a[pixel * 4 + channel] - b[near * 4 + channel];
+        alike = by.abs() <= _sameColour;
+      }
+      if (alike) return true;
     }
-    if (inRow > 0) {
-      if (top < 0) top = y;
-      count += inRow;
-    } else if (top >= 0) {
-      runs.add('y $top-${y - 1} x $left-$right (${count}px)');
-      top = -1;
-      left = width;
-      right = -1;
-      count = 0;
-    }
+    return false;
   }
-  return runs.join('; ');
 }
 
-Future<(Uint8List, int)> _rgba(Uint8List png) async {
-  final codec = await ui.instantiateImageCodec(png);
-  final image = (await codec.getNextFrame()).image;
-  codec.dispose();
-  final width = image.width;
-  final bytes = await image.toByteData();
-  image.dispose();
-  return (bytes!.buffer.asUint8List(), width);
-}
-
-/// A [LocalFileComparator] that passes up to [goldenTolerance] of changed
-/// pixels.
+/// A [LocalFileComparator] that passes when no more than [goldenTolerance] of
+/// the pixels differ, as [GoldenDiff] sees it.
 class TolerantGoldenComparator extends LocalFileComparator {
   new(super.testFile);
 
   @override
   Future<bool> compare(Uint8List imageBytes, Uri golden) async {
     final goldenBytes = Uint8List.fromList(await getGoldenBytes(golden));
+    final test = await _decode(imageBytes);
+    final master = await _decode(goldenBytes);
+    var seen = '';
+    if (test.width == master.width && test.rgba.length == master.rgba.length) {
+      final diff = GoldenDiff.between(
+        test.rgba,
+        master.rgba,
+        width: test.width,
+      );
+      if (diff.share <= goldenTolerance) return true;
+      seen =
+          '\nTo the eye, ${diff.count}px '
+          '(${(diff.share * 100).toStringAsFixed(2)}%) differ: ${diff.where}.';
+    }
     final result = await GoldenFileComparator.compareLists(
       imageBytes,
       goldenBytes,
     );
-    if (result.passed || result.diffPercent <= goldenTolerance) {
-      result.dispose();
-      return true;
-    }
     final error = await generateFailureOutput(result, golden, basedir);
     result.dispose();
-    final (test, width) = await _rgba(imageBytes);
-    final (master, _) = await _rgba(goldenBytes);
-    final sizes = test.length == master.length
-        ? '\nOut of 255: ${GoldenDiff.between(test, master)}.'
-              '\nClearly different at ${goldenDiffRows(test, master, width)}.'
-        : '';
-    throw FlutterError('$error$sizes');
+    throw FlutterError('$error$seen');
   }
+}
+
+Future<({Uint8List rgba, int width})> _decode(Uint8List png) async {
+  final codec = await ui.instantiateImageCodec(png);
+  final image = (await codec.getNextFrame()).image;
+  codec.dispose();
+  final width = image.width;
+  final bytes = await image.toByteData();
+  image.dispose();
+  return (rgba: bytes!.buffer.asUint8List(), width: width);
 }

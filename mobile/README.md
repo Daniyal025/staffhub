@@ -51,6 +51,7 @@ In the browser build the refresh token is kept in browser storage, which is weak
 flutter build appbundle --release --dart-define-from-file=config/release.json --obfuscate --split-debug-info=build/symbols/1.0.0+1
 ```
 
+- Release builds need **Java 21**: Android's lint fails on 17. Point Flutter at one with `flutter config --jdk-dir <folder>`.
 - Without `android/key.properties` a release build is **unsigned**, so `flutter run --release` can't install it. Use `--profile` to try speed on a phone.
 - The **Android release** workflow builds signed releases from version tags (`v1.0.0`) and publishes them on GitHub. The steps are in the [runbook](../docs/deploy/runbook.md), and the store's forms in `docs/play/`.
 - The app on Google Play and the APK on GitHub are signed with different keys, so neither can update the other. Remove one before installing the other.

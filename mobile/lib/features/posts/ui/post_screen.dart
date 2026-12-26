@@ -7,6 +7,7 @@ import 'package:staffhub_mobile/core/clock/clock.dart';
 import 'package:staffhub_mobile/core/config/app_config.dart';
 import 'package:staffhub_mobile/core/formatting/dates.dart';
 import 'package:staffhub_mobile/core/l10n/failure_message.dart';
+import 'package:staffhub_mobile/core/models/user_summary.dart';
 import 'package:staffhub_mobile/core/theme/staffhub_tokens.dart';
 import 'package:staffhub_mobile/core/widgets/async_body.dart';
 import 'package:staffhub_mobile/core/widgets/media_url.dart';
@@ -57,7 +58,6 @@ class _PostContent extends ConsumerWidget {
       post.coverUrl,
       ref.watch(appConfigProvider).apiUrl,
     );
-    final author = post.author;
     return SingleChildScrollView(
       padding: EdgeInsets.all(tokens.gutterNarrow),
       child: Center(
@@ -72,31 +72,9 @@ class _PostContent extends ConsumerWidget {
                 child: Text(post.title, style: text.headlineSmall),
               ),
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  PersonAvatar(
-                    fullName: author.fullName,
-                    avatarUrl: author.avatarUrl,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(author.fullName, style: text.titleSmall),
-                        Text(
-                          [
-                            ?author.jobTitle,
-                            formatPostDate(post.publishedAt, now, l10n),
-                          ].join(', '),
-                          style: text.bodySmall?.copyWith(
-                            color: tokens.inkMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+              _Byline(
+                author: post.author,
+                published: formatPostDate(post.publishedAt, now, l10n),
               ),
               if (cover != null) ...[
                 const SizedBox(height: 16),
@@ -180,6 +158,37 @@ class _AcknowledgeBar extends ConsumerWidget {
                 ),
         ),
       ),
+    );
+  }
+}
+
+/// Who wrote the post and when; just when once the author is gone.
+class _Byline extends StatelessWidget {
+  const new({required this.author, required this.published});
+
+  final UserSummary? author;
+  final String published;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final muted = text.bodySmall?.copyWith(color: context.tokens.inkMuted);
+    final author = this.author;
+    if (author == null) return Text(published, style: muted);
+    return Row(
+      children: [
+        PersonAvatar(fullName: author.fullName, avatarUrl: author.avatarUrl),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(author.fullName, style: text.titleSmall),
+              Text([?author.jobTitle, published].join(', '), style: muted),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:staffhub_mobile/core/json.dart';
 
 enum UserRole {
   employee,
@@ -34,7 +35,7 @@ class PublicUser {
     fullName: json['fullName']! as String,
     role: UserRole.parse(json['role']),
     departmentId: json['departmentId'] as String?,
-    jobTitle: json['jobTitle'] as String?,
+    jobTitle: nonEmpty(json['jobTitle'] as String?),
     avatarUrl: json['avatarUrl'] as String?,
   );
 

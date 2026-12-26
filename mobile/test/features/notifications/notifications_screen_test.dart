@@ -2,8 +2,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:staffhub_mobile/app/routes.dart';
 import 'package:staffhub_mobile/features/auth/auth_controller.dart';
 
+import '../../support/contracts.dart';
 import '../../support/fake_adapter.dart';
 import '../../support/fake_auth.dart';
+import '../../support/layout.dart';
 import '../../support/posts.dart';
 import '../../support/signed_in_api.dart';
 import '../../support/test_app.dart';
@@ -13,11 +15,12 @@ Map<String, Object?> note(
   String? link,
   String title = 'A notification',
   String? readAt,
+  String? body = 'Something happened.',
 }) => {
   'id': id,
   'type': 'announcement.published',
   'title': title,
-  'body': 'Something happened.',
+  'body': body,
   'link': link,
   'readAt': readAt,
   'createdAt': '2026-12-07T13:56:00.000Z',
@@ -25,6 +28,7 @@ Map<String, Object?> note(
 
 void main() {
   late FakeAdapter adapter;
+  final leaveId = contract('leave-request')['id']! as String;
 
   Future<void> openNotifications(
     WidgetTester tester,
@@ -80,14 +84,33 @@ void main() {
     );
   });
 
+  testWidgets('tapping a leave-decision notification opens that request', (
+    tester,
+  ) async {
+    await openNotifications(tester, [
+      note('n3', link: '/leave/requests/$leaveId', title: 'Leave approved'),
+    ]);
+    adapter
+      ..reply('POST /api/v1/notifications/n3/read', 204)
+      ..reply(
+        'GET /api/v1/leave/requests/$leaveId',
+        200,
+        contract('leave-request'),
+      );
+    await tester.tap(find.text('Leave approved'));
+    await tester.pumpAndSettle();
+    expect(locationOf(tester), Routes.leaveRequestPath(leaveId));
+    expect(find.text('Visiting relatives'), findsOneWidget);
+  });
+
   testWidgets('a notification with no app page points to the portal', (
     tester,
   ) async {
     await openNotifications(tester, [
-      note('n2', link: '/leave/requests/r1', title: 'Leave approved'),
+      note('n2', link: '/documents/d1', title: 'New policy'),
     ]);
     adapter.reply('POST /api/v1/notifications/n2/read', 204);
-    await tester.tap(find.text('Leave approved'));
+    await tester.tap(find.text('New policy'));
     await tester.pump();
     expect(find.text('Open this on the web portal for now.'), findsOneWidget);
     expect(locationOf(tester), Routes.notifications);
@@ -109,7 +132,8 @@ void main() {
   testWidgets('a failed mark-read puts the unread dot back', (tester) async {
     final semantics = tester.ensureSemantics();
     await openNotifications(tester, [
-      note('n3', link: '/leave/requests/r1', title: 'Leave approved'),
+      // A link with no app page, so the list stays on screen.
+      note('n3', link: '/documents/d1', title: 'Leave approved'),
     ]);
     adapter.reply(
       'POST /api/v1/notifications/n3/read',
@@ -125,5 +149,33 @@ void main() {
   testWidgets('nothing left says so', (tester) async {
     await openNotifications(tester, []);
     expect(find.text("You're all caught up."), findsOneWidget);
+  });
+
+  testWidgets('a notification with an empty body shows only its title and '
+      'time', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await openNotifications(tester, [
+      note(
+        'n1',
+        title: 'Quiet one',
+        body: '',
+        readAt: '2026-12-07T14:00:00.000Z',
+      ),
+    ]);
+    expect(
+      find.bySemanticsLabel(RegExp(r'^Quiet one\n[^\n]+$')),
+      findsOneWidget,
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('at text scale 2.0 on a 640x360 landscape screen the '
+      'notifications can be scrolled to the last one', (tester) async {
+    useCrampedLandscape(tester);
+    await openNotifications(tester, [
+      note('n1', title: 'First one'),
+      note('n2', title: 'Last one'),
+    ]);
+    await scrollTo(tester, find.text('Last one'));
   });
 }

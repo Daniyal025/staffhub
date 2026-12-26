@@ -49,3 +49,6 @@ app.*.map.json
 
 # Generated localisations (flutter gen-l10n regenerates them)
 /lib/l10n/gen/
+
+# What a failed golden leaves behind
+/test/goldens/failures/

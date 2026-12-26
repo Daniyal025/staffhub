@@ -33,7 +33,13 @@ class _AppShellState extends ConsumerState<AppShell> {
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(
-      onResume: () => ref.invalidate(unreadCountProvider),
+      onResume: () {
+        ref.invalidate(unreadCountProvider);
+        // One failed load would otherwise hide the logo all session.
+        if (ref.read(organizationProvider).hasError) {
+          ref.invalidate(organizationProvider);
+        }
+      },
     );
   }
 
@@ -56,6 +62,8 @@ class _AppShellState extends ConsumerState<AppShell> {
       (Icons.home_outlined, Icons.home, l10n.navHome),
       (Icons.newspaper_outlined, Icons.newspaper, l10n.navNews),
       (Icons.people_outline, Icons.people, l10n.navDirectory),
+      (Icons.event_available_outlined, Icons.event_available, l10n.navLeave),
+      (Icons.support_agent_outlined, Icons.support_agent, l10n.navHelpdesk),
     ];
     final body = Column(
       children: [
@@ -76,6 +84,9 @@ class _AppShellState extends ConsumerState<AppShell> {
                   selectedIndex: shell.currentIndex,
                   onDestinationSelected: _select,
                   labelType: NavigationRailLabelType.all,
+                  // A short landscape screen with large text cannot fit
+                  // every tab: let the rail scroll rather than overflow.
+                  scrollable: true,
                   destinations: [
                     for (final (icon, selected, label) in destinations)
                       NavigationRailDestination(

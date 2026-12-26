@@ -15,29 +15,50 @@ import 'package:staffhub_mobile/features/auth/ui/workspace_screen.dart';
 import 'package:staffhub_mobile/features/demo/ui/demo_screen.dart';
 import 'package:staffhub_mobile/features/directory/ui/directory_screen.dart';
 import 'package:staffhub_mobile/features/directory/ui/person_screen.dart';
+import 'package:staffhub_mobile/features/helpdesk/ui/helpdesk_screen.dart';
+import 'package:staffhub_mobile/features/helpdesk/ui/new_ticket_screen.dart';
+import 'package:staffhub_mobile/features/helpdesk/ui/ticket_screen.dart';
 import 'package:staffhub_mobile/features/home/ui/home_screen.dart';
+import 'package:staffhub_mobile/features/leave/ui/approvals_screen.dart';
+import 'package:staffhub_mobile/features/leave/ui/leave_request_screen.dart';
+import 'package:staffhub_mobile/features/leave/ui/leave_screen.dart';
+import 'package:staffhub_mobile/features/leave/ui/request_leave_screen.dart';
 import 'package:staffhub_mobile/features/notifications/ui/notifications_screen.dart';
+import 'package:staffhub_mobile/features/posts/ui/new_announcement_screen.dart';
 import 'package:staffhub_mobile/features/posts/ui/news_screen.dart';
 import 'package:staffhub_mobile/features/posts/ui/post_screen.dart';
 import 'package:staffhub_mobile/features/profile/ui/profile_screen.dart';
 
-/// Where [auth] sends someone who asked for [path], or null to stay.
+/// Where [auth] sends someone who asked for [uri], or null to stay.
+///
+/// A signed-in page asked for before the session is known is kept in a
+/// `from` parameter, and opened once signed in.
 Future<String?> redirectFor({
   required AuthState auth,
-  required String path,
+  required Uri uri,
   required Future<RememberedWorkspace?> Function() remembered,
 }) async {
+  final path = uri.path;
   final isPublic = Routes.public.contains(path);
+  final from = switch (uri.queryParameters['from']) {
+    final String from when Routes.isSignedInPath(from) => from,
+    _ => Routes.isSignedInPath(path) ? path : null,
+  };
+  String keeping(String target) => from == null
+      ? target
+      : Uri(path: target, queryParameters: {'from': from}).toString();
   switch (auth) {
     case AuthRestoring() || AuthUnreachable():
-      return path == Routes.start ? null : Routes.start;
+      return path == Routes.start ? null : keeping(Routes.start);
     case AuthSignedOut():
       final hasWorkspace = await remembered() != null;
-      if (path == Routes.login && !hasWorkspace) return Routes.workspace;
+      if (path == Routes.login && !hasWorkspace) {
+        return keeping(Routes.workspace);
+      }
       if (isPublic && path != Routes.start) return null;
-      return hasWorkspace ? Routes.login : Routes.welcome;
+      return keeping(hasWorkspace ? Routes.login : Routes.welcome);
     case AuthSignedIn():
-      return isPublic ? Routes.home : null;
+      return isPublic ? from ?? Routes.home : null;
   }
 }
 
@@ -71,7 +92,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     refreshListenable: authChanges,
     redirect: (context, state) => redirectFor(
       auth: ref.read(authControllerProvider),
-      path: state.uri.path,
+      uri: state.uri,
       remembered: () => ref.read(workspacePrefsProvider).read(),
     ),
     errorPageBuilder: (context, state) => _page(state, const NotFoundScreen()),
@@ -93,6 +114,12 @@ final routerProvider = Provider<GoRouter>((ref) {
                 Routes.news,
                 (_) => const NewsScreen(),
                 routes: [
+                  // Before :postId, which would otherwise take it.
+                  _route(
+                    'new-announcement',
+                    (_) => const NewAnnouncementScreen(),
+                    parent: rootKey,
+                  ),
                   _route(
                     ':postId',
                     (state) =>
@@ -113,6 +140,55 @@ final routerProvider = Provider<GoRouter>((ref) {
                     ':userId',
                     (state) =>
                         PersonScreen(userId: state.pathParameters['userId']!),
+                    parent: rootKey,
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              _route(
+                Routes.leave,
+                (_) => const LeaveScreen(),
+                routes: [
+                  _route(
+                    'new',
+                    (_) => const RequestLeaveScreen(),
+                    parent: rootKey,
+                  ),
+                  _route(
+                    'approvals',
+                    (_) => const ApprovalsScreen(),
+                    parent: rootKey,
+                  ),
+                  _route(
+                    'requests/:requestId',
+                    (state) => LeaveRequestScreen(
+                      requestId: state.pathParameters['requestId']!,
+                    ),
+                    parent: rootKey,
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              _route(
+                Routes.helpdesk,
+                (_) => const HelpdeskScreen(),
+                routes: [
+                  _route(
+                    'new',
+                    (_) => const NewTicketScreen(),
+                    parent: rootKey,
+                  ),
+                  _route(
+                    'tickets/:ticketId',
+                    (state) => TicketScreen(
+                      ticketId: state.pathParameters['ticketId']!,
+                    ),
                     parent: rootKey,
                   ),
                 ],

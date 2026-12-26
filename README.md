@@ -173,13 +173,13 @@ An announcement published now notifies its audience at once. A scheduled one is 
 
 ## Run the mobile app
 
-The Flutter app in `mobile/` covers workspace entry and sign-in, "Try a demo", home, news with acknowledgements, the staff directory, notifications and your profile (appearance, sign out everywhere, delete account). With the API and the portal running, from `mobile/`:
+The Flutter app in `mobile/` covers workspace entry and sign-in, "Try a demo", home, news with acknowledgements, the staff directory, leave (balances, requests with a live working-day count, cancelling, and approvals for approvers), the helpdesk (tickets with attachments, comments, a timeline and ratings, and the admin queue), a quick announcement for admins, notifications that open what they point to, and your profile (appearance, sign out everywhere, delete account). With the API and the portal running, from `mobile/`:
 
 ```powershell
 flutter run -d chrome --web-port 5180 --dart-define=API_URL=http://localhost:4000 --dart-define=PORTAL_URL=http://localhost:5173
 ```
 
-[`mobile/README.md`](mobile/README.md) has the details: the CORS origin to add, running on an Android emulator, and the app's checks.
+[`mobile/README.md`](mobile/README.md) has the details: the CORS origin to add, running on an Android emulator, the on-device acceptance test, the goldens and the app's checks.
 
 ## Tests and checks
 

@@ -14,7 +14,7 @@ void main() {
     expect(feed.total, 17);
     final first = feed.items.first;
     expect(first.kind, PostKind.announcement);
-    expect(first.author.fullName, 'Alex Morgan');
+    expect(first.author?.fullName, 'Alex Morgan');
     expect(first.isPinned, isTrue);
     expect(first.publishedAt, DateTime.utc(2026, 12, 7, 13, 56));
     expect(
@@ -62,5 +62,14 @@ void main() {
       ..reply('GET /api/v1/posts/p1', 200, contract('post-detail'));
     final result = await PostsRepository(fakeDio(adapter)).post('p1');
     expect(result, isA<Ok<PostDetail, Failure>>());
+  });
+
+  test('a feed item with no author decodes', () {
+    final items = contract('posts-feed')['items']! as List<Object?>;
+    final item = PostSummary.fromJson({
+      ...items.first! as Map<String, Object?>,
+      'author': null,
+    });
+    expect(item.author, isNull);
   });
 }

@@ -28,13 +28,23 @@ void main() {
     );
   }
 
-  testWidgets('a phone gets a navigation bar with three tabs', (tester) async {
-    await pumpShell(tester);
-    expect(find.byType(NavigationBar), findsOneWidget);
-    expect(find.byType(NavigationDestination), findsNWidgets(3));
-    expect(find.byType(NavigationRail), findsNothing);
-    expect(find.text('Test Organisation'), findsOneWidget);
-  });
+  testWidgets(
+    'a phone gets a navigation bar with five tabs, the fifth Helpdesk',
+    (tester) async {
+      await pumpShell(tester);
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.byType(NavigationDestination), findsNWidgets(5));
+      String label(int index) => tester
+          .widget<NavigationDestination>(
+            find.byType(NavigationDestination).at(index),
+          )
+          .label;
+      expect(label(3), 'Leave');
+      expect(label(4), 'Helpdesk');
+      expect(find.byType(NavigationRail), findsNothing);
+      expect(find.text('Test Organisation'), findsOneWidget);
+    },
+  );
 
   testWidgets('a wide screen gets a navigation rail', (tester) async {
     await pumpShell(tester, width: 800);
@@ -76,5 +86,33 @@ void main() {
     await tester.tap(find.text('News').last);
     await tester.pumpAndSettle();
     expect(locationOf(tester), '/news');
+  });
+
+  testWidgets('resuming the app reloads a failed organisation', (tester) async {
+    final adapter = FakeAdapter();
+    replySignedInBasics(adapter);
+    var calls = 0;
+    adapter.on('GET /api/v1/organization', (_) {
+      calls++;
+      return calls == 1
+          ? FakeReply(500, body: problem(500, 'INTERNAL'))
+          : FakeReply(200, body: contract('organization'));
+    });
+    await pumpStaffHub(
+      tester,
+      auth: const AuthSignedIn(samSession),
+      adapter: adapter,
+    );
+    expect(find.text('Test Organisation'), findsNothing);
+    [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ].forEach(tester.binding.handleAppLifecycleStateChanged);
+    await tester.pumpAndSettle();
+    expect(find.text('Test Organisation'), findsOneWidget);
   });
 }

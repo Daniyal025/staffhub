@@ -5,6 +5,7 @@ import 'package:staffhub_mobile/features/auth/auth_controller.dart';
 
 import '../../support/fake_adapter.dart';
 import '../../support/fake_auth.dart';
+import '../../support/layout.dart';
 import '../../support/posts.dart';
 import '../../support/signed_in_api.dart';
 import '../../support/test_app.dart';
@@ -99,7 +100,7 @@ void main() {
         ),
       },
     );
-    final list = find.byType(Scrollable).last;
+    final list = mainList();
     await tester.scrollUntilVisible(
       find.text('Post 20'),
       300,
@@ -139,5 +140,22 @@ void main() {
     await tester.tap(find.text('Clear the search'));
     await tester.pumpAndSettle();
     expect(find.text('Post 1'), findsOneWidget);
+  });
+
+  testWidgets('the news search stops at 100 characters', (tester) async {
+    await openNews(tester, onePage);
+    final field = find.widgetWithText(TextField, 'Search posts');
+    await tester.enterText(field, 'a' * 120);
+    await tester.pump();
+    expect(tester.widget<TextField>(field).controller!.text.length, 100);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('at text scale 2.0 on a 640x360 landscape screen the news list '
+      'can be scrolled to its last item', (tester) async {
+    useCrampedLandscape(tester);
+    await openNews(tester, onePage);
+    await scrollTo(tester, find.text('Post 2'));
   });
 }

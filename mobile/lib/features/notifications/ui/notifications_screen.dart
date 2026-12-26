@@ -9,6 +9,7 @@ import 'package:staffhub_mobile/core/l10n/failure_message.dart';
 import 'package:staffhub_mobile/core/result/failure.dart';
 import 'package:staffhub_mobile/core/theme/staffhub_tokens.dart';
 import 'package:staffhub_mobile/core/widgets/async_body.dart';
+import 'package:staffhub_mobile/core/widgets/headered_list.dart';
 import 'package:staffhub_mobile/features/notifications/models/app_notification.dart';
 import 'package:staffhub_mobile/features/notifications/notification_links.dart';
 import 'package:staffhub_mobile/features/notifications/notifications_notifier.dart';
@@ -37,16 +38,14 @@ class NotificationsScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          SwitchListTile(
-            title: Text(l10n.notificationsUnreadOnly),
-            value: unreadOnly,
-            onChanged: (value) =>
-                ref.read(unreadOnlyProvider.notifier).unreadOnly = value,
-          ),
-          Expanded(child: _List(unreadOnly: unreadOnly)),
-        ],
+      body: _List(
+        unreadOnly: unreadOnly,
+        header: SwitchListTile(
+          title: Text(l10n.notificationsUnreadOnly),
+          value: unreadOnly,
+          onChanged: (value) =>
+              ref.read(unreadOnlyProvider.notifier).unreadOnly = value,
+        ),
       ),
     );
   }
@@ -64,15 +63,17 @@ void _snack(BuildContext context, String text) {
 }
 
 class _List extends ConsumerWidget {
-  const new({required this.unreadOnly});
+  const new({required this.unreadOnly, required this.header});
 
   final bool unreadOnly;
+  final Widget header;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final provider = notificationsProvider(unreadOnly);
-    return AsyncBody<NotificationsState>(
+    return HeaderedList<NotificationsState>(
+      header: header,
       value: ref.watch(provider),
       onRetry: () => ref.invalidate(provider),
       isEmpty: (state) => state.items.isEmpty,
@@ -82,24 +83,12 @@ class _List extends ConsumerWidget {
           child: Text(l10n.notificationsEmpty, textAlign: TextAlign.center),
         ),
       ),
-      data: (state) => RefreshIndicator(
-        onRefresh: () => ref.read(provider.notifier).refresh(),
-        child: NotificationListener<ScrollNotification>(
-          onNotification: (note) {
-            if (note.metrics.extentAfter < 400) {
-              unawaited(ref.read(provider.notifier).loadMore());
-            }
-            return false;
-          },
-          child: ListView.builder(
-            physics: const AlwaysScrollableScrollPhysics(),
-            itemCount: state.items.length + 1,
-            itemBuilder: (context, index) => index < state.items.length
-                ? _NotificationTile(state.items[index], unreadOnly: unreadOnly)
-                : _Footer(state: state, unreadOnly: unreadOnly),
-          ),
-        ),
-      ),
+      onRefresh: () => ref.read(provider.notifier).refresh(),
+      onNearEnd: () => unawaited(ref.read(provider.notifier).loadMore()),
+      itemCount: (state) => state.items.length + 1,
+      itemBuilder: (context, state, index) => index < state.items.length
+          ? _NotificationTile(state.items[index], unreadOnly: unreadOnly)
+          : _Footer(state: state, unreadOnly: unreadOnly),
     );
   }
 }

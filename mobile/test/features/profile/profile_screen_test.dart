@@ -192,4 +192,31 @@ void main() {
     expect(find.text('Sam Rivera'), findsOneWidget);
     expect(find.text('Switch to admin view'), findsOneWidget);
   });
+
+  testWidgets('the persona switch button semantics contain no heading', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    const owner = PublicUser(
+      id: '31432d75-855c-476a-a195-cc02b3440fea',
+      email: 'admin@staffhub.test',
+      fullName: 'Alex Morgan',
+      role: UserRole.owner,
+    );
+    await openProfile(
+      tester,
+      session: const Session(
+        user: owner,
+        workspaceSlug: 'demo-ab12cd34',
+        isDemo: true,
+      ),
+    );
+    final button = tester.getSemantics(find.text('Switch to employee view'));
+    expect(button.flagsCollection.isHeader, isFalse);
+    expect(button.label, isNot(contains('Demo')));
+    final heading = tester.getSemantics(find.text('Demo'));
+    expect(heading.flagsCollection.isHeader, isTrue);
+    expect(heading.childrenCount, 0);
+    semantics.dispose();
+  });
 }

@@ -213,6 +213,25 @@ void main() {
     );
   });
 
+  test('a 401 for a request sent before a finished refresh retries with the '
+      'new token without refreshing again', () async {
+    adapter.on('GET /api/v1/dashboard', (o) {
+      if (o.headers['Authorization'] == 'Bearer new') {
+        return const FakeReply(200, body: {'ok': true});
+      }
+      // Another request refreshed while this one was on the wire.
+      sessions.accessToken = 'new';
+      return FakeReply(401, body: problem(401, 'TOKEN_EXPIRED'));
+    });
+    final result = await guard(() => api.get<Object?>('/api/v1/dashboard'));
+    expect(result, isA<Ok<Object?, Failure>>());
+    expect(adapter.count('POST /api/v1/auth/refresh'), 0);
+    expect(
+      adapter.seen('GET /api/v1/dashboard').last.headers['Authorization'],
+      'Bearer new',
+    );
+  });
+
   test('a request already retried is not refreshed again', () async {
     adapter
       ..reply('GET /api/v1/dashboard', 401, problem(401, 'TOKEN_EXPIRED'))
@@ -231,5 +250,26 @@ void main() {
     await api.get<Object?>('/api/v1/organization');
     expect(adapter.requests.single.headers['X-Client-Type'], 'mobile');
     expect(adapter.requests.single.headers['Authorization'], 'Bearer old');
+  });
+
+  test('a file upload that meets an expired token is sent again after the '
+      'refresh', () async {
+    adapter
+      ..on('POST /api/v1/helpdesk/tickets/t1/attachments', byToken)
+      ..reply(
+        'POST /api/v1/auth/refresh',
+        200,
+        sessionBody(access: 'new', refresh: 'refresh-new'),
+      );
+    final result = await guard(
+      () => api.post<Object?>(
+        '/api/v1/helpdesk/tickets/t1/attachments',
+        data: FormData.fromMap({
+          'file': MultipartFile.fromBytes([1, 2, 3], filename: 'a.png'),
+        }),
+      ),
+    );
+    expect(result, isA<Ok<Object?, Failure>>(), reason: '$result');
+    expect(adapter.count('POST /api/v1/helpdesk/tickets/t1/attachments'), 2);
   });
 }

@@ -2,6 +2,7 @@ import 'dart:js_interop';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:staffhub_mobile/features/demo/bot_check/bridge_message.dart';
+import 'package:staffhub_mobile/l10n/gen/app_localizations.dart';
 import 'package:web/web.dart' as web;
 
 /// The origin the app is served from.
@@ -48,15 +49,18 @@ class _BotCheckFrameState extends State<_BotCheckFrame> {
   }
 
   @override
-  Widget build(BuildContext context) => HtmlElementView.fromTagName(
-    tagName: 'iframe',
-    onElementCreated: (element) {
-      (element as web.HTMLIFrameElement)
-        ..src = widget.pageUrl.toString()
-        ..title = 'Bot check'
-        ..style.border = 'none'
-        ..style.width = '100%'
-        ..style.height = '100%';
-    },
-  );
+  Widget build(BuildContext context) {
+    final title = AppLocalizations.of(context).botCheckFrameTitle;
+    return HtmlElementView.fromTagName(
+      tagName: 'iframe',
+      onElementCreated: (element) {
+        (element as web.HTMLIFrameElement)
+          ..src = widget.pageUrl.toString()
+          ..title = title
+          ..style.border = 'none'
+          ..style.width = '100%'
+          ..style.height = '100%';
+      },
+    );
+  }
 }

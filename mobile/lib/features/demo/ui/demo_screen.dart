@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,6 +13,9 @@ import 'package:staffhub_mobile/features/demo/bot_check/bot_check_view.dart';
 import 'package:staffhub_mobile/features/demo/bot_check/bridge_message.dart';
 import 'package:staffhub_mobile/features/demo/ui/demo_notifier.dart';
 import 'package:staffhub_mobile/l10n/gen/app_localizations.dart';
+
+/// The least height the bot check needs to show its challenge.
+const minBotCheckHeight = 320.0;
 
 /// Starts a demo workspace behind the bot check.
 class DemoScreen extends ConsumerWidget {
@@ -28,14 +32,19 @@ class DemoScreen extends ConsumerWidget {
         title: Text(l10n.actionTryDemo),
       ),
       body: SafeArea(
-        child: Padding(
-          padding: EdgeInsets.all(context.tokens.spacePanel),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+        // The intro scrolls away, so a short screen or large text still
+        // leaves the bot check its full height.
+        child: LayoutBuilder(
+          builder: (context, constraints) => ListView(
+            padding: EdgeInsets.all(context.tokens.spacePanel),
             children: [
               Text(l10n.demoIntro),
               const SizedBox(height: 16),
-              Expanded(
+              SizedBox(
+                height: math.max(
+                  constraints.maxHeight - 2 * context.tokens.spacePanel,
+                  minBotCheckHeight,
+                ),
                 child: switch (state) {
                   DemoState(creating: true) => _Creating(l10n.demoCreating),
                   _ when failure != null => ErrorPanel(

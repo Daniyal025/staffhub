@@ -53,4 +53,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(locationOf(tester), '/home');
   });
+
+  testWidgets('a signed-out reload of /news/p1 lands on /news/p1 after '
+      'restore', (tester) async {
+    final auth = await pumpStaffHub(tester, auth: const AuthRestoring());
+    routerOf(tester).go('/news/p1');
+    // The start screen spins until the session is known: pump, don't settle.
+    await tester.pump();
+    expect(routerOf(tester).state.uri.toString(), '/start?from=%2Fnews%2Fp1');
+    auth.set(const AuthSignedIn(samSession));
+    await tester.pumpAndSettle();
+    expect(locationOf(tester), '/news/p1');
+  });
+
+  testWidgets('an unknown from is ignored', (tester) async {
+    final auth = await pumpStaffHub(tester, auth: const AuthRestoring());
+    routerOf(tester).go('/start?from=https%3A%2F%2Fevil.test%2F');
+    await tester.pump();
+    auth.set(const AuthSignedIn(samSession));
+    await tester.pumpAndSettle();
+    expect(locationOf(tester), '/home');
+  });
 }

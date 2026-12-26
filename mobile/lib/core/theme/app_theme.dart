@@ -51,6 +51,12 @@ ThemeData buildTheme(StaffHubTokens tokens, Brightness brightness) {
       shape: panel,
     ),
     dividerTheme: DividerThemeData(color: tokens.line, space: 1),
+    // The scheme's outline is the line token, the same as an off track, so
+    // an enabled off switch takes the muted ink for its thumb and outline.
+    switchTheme: SwitchThemeData(
+      thumbColor: _offEnabled(tokens.inkMuted),
+      trackOutlineColor: _offEnabled(tokens.inkMuted),
+    ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         shape: control,
@@ -102,3 +108,13 @@ ThemeData buildTheme(StaffHubTokens tokens, Brightness brightness) {
     ),
   );
 }
+
+/// [color] for an enabled control that is off; the defaults otherwise.
+WidgetStateProperty<Color?> _offEnabled(Color color) =>
+    WidgetStateProperty.resolveWith(
+      (states) =>
+          states.contains(WidgetState.selected) ||
+              states.contains(WidgetState.disabled)
+          ? null
+          : color,
+    );

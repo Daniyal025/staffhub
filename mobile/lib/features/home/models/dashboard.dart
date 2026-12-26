@@ -1,49 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:staffhub_mobile/core/json.dart';
+import 'package:staffhub_mobile/features/leave/models/leave.dart';
 import 'package:staffhub_mobile/features/posts/models/post.dart';
-
-@immutable
-class LeaveTypeRef {
-  const new({
-    required this.id,
-    required this.name,
-    required this.colour,
-    required this.tracksBalance,
-  });
-
-  factory fromJson(Json json) => LeaveTypeRef(
-    id: json['id']! as String,
-    name: json['name']! as String,
-    colour: json['colour'] as String?,
-    tracksBalance: json['tracksBalance'] as bool? ?? true,
-  );
-
-  final String id;
-  final String name;
-
-  /// A `#RRGGBB` colour, when the type has one.
-  final String? colour;
-  final bool tracksBalance;
-}
-
-@immutable
-class LeaveBalanceSummary {
-  const new({
-    required this.leaveType,
-    required this.entitled,
-    required this.available,
-  });
-
-  factory fromJson(Json json) => LeaveBalanceSummary(
-    leaveType: LeaveTypeRef.fromJson(jsonMap(json, 'leaveType')),
-    entitled: json['entitled']! as num,
-    available: json['available']! as num,
-  );
-
-  final LeaveTypeRef leaveType;
-  final num entitled;
-  final num available;
-}
 
 @immutable
 class TicketCounts {
@@ -111,11 +69,7 @@ class Dashboard {
   });
 
   factory fromJson(Json json) => Dashboard(
-    leaveBalances: jsonList(
-      json,
-      'leaveBalances',
-      LeaveBalanceSummary.fromJson,
-    ),
+    leaveBalances: jsonList(json, 'leaveBalances', LeaveBalance.fromJson),
     tickets: TicketCounts.fromJson(jsonMap(json, 'tickets')),
     pinnedPosts: jsonList(json, 'pinnedPosts', PinnedPost.fromJson),
     upcomingHolidays: jsonList(json, 'upcomingHolidays', Holiday.fromJson),
@@ -123,7 +77,7 @@ class Dashboard {
     unreadNotifications: json['unreadNotifications']! as int,
   );
 
-  final List<LeaveBalanceSummary> leaveBalances;
+  final List<LeaveBalance> leaveBalances;
   final TicketCounts tickets;
   final List<PinnedPost> pinnedPosts;
   final List<Holiday> upcomingHolidays;

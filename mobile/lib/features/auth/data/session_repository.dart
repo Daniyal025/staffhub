@@ -12,6 +12,9 @@ import 'package:staffhub_mobile/features/auth/data/auth_api.dart';
 import 'package:staffhub_mobile/features/auth/models/public_user.dart';
 import 'package:staffhub_mobile/features/auth/models/session.dart';
 
+/// How long to wait after a REFRESH_RACE before reading the token again.
+const refreshRaceWait = Duration(milliseconds: 400);
+
 /// Owns the tokens: the only place they are stored, refreshed or cleared.
 class SessionRepository {
   new({
@@ -25,7 +28,7 @@ class SessionRepository {
   final TokenStore _tokens;
   final WorkspacePrefs _workspaces;
   final DemoSessionStore _demo;
-  Future<Result<String, Failure>>? _refreshing;
+  Future<Result<AuthBody, Failure>>? _refreshing;
 
   /// The current access token, held in memory only.
   String? accessToken;
@@ -64,7 +67,7 @@ class SessionRepository {
       await clearLocal();
       return const Ok(null);
     }
-    final result = await _refresh();
+    final result = await _sharedRefresh();
     switch (result) {
       case Ok(:final value):
         return Ok(
@@ -80,15 +83,15 @@ class SessionRepository {
   }
 
   /// A fresh access token. Concurrent callers share one refresh.
-  Future<Result<String, Failure>> refreshAccessToken() =>
-      _refreshing ??= _refresh()
-          .then<Result<String, Failure>>(
-            (result) => switch (result) {
-              Ok(:final value) => Ok(value.tokens.accessToken),
-              Err(:final failure) => Err(failure),
-            },
-          )
-          .whenComplete(() => _refreshing = null);
+  Future<Result<String, Failure>> refreshAccessToken() async =>
+      switch (await _sharedRefresh()) {
+        Ok(:final value) => Ok(value.tokens.accessToken),
+        Err(:final failure) => Err(failure),
+      };
+
+  /// One refresh at a time: restore and the interceptor share it.
+  Future<Result<AuthBody, Failure>> _sharedRefresh() =>
+      _refreshing ??= _refresh().whenComplete(() => _refreshing = null);
 
   /// Keeps a session the API started some other way (a demo, a persona).
   Future<Session> adoptSession({
@@ -102,11 +105,12 @@ class SessionRepository {
     return Session(user: user, workspaceSlug: workspaceSlug, isDemo: isDemo);
   }
 
-  /// Ends this device's session: tells the API if it can, always forgets.
+  /// Ends this device's session: forgets it at once, then tells the API in
+  /// the background if it can.
   Future<void> signOut() async {
     final token = await _tokens.readRefreshToken();
-    if (token != null) await guard(() => _api.logout(token));
     await clearLocal();
+    if (token != null) unawaited(guard(() => _api.logout(token)));
   }
 
   /// Forgets the tokens and the demo slug, keeping the remembered workspace.
@@ -127,6 +131,8 @@ class SessionRepository {
         await _keep(value.tokens);
         return result;
       case Err(failure: ApiFailure(code: 'REFRESH_RACE')) when !isRetry:
+        // The competing refresh has not stored its token yet; give it a moment.
+        await Future<void>.delayed(refreshRaceWait);
         return await _refresh(isRetry: true);
       case Err(failure: ApiFailure(:final status, :final code))
           when SessionEndReason.fromCode(code) != null:

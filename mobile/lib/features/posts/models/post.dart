@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:staffhub_mobile/core/json.dart';
+import 'package:staffhub_mobile/core/models/user_summary.dart';
 
 enum PostKind {
   news,
@@ -27,39 +28,6 @@ class DepartmentRef {
   int get hashCode => Object.hash(id, name);
 }
 
-@immutable
-class PostAuthor {
-  const new({
-    required this.id,
-    required this.fullName,
-    this.jobTitle,
-    this.avatarUrl,
-  });
-
-  factory fromJson(Json json) => PostAuthor(
-    id: json['id']! as String,
-    fullName: json['fullName']! as String,
-    jobTitle: json['jobTitle'] as String?,
-    avatarUrl: json['avatarUrl'] as String?,
-  );
-
-  final String id;
-  final String fullName;
-  final String? jobTitle;
-  final String? avatarUrl;
-
-  @override
-  bool operator ==(Object other) =>
-      other is PostAuthor &&
-      other.id == id &&
-      other.fullName == fullName &&
-      other.jobTitle == jobTitle &&
-      other.avatarUrl == avatarUrl;
-
-  @override
-  int get hashCode => Object.hash(id, fullName, jobTitle, avatarUrl);
-}
-
 /// A post as lists show it.
 @immutable
 class PostSummary {
@@ -71,7 +39,7 @@ class PostSummary {
     required this.isPinned,
     required this.requiresAck,
     required this.publishedAt,
-    required this.author,
+    this.author,
     this.coverUrl,
     this.department,
     this.acknowledgedAt,
@@ -90,7 +58,10 @@ class PostSummary {
     isPinned: json['isPinned']! as bool,
     requiresAck: json['requiresAck']! as bool,
     publishedAt: DateTime.parse(json['publishedAt']! as String),
-    author: PostAuthor.fromJson(jsonMap(json, 'author')),
+    author: switch (json['author']) {
+      final Json author => UserSummary.fromJson(author),
+      _ => null,
+    },
     acknowledgedAt: jsonTime(json, 'acknowledgedAt'),
   );
 
@@ -103,7 +74,9 @@ class PostSummary {
   final bool isPinned;
   final bool requiresAck;
   final DateTime publishedAt;
-  final PostAuthor author;
+
+  /// Null once the author's account is gone.
+  final UserSummary? author;
   final DateTime? acknowledgedAt;
 
   /// Whether this person still has to acknowledge it.

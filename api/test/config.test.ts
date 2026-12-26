@@ -112,6 +112,22 @@ describe('loadEnv', () => {
     expect(loadEnv({ ...prod, COOKIE_SECURE: 'false' }).COOKIE_SECURE).toBe(false);
   });
 
+  it('STORAGE_DRIVER=s3 names every missing S3 variable in one error', () => {
+    expect(loadEnv(valid).STORAGE_DRIVER).toBe('local');
+    expect(() => loadEnv({ ...valid, STORAGE_DRIVER: 's3', S3_BUCKET: '' })).toThrow(
+      /S3_ENDPOINT[\s\S]*S3_BUCKET[\s\S]*S3_ACCESS_KEY_ID[\s\S]*S3_SECRET_ACCESS_KEY/,
+    );
+    const env = loadEnv({
+      ...valid,
+      STORAGE_DRIVER: 's3',
+      S3_ENDPOINT: 'https://store.example.com',
+      S3_BUCKET: 'files',
+      S3_ACCESS_KEY_ID: 'id',
+      S3_SECRET_ACCESS_KEY: 'key',
+    });
+    expect(env.S3_REGION).toBe('auto');
+  });
+
   it('names every invalid key in one error', () => {
     expect(() => loadEnv({ JWT_ACCESS_SECRET: 'short' })).toThrow(
       /DATABASE_URL[\s\S]*JWT_ACCESS_SECRET/,

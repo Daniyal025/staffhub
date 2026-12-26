@@ -4,6 +4,17 @@ const booleanString = z
   .enum(['true', 'false', '1', '0'])
   .transform((value) => value === 'true' || value === '1');
 
+/** A setting left empty in a .env file counts as unset. */
+const optional = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (value === '' ? undefined : value), schema.optional());
+
+const S3_SETTINGS = [
+  'S3_ENDPOINT',
+  'S3_BUCKET',
+  'S3_ACCESS_KEY_ID',
+  'S3_SECRET_ACCESS_KEY',
+] as const;
+
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -15,10 +26,7 @@ const envSchema = z
     PLATFORM_DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
     JWT_ACCESS_SECRET: z.string().min(32, 'must be at least 32 characters'),
     /** Signs operator tokens. Unset turns the operator routes off. */
-    OPERATOR_JWT_SECRET: z.preprocess(
-      (value) => (value === '' ? undefined : value),
-      z.string().min(32, 'must be at least 32 characters').optional(),
-    ),
+    OPERATOR_JWT_SECRET: optional(z.string().min(32, 'must be at least 32 characters')),
     OPERATOR_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(1800),
     ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(900),
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(7),
@@ -56,7 +64,14 @@ const envSchema = z
     MAIL_LOG_FULL_TEXT: booleanString.default(false),
     /** Public base URL of this API, used in signed file links. */
     PUBLIC_API_URL: z.url().optional(),
-    /** Directory for locally stored uploads (avatars). */
+    /** Where uploaded files live: a local directory, or an S3-compatible bucket. */
+    STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
+    S3_ENDPOINT: optional(z.url({ protocol: /^https?$/ })),
+    S3_REGION: z.string().min(1).default('auto'),
+    S3_BUCKET: optional(z.string()),
+    S3_ACCESS_KEY_ID: optional(z.string()),
+    S3_SECRET_ACCESS_KEY: optional(z.string()),
+    /** Directory for uploads when STORAGE_DRIVER is local. */
     UPLOADS_DIR: z.string().min(1).default('./uploads'),
     /** Signs short-lived file URLs. */
     FILES_SIGNING_SECRET: z.string().min(32, 'must be at least 32 characters'),
@@ -79,10 +94,18 @@ const envSchema = z
     /** How often scheduled announcements are checked and their audience notified once live. */
     SCHEDULED_POSTS_INTERVAL_MS: z.coerce.number().int().min(10_000).default(60_000),
     /** Cloudflare Turnstile secret for the sign-up and sandbox bot check. */
-    TURNSTILE_SECRET_KEY: z.preprocess(
-      (value) => (value === '' ? undefined : value),
-      z.string().optional(),
-    ),
+    TURNSTILE_SECRET_KEY: optional(z.string()),
+  })
+  .superRefine((env, ctx) => {
+    if (env.STORAGE_DRIVER !== 's3') return;
+    for (const name of S3_SETTINGS) {
+      if (env[name]) continue;
+      ctx.addIssue({
+        code: 'custom',
+        path: [name],
+        message: 'is required when STORAGE_DRIVER is s3',
+      });
+    }
   })
   .refine((env) => env.OPERATOR_JWT_SECRET !== env.JWT_ACCESS_SECRET, {
     path: ['OPERATOR_JWT_SECRET'],

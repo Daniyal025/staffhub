@@ -4,8 +4,8 @@ import { loadEnv } from './config/env';
 import { createDb } from './db/db';
 import { systemClock } from './lib/clock';
 import { createAllowAllBotCheck, createTurnstileBotCheck } from './lib/bot-check';
+import { createStorage } from './lib/create-storage';
 import { createLogger } from './lib/logger';
-import { createLocalStorage } from './lib/local-storage';
 import { createConsoleMailer } from './lib/mailer';
 import { createEmailDispatcher } from './platform/email-dispatcher';
 import { createJobRunner } from './platform/lifecycle/job-runner';
@@ -27,11 +27,7 @@ const botCheck = env.TURNSTILE_SECRET_KEY
   ? createTurnstileBotCheck({ secret: env.TURNSTILE_SECRET_KEY, logger })
   : createAllowAllBotCheck(logger);
 
-const storage = createLocalStorage({
-  dir: env.UPLOADS_DIR,
-  secret: env.FILES_SIGNING_SECRET,
-  publicBaseUrl: env.PUBLIC_API_URL,
-});
+const storage = createStorage(env);
 const app = createApp({
   env,
   db,

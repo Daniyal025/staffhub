@@ -32,10 +32,17 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      # An S3-compatible server, for the storage contract.
+      s3:
+        image: adobe/s3mock:5.2.3
+        ports:
+          - 9090:9090
 
-    # Throwaway values for the CI database only.
+    # Throwaway values for the CI services only.
     env:
       NODE_ENV: test
+      TEST_S3_ENDPOINT: http://localhost:9090
+      TEST_S3_REQUIRED: 'true'
       TEST_MIGRATION_DATABASE_URL: postgres://staffhub:staffhub@localhost:5432/staffhub_test?sslmode=disable
       TEST_DATABASE_URL: postgres://staffhub_app:ci-app-password@localhost:5432/staffhub_test?sslmode=disable
       DATABASE_URL: postgres://staffhub_app:ci-app-password@localhost:5432/staffhub_test?sslmode=disable

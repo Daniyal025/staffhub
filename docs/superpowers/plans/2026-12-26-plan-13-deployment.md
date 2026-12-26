@@ -54,7 +54,7 @@ Known risks, accepted:
 
 ## Global Constraints
 
-- Commits use `git -c user.name=Syed -c user.email=developerdaniyal025@gmail.com commit`. No tool or assistant attribution in commits, PRs, code or docs.
+- Commits use the owner's own git identity. No tool or assistant attribution in commits, PRs, code or docs.
 - No secret is ever committed, printed in a log, or pasted into a chat. The repository is **public**.
 - Accounts, passwords, keys, payments and terms are the owner's to enter. The runbook gives the steps.
 - Hosts sit behind environment variables. No provider name appears in `api/src`, `web/src` or `mobile/lib`, except Cloudflare Turnstile, which is already there, and the privacy page, which must name them.

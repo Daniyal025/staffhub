@@ -167,7 +167,21 @@ heroku run -a <app> -- node dist/cli/create-operator.js --email <your address>
 
 Then sign in at `https://app.<domain>/operator`.
 
-## 8. Limits to watch
+## 8. The Android upload key
+
+Every update on Play must be signed with the same upload key. Make it once, in your own terminal. It asks for a password, so nothing secret is on the command line. Use letters and digits only:
+
+```bash
+keytool -genkeypair -v -keystore upload.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000
+```
+
+- Keep two copies offline, with the password in a password manager. Never put the file in the repository.
+- Accept **Play App Signing** when Play offers it. Google then holds the key that phones check, and can replace a lost upload key.
+- In GitHub, create the environment `mobile-release`. Allow only tags that match `v*`, add yourself as a required reviewer, and add four secrets: `UPLOAD_KEYSTORE_BASE64` (the file, from `base64 -w0 upload.jks`), `UPLOAD_KEYSTORE_PASSWORD`, `UPLOAD_KEY_ALIAS` (`upload`) and `UPLOAD_KEY_PASSWORD`.
+
+To release: raise the version and the build number in `mobile/pubspec.yaml`, merge, then push a tag such as `v1.0.1` on `main`. Never reuse a build number that Play has seen. Download the `.aab` file from the GitHub release and upload it to Play. Keep the `symbols` file: crash reports can't be read without it.
+
+## 9. Limits to watch
 
 Look once a week.
 
@@ -182,7 +196,7 @@ Look once a week.
 
 **No uptime monitor may call `/health` more often than once an hour.** It asks the database, so each call wakes it, and a frequent monitor would use up the month's compute hours. To watch the site more often, request `https://app.<domain>/robots.txt`, which touches neither the API nor the database.
 
-## 9. Moving to another host
+## 10. Moving to another host
 
 No code changes. The repository knows the hosts only in the deploy workflow, `web/wrangler.jsonc`, `web/public/_headers`, this file and the privacy page.
 

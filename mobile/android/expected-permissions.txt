@@ -1,0 +1,9 @@
+# Every permission a release build asks for, plugins' included, and why. A release fails its checks
+# when the build's list differs: see tool/check_permissions.dart. ${applicationId} is the app's id.
+
+# The app talks to the API. Declared in android/app/src/main/AndroidManifest.xml.
+android.permission.INTERNET
+
+# From androidx.core, which Flutter's plugins use. The app defines it and only the app can hold it: it
+# keeps other apps from sending to receivers registered in code. It gives access to nothing.
+${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION

@@ -1,0 +1,6 @@
+{
+  "PRODUCT_NAME": "StaffHub",
+  "APPLICATION_ID": "com.staffhub.mobile",
+  "API_URL": "https://app.example.com",
+  "PORTAL_URL": "https://app.example.com"
+}

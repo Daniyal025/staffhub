@@ -43,6 +43,20 @@ Without the defines the app uses `http://localhost:4000` and `http://localhost:5
 
 In the browser build the refresh token is kept in browser storage, which is weaker than the portal's httpOnly cookie. The phone builds keep it in the platform's secure storage.
 
+## Release builds
+
+`config/release.json` holds the public name, the application id and the addresses. `pubspec.yaml` holds the version and the build number.
+
+```powershell
+flutter build appbundle --release --dart-define-from-file=config/release.json --obfuscate --split-debug-info=build/symbols/1.0.0+1
+```
+
+- Without `android/key.properties` a release build is **unsigned**, so `flutter run --release` can't install it. Use `--profile` to try speed on a phone.
+- The **Android release** workflow builds signed releases from version tags (`v1.0.0`) and publishes them on GitHub. The steps are in the [runbook](../docs/deploy/runbook.md), and the store's forms in `docs/play/`.
+- The app on Google Play and the APK on GitHub are signed with different keys, so neither can update the other. Remove one before installing the other.
+- `dart run tool/check_release.dart --dry-run` lists what still stops a release. `tool/check_permissions.dart` compares the build's permissions with `android/expected-permissions.txt`.
+- The icon is drawn from `tool/icon/icon.svg` by `node mobile/tool/icon/render.mjs` (from the repository root).
+
 ## Generated code
 
 There is no `build_runner` step: models are plain Dart classes with hand-written `fromJson`. The only generated code is the localisation, from `lib/l10n/app_en.arb`:
@@ -55,7 +69,7 @@ flutter gen-l10n
 
 ```powershell
 flutter gen-l10n
-dart format --output=none --set-exit-if-changed lib test integration_test
+dart format --output=none --set-exit-if-changed lib test integration_test tool
 flutter analyze --fatal-infos
 flutter test
 ```

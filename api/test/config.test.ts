@@ -112,6 +112,19 @@ describe('loadEnv', () => {
     expect(loadEnv({ ...prod, COOKIE_SECURE: 'false' }).COOKIE_SECURE).toBe(false);
   });
 
+  it('MAIL_SMTP_URL is optional and must be an SMTP address', () => {
+    expect(loadEnv({ ...valid, MAIL_SMTP_URL: '' }).MAIL_SMTP_URL).toBeUndefined();
+    expect(loadEnv({ ...valid, MAIL_SMTP_URL: 'smtps://u:p@smtp.example.com' }).MAIL_SMTP_URL).toBe(
+      'smtps://u:p@smtp.example.com',
+    );
+    expect(() => loadEnv({ ...valid, MAIL_SMTP_URL: 'https://smtp.example.com' })).toThrow(
+      /MAIL_SMTP_URL/,
+    );
+    expect(() => loadEnv({ ...valid, MAIL_IDEMPOTENCY_HEADER: 'Bad: header' })).toThrow(
+      /MAIL_IDEMPOTENCY_HEADER/,
+    );
+  });
+
   it('STORAGE_DRIVER=s3 names every missing S3 variable in one error', () => {
     expect(loadEnv(valid).STORAGE_DRIVER).toBe('local');
     expect(() => loadEnv({ ...valid, STORAGE_DRIVER: 's3', S3_BUCKET: '' })).toThrow(

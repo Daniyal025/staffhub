@@ -7,6 +7,7 @@ import { createAllowAllBotCheck, createTurnstileBotCheck } from './lib/bot-check
 import { createStorage } from './lib/create-storage';
 import { createLogger } from './lib/logger';
 import { createConsoleMailer } from './lib/mailer';
+import { createSmtpMailer } from './lib/smtp-mailer';
 import { createEmailDispatcher } from './platform/email-dispatcher';
 import { createJobRunner } from './platform/lifecycle/job-runner';
 import { createScheduledAnnouncementJobs } from './platform/scheduled-announcements';
@@ -48,16 +49,17 @@ const server = app.listen(env.PORT, () => {
   logger.info({ port: env.PORT }, 'StaffHub API listening');
 });
 
-// The console mailer is the only transport so far, in every environment; a real one arrives with
-// deployment. Until then a production start says so loudly rather than refusing to run.
-if (env.NODE_ENV === 'production') {
-  logger.warn(
-    'No real mail transport is configured yet: queued mail is written to the log, not delivered',
-  );
-}
+const mailer = env.MAIL_SMTP_URL
+  ? createSmtpMailer({
+      url: env.MAIL_SMTP_URL,
+      from: env.MAIL_FROM,
+      timeoutMs: env.MAIL_SEND_TIMEOUT_MS,
+      idempotencyHeader: env.MAIL_IDEMPOTENCY_HEADER,
+    })
+  : createConsoleMailer(logger, { logFullText: env.MAIL_LOG_FULL_TEXT });
 const dispatcher = createEmailDispatcher({
   platform,
-  mailer: createConsoleMailer(logger, { logFullText: env.MAIL_LOG_FULL_TEXT }),
+  mailer,
   clock: systemClock,
   logger,
   env,
@@ -89,13 +91,14 @@ function shutdown(signal: string): void {
   logger.info({ signal }, 'Shutting down');
   server.close(() => {
     void Promise.all([dispatcher.stop(), lifecycle?.stop(), announcements?.stop()])
+      .then(() => mailer.close?.())
       .then(() => Promise.all([db.close(), platform.close()]))
       .then(() => process.exit(0));
   });
   // A clean-up pass cut off here rolls back the workspace it was on; the next start finishes it.
   // A dispatcher pass can outlast this (up to 20 sends of MAIL_SEND_TIMEOUT_MS each). Cut off
-  // mid-send, its transaction rolls back and those rows stay pending, so a message already handed
-  // to the mailer may go out again: delivery is at least once.
+  // mid-send, its transaction rolls back and those rows stay pending. A message already handed to
+  // the mail server is then sent again with the same id, for the provider to drop.
   setTimeout(() => process.exit(1), 10_000).unref();
 }
 

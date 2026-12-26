@@ -52,6 +52,10 @@ const envSchema = z
     /** Base URL of the web portal, used in emailed links. */
     APP_WEB_URL: z.url().default('http://localhost:5173'),
     MAIL_FROM: z.string().min(1).default('StaffHub <no-reply@staffhub.test>'),
+    /** The mail server, with its login. Unset, mail is written to the log instead. */
+    MAIL_SMTP_URL: optional(z.url({ protocol: /^smtps?$/ })),
+    /** Header in which the mail provider looks for an id, to drop a message it already has. */
+    MAIL_IDEMPOTENCY_HEADER: optional(z.string().regex(/^[A-Za-z0-9-]+$/, 'must be a header name')),
     /** How often the dispatcher sends queued mail. */
     MAIL_DISPATCH_INTERVAL_MS: z.coerce.number().int().positive().default(5000),
     /** How long one send may take before it counts as a failed attempt. */

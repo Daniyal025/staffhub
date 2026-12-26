@@ -99,7 +99,8 @@ export function createEmailDispatcher(deps: {
     const counts: DispatchCounts = { sent: 0, deferred: 0, suppressed: 0, failed: 0, expired: 0 };
     // SKIP LOCKED: a concurrent pass takes other rows (or none) instead of sending these twice.
     // The locks last until commit, and by then a sent row is no longer pending. If the commit
-    // fails, the batch is pending again and goes out again: delivery is at least once.
+    // fails, the batch is pending again and goes out again with the same ids, so a mail provider
+    // that knows them drops the copies.
     await platform.withTransaction(async (tx) => {
       const now = clock.now();
       // created_at breaks ties: rows held to the same moment (the next midnight, after a cap) go
@@ -174,7 +175,7 @@ export function createEmailDispatcher(deps: {
         try {
           await sendWithin(
             mailer,
-            { to: row.to_address, subject: row.subject, text: row.body },
+            { id: row.id, to: row.to_address, subject: row.subject, text: row.body },
             env.MAIL_SEND_TIMEOUT_MS,
           );
         } catch (error) {

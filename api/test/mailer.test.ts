@@ -13,10 +13,14 @@ describe('console mailer', () => {
       },
     });
     const mailer = createConsoleMailer(pino({ level: 'info' }, stream));
-    await mailer.send({ to: 'a@staffhub.test', subject: 'Welcome', text: 'Hello there' });
+    await mailer.send({ id: 'm1', to: 'a@staffhub.test', subject: 'Welcome', text: 'Hello there' });
     expect(lines).toHaveLength(1);
     const entry = JSON.parse(lines[0] ?? '{}') as Record<string, unknown>;
-    expect(entry).toMatchObject({ to: 'a@staffhub.test', subject: 'Welcome', text: 'Hello there' });
+    expect(entry).toMatchObject({
+      to: 'a@staffhub.test',
+      subject: 'Welcome',
+      text: 'Hello there',
+    });
   });
 });
 
@@ -37,7 +41,7 @@ describe('console mailer redaction', () => {
     });
     const mailer = createConsoleMailer(pino({ level: 'info' }, stream), options);
     return {
-      send: () => mailer.send({ to: 'a@staffhub.test', subject: 'Invite', text }),
+      send: () => mailer.send({ id: 'm1', to: 'a@staffhub.test', subject: 'Invite', text }),
       entry: () => JSON.parse(lines[0] ?? '{}') as Record<string, unknown>,
     };
   }
@@ -65,8 +69,8 @@ describe('console mailer redaction', () => {
 describe('CapturingMailer', () => {
   it('records messages and finds the last one per recipient', async () => {
     const mailer = new CapturingMailer();
-    await mailer.send({ to: 'a@x.test', subject: '1', text: 'one' });
-    await mailer.send({ to: 'a@x.test', subject: '2', text: 'two' });
+    await mailer.send({ id: 'm1', to: 'a@x.test', subject: '1', text: 'one' });
+    await mailer.send({ id: 'm1', to: 'a@x.test', subject: '2', text: 'two' });
     expect(mailer.sent).toHaveLength(2);
     expect(mailer.lastTo('a@x.test')?.subject).toBe('2');
     expect(mailer.lastTo('b@x.test')).toBeUndefined();

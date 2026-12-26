@@ -156,7 +156,12 @@ describe('email outbox', () => {
 
     const sent = await deliverQueuedMail(new FixedClock(NOW));
     expect(sent).toEqual([
-      { to: 'new@staffhub.test', subject: "You're invited to StaffHub", text: queued?.body },
+      {
+        id: expect.any(String) as string,
+        to: 'new@staffhub.test',
+        subject: "You're invited to StaffHub",
+        text: queued?.body,
+      },
     ]);
     expect(await outbox()).toEqual([
       { ...queued, status: 'sent', body: null, sent_at: new Date(NOW) },
@@ -563,6 +568,31 @@ describe('email outbox', () => {
       send_after: new Date(new Date(NOW).getTime() + 2 * MINUTE_MS),
     });
     expect(row.last_error).toMatch(/timed out after 50 ms/);
+  });
+
+  it('a pass cut off after sending repeats the same id, so the provider drops the copy', async () => {
+    await queue('sam@staffhub.test', new Date(NOW));
+    const { rows } = await platform.query<{ id: string }>('select id from email_outbox');
+    const mailer = new CapturingMailer();
+    const cutOff: PlatformDb = {
+      ...platform,
+      withTransaction: (fn) =>
+        platform.withTransaction(async (tx) => {
+          await fn(tx);
+          throw new Error('the process was stopped');
+        }),
+    };
+    const first = createEmailDispatcher({
+      platform: cutOff,
+      mailer,
+      clock: new FixedClock(NOW),
+      logger: createLogger(testEnv),
+      env: testEnv,
+    });
+    await expect(first.runOnce()).rejects.toThrow('the process was stopped');
+    await dispatcherWith(mailer).runOnce();
+    expect(mailer.sent.map((mail) => mail.id)).toEqual([rows[0]?.id, rows[0]?.id]);
+    expect((await outbox())[0]?.status).toBe('sent');
   });
 
   it('rows that keep failing do not starve other mail', async () => {

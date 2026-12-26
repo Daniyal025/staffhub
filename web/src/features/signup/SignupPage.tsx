@@ -223,6 +223,13 @@ export function SignupPage() {
           <BotCheck key={bot.key} onToken={bot.onToken} />
           {bot.error ? <p className="text-sm text-danger">{bot.error}</p> : null}
         </div>
+        <p className="text-sm text-ink-muted">
+          Read{' '}
+          <Link to="/privacy" className="font-semibold text-primary underline">
+            how your data is handled
+          </Link>
+          .
+        </p>
         <Button type="submit" disabled={signup.isPending}>
           Create workspace
         </Button>

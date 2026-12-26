@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { api, unwrap } from '@/api/client';
 import { useSession } from '@/app/session';
+import { ContactLink } from '@/components/contact-link';
 import { FormError } from '@/components/form-error';
 import { PageTitle, PublicLayout, panelClasses } from '@/components/layout/public-layout';
 import { Button } from '@/components/ui/button';
@@ -14,7 +15,7 @@ import { Field } from '@/components/ui/label';
 import { PasswordInput } from '@/components/ui/password-input';
 import { ACCOUNT_DELETED } from '@/features/profile/api';
 import { emailField, enteredPasswordField } from '@/lib/validation';
-import { productName } from '@/lib/product';
+import { contactEmail, productName } from '@/lib/product';
 
 const schema = z.object({
   workspace: z
@@ -167,6 +168,11 @@ export function DeleteAccountPage() {
           </Button>
         </form>
       )}
+      {stage.name === 'signIn' && contactEmail ? (
+        <p className="text-sm text-ink-muted">
+          Can't sign in? Write to <ContactLink /> from your work email, and name your workspace.
+        </p>
+      ) : null}
     </PublicLayout>
   );
 }

@@ -51,7 +51,7 @@ class WelcomeScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 12),
                     OutlinedButton(
-                      onPressed: () => unawaited(_createWorkspace(ref)),
+                      onPressed: () => unawaited(_openPortal(ref, '/signup')),
                       child: Text(l10n.actionCreateWorkspace),
                     ),
                     const SizedBox(height: 12),
@@ -60,6 +60,11 @@ class WelcomeScreen extends ConsumerWidget {
                       child: Text(l10n.actionTryDemo),
                     ),
                   ],
+                  const SizedBox(height: 24),
+                  TextButton(
+                    onPressed: () => unawaited(_openPortal(ref, '/privacy')),
+                    child: Text(l10n.actionPrivacy),
+                  ),
                 ],
               ),
             ),
@@ -69,8 +74,8 @@ class WelcomeScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _createWorkspace(WidgetRef ref) async {
+  Future<void> _openPortal(WidgetRef ref, String path) async {
     final portal = ref.read(appConfigProvider).portalUrl;
-    await ref.read(launcherProvider).open(portal.resolve('/signup'));
+    await ref.read(launcherProvider).open(portal.resolve(path));
   }
 }

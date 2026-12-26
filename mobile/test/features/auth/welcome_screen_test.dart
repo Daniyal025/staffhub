@@ -9,7 +9,9 @@ import '../../support/pump_app.dart';
 import '../../support/test_app.dart';
 
 void main() {
-  testWidgets('offers the three ways in, in order', (tester) async {
+  testWidgets('offers the three ways in, in order, then the privacy page', (
+    tester,
+  ) async {
     await pumpApp(
       tester,
       const WelcomeScreen(),
@@ -23,6 +25,7 @@ void main() {
       'Enter your workspace',
       'Create a workspace',
       'Try a demo',
+      'Privacy',
     ]);
     expect(
       find.text("Your organisation's news, people and requests in one place."),

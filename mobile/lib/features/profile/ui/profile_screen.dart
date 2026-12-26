@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:staffhub_mobile/core/config/app_config.dart';
 import 'package:staffhub_mobile/core/l10n/failure_message.dart';
+import 'package:staffhub_mobile/core/platform/launcher.dart';
 import 'package:staffhub_mobile/core/result/failure.dart';
 import 'package:staffhub_mobile/core/storage/theme_prefs.dart';
 import 'package:staffhub_mobile/core/theme/staffhub_tokens.dart';
@@ -241,6 +243,17 @@ class _AccountActions extends ConsumerWidget {
           title: Text(l10n.signOutEverywhere),
           enabled: !busy,
           onTap: () => unawaited(_signOutEverywhere(context, ref)),
+        ),
+        ListTile(
+          leading: const Icon(Icons.privacy_tip_outlined),
+          title: Text(l10n.actionPrivacy),
+          onTap: () => unawaited(
+            ref
+                .read(launcherProvider)
+                .open(
+                  ref.read(appConfigProvider).portalUrl.resolve('/privacy'),
+                ),
+          ),
         ),
         ListTile(
           leading: Icon(Icons.delete_forever_outlined, color: danger),

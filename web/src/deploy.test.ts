@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { z } from 'zod';
 import { checkBuildEnv } from '../build-env';
 
 const web = join(import.meta.dirname, '..');
@@ -137,6 +138,18 @@ describe('deployment settings', () => {
       expect(html.slice(0, html.indexOf('</head>'))).toContain('<script src="/theme.js"></script>');
     },
   );
+
+  it('validation never tries to compile code, which the policy would block and report', async () => {
+    // Schemas are built as their modules load, so the setting must load before all of them.
+    expect(read('src/main.tsx')).toMatch(/^import '\.\/lib\/validation-setup';/);
+    await import('./lib/validation-setup');
+    const compile = vi.fn(() => () => undefined);
+    vi.stubGlobal('Function', compile);
+    const parsed = z.object({ a: z.string() }).safeParse({ a: 'x' });
+    vi.unstubAllGlobals();
+    expect(parsed.success).toBe(true);
+    expect(compile).not.toHaveBeenCalled();
+  });
 
   it.each([
     ['dark', false, 'dark'],

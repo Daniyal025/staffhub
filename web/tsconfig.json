@@ -23,8 +23,10 @@
     "edge",
     "scripts",
     "e2e",
+    "e2e-stack",
     "vite.config.ts",
     "build-env.ts",
-    "playwright.config.ts"
+    "playwright.config.ts",
+    "playwright.stack.config.ts"
   ]
 }

@@ -1,8 +1,14 @@
 import { expect, type Page } from '@playwright/test';
 
+/** Waits until the bot check on the page has passed. A development server shows none. */
+export async function passBotCheck(page: Page): Promise<void> {
+  await expect(page.locator('[name="cf-turnstile-response"]')).not.toHaveValue('');
+}
+
 /** Opens a fresh demo workspace from /try and waits for its home page, as the admin. */
-export async function openDemo(page: Page): Promise<{ slug: string }> {
+export async function openDemo(page: Page, { botCheck = false } = {}): Promise<{ slug: string }> {
   await page.goto('/try');
+  if (botCheck) await passBotCheck(page);
   await page.getByRole('button', { name: 'Open a demo workspace' }).click();
   await page.waitForURL(/\/w\/demo-[^/]+\/home$/, { timeout: 60_000 });
   const slug = /\/w\/([^/]+)\/home$/.exec(new URL(page.url()).pathname)?.[1];

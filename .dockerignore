@@ -1,0 +1,15 @@
+.git
+.github
+.superpowers
+**/.env*
+**/.dev.vars
+**/node_modules
+**/dist
+**/coverage
+**/*.tsbuildinfo
+api/uploads
+api/test
+docs
+mobile
+web/*
+!web/package.json

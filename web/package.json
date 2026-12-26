@@ -9,6 +9,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",
+    "e2e:stack": "playwright test -c playwright.stack.config.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "tokens": "tsx scripts/build-tokens.ts",

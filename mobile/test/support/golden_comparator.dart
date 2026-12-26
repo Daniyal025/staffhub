@@ -9,14 +9,14 @@ import 'package:flutter_test/flutter_test.dart';
 /// are made, and on CI's Linux.
 const goldenTolerance = 0.001;
 
-/// The most a colour channel, out of 255, may differ and count as the same.
+/// How far a colour channel, out of 255, may be out and count as the same.
 const _sameColour = 8;
 
 /// Where two renders of the same size differ to the eye.
 ///
-/// Windows and Linux put a line of text on a different pixel row when it falls
-/// between two, so a pixel counts only when the other render has nothing like
-/// it there or one row above or below.
+/// When a line of text falls between two pixel rows, Windows and Linux snap or
+/// blend its edges differently. So a pixel counts only when its colour is
+/// outside the range the other render shows there and one row either side.
 @immutable
 class GoldenDiff {
   const new _(this._differs, this._width);
@@ -25,8 +25,8 @@ class GoldenDiff {
   factory between(Uint8List test, Uint8List golden, {required int width}) =>
       GoldenDiff._([
         for (var pixel = 0; pixel < test.length ~/ 4; pixel++)
-          !_hasLike(test, golden, pixel, width) ||
-              !_hasLike(golden, test, pixel, width),
+          !_fits(test, golden, pixel, width) ||
+              !_fits(golden, test, pixel, width),
       ], width);
 
   final List<bool> _differs;
@@ -63,18 +63,21 @@ class GoldenDiff {
     return runs.join('; ');
   }
 
-  /// Whether [b] has a pixel like [a]'s [pixel] there or a row away.
-  static bool _hasLike(Uint8List a, Uint8List b, int pixel, int width) {
-    for (final near in [pixel, pixel - width, pixel + width]) {
-      if (near < 0 || near * 4 >= b.length) continue;
-      var alike = true;
-      for (var channel = 0; channel < 4 && alike; channel++) {
-        final by = a[pixel * 4 + channel] - b[near * 4 + channel];
-        alike = by.abs() <= _sameColour;
+  /// Whether [a]'s [pixel] fits what [b] shows there and a row either side:
+  /// each channel within the range those rows span.
+  static bool _fits(Uint8List a, Uint8List b, int pixel, int width) {
+    for (var channel = 0; channel < 4; channel++) {
+      var low = 255;
+      var high = 0;
+      for (final near in [pixel, pixel - width, pixel + width]) {
+        if (near < 0 || near * 4 >= b.length) continue;
+        low = min(low, b[near * 4 + channel]);
+        high = max(high, b[near * 4 + channel]);
       }
-      if (alike) return true;
+      final value = a[pixel * 4 + channel];
+      if (value < low - _sameColour || value > high + _sameColour) return false;
     }
-    return false;
+    return true;
   }
 }
 

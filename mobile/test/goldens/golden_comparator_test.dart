@@ -5,13 +5,14 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/golden_comparator.dart';
 
 /// An RGBA image, one character a pixel: `#` is ink, `+` is ink a rounding
-/// step away, and anything else is paper.
+/// step away, `-` is halfway to paper, and anything else is paper.
 Uint8List image(List<String> rows) => Uint8List.fromList([
   for (final row in rows)
     for (final pixel in row.split(''))
       ...switch (pixel) {
         '#' => [20, 30, 40, 255],
         '+' => [22, 29, 40, 255],
+        '-' => [137, 142, 147, 255],
         _ => [255, 255, 255, 255],
       },
 ]);
@@ -22,6 +23,19 @@ void main() {
     final lower = image(['....', '....', '.##.', '.##.', '....']);
     expect(GoldenDiff.between(lower, golden, width: 4).count, 0);
     expect(GoldenDiff.between(golden, lower, width: 4).count, 0);
+  });
+
+  test('text whose edge rows are blended is the same picture', () {
+    final snapped = image(['....', '.##.', '.##.', '....', '....']);
+    final blended = image(['....', '.--.', '.##.', '.--.', '....']);
+    expect(GoldenDiff.between(blended, snapped, width: 4).count, 0);
+    expect(GoldenDiff.between(snapped, blended, width: 4).count, 0);
+  });
+
+  test('ink that turned halfway to paper counts', () {
+    final ink = image(['###', '###', '###', '###']);
+    final faded = image(['---', '---', '---', '---']);
+    expect(GoldenDiff.between(faded, ink, width: 3).count, 12);
   });
 
   test('a rounding step in colour is the same picture', () {

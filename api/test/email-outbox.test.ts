@@ -833,80 +833,114 @@ describe('email outbox', () => {
     ).rejects.toMatchObject({ code: '23514' });
   });
 
-  it('start runs passes on the interval, never two at once, and stop waits for the pass in flight', async () => {
-    // Counts the dispatcher's transactions (one per pass) and how many are open at once.
-    let passes = 0;
-    let open = 0;
-    let mostOpen = 0;
-    const counting: PlatformDb = {
-      ...platform,
-      async withTransaction(fn) {
-        passes += 1;
-        open += 1;
-        mostOpen = Math.max(mostOpen, open);
-        try {
-          return await platform.withTransaction(fn);
-        } finally {
-          open -= 1;
-        }
-      },
-    };
-    let release: () => void = () => undefined;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const sent: string[] = [];
-    let calls = 0;
-    const gated: Mailer = {
-      async send(message) {
-        calls += 1;
-        await gate;
-        sent.push(message.to);
-      },
-    };
-    const env = { ...testEnv, MAIL_DISPATCH_INTERVAL_MS: 10 };
-    const dispatcher = createEmailDispatcher({
-      platform: counting,
-      mailer: gated,
-      clock: new FixedClock(NOW),
-      logger: createLogger(env),
-      env,
-    });
-
-    dispatcher.start();
-    let passesWhileHeld = 0;
-    try {
-      // Empty passes run on the interval.
-      await waitUntil(() => passes >= 3);
-
-      await queue('first@staffhub.test', new Date(NOW));
-      await waitUntil(() => calls > 0);
-      // Many intervals go by while that pass is held, and no other pass starts beside it.
-      passesWhileHeld = passes;
-      await pause(60);
-      expect(passes).toBe(passesWhileHeld);
-
-      const stopped = dispatcher.stop();
-      let done = false;
-      void stopped.then(() => {
-        done = true;
-      });
-      await pause(30);
-      expect(done).toBe(false);
-      release();
-      await stopped;
-    } finally {
-      release();
-      await dispatcher.stop();
+  describe('between passes', () => {
+    /** A platform whose outbox has no mail due yet. due is when the next mail falls due. */
+    function idlePlatform(due: Date | null) {
+      let passes = 0;
+      const tx = { query: () => Promise.resolve({ rows: [] }) };
+      const stub = {
+        withTransaction: (fn: (queryable: typeof tx) => Promise<unknown>) => {
+          passes += 1;
+          return fn(tx);
+        },
+        query: () => Promise.resolve({ rows: [{ due }] }),
+      } as unknown as PlatformDb;
+      return { stub, passes: () => passes };
     }
-    expect(sent).toEqual(['first@staffhub.test']);
 
-    // Stopped: nothing else is picked up.
-    await queue('second@staffhub.test', new Date(NOW));
-    await pause(50);
-    expect(passes).toBe(passesWhileHeld);
-    expect(calls).toBe(1);
-    expect(mostOpen).toBe(1);
-    expect((await outbox()).map((row) => row.status)).toEqual(['sent', 'pending']);
+    /** How many passes the running dispatcher makes in ms, all of it fake time. */
+    async function passesIn(ms: number, due: Date | null): Promise<number> {
+      jest.useFakeTimers({ now: new Date(NOW) });
+      const { stub, passes } = idlePlatform(due);
+      const dispatcher = createEmailDispatcher({
+        platform: stub,
+        mailer: new CapturingMailer(),
+        clock: { now: () => new Date() },
+        logger: createLogger(testEnv),
+        env: testEnv,
+      });
+      try {
+        dispatcher.start();
+        await jest.advanceTimersByTimeAsync(ms);
+        return passes();
+      } finally {
+        await dispatcher.stop();
+        jest.useRealTimers();
+      }
+    }
+
+    it('a day with no traffic makes at most 25 mail passes', async () => {
+      const passes = await passesIn(24 * HOUR_MS, null);
+      expect(passes).toBeGreaterThanOrEqual(24);
+      expect(passes).toBeLessThanOrEqual(25);
+    });
+
+    it('mail held for tomorrow does not keep the loop awake', async () => {
+      expect(await passesIn(HOUR_MS - 1, new Date(NEXT_MIDNIGHT))).toBe(1);
+    });
+
+    it('mail waiting for a retry goes out when it is due', async () => {
+      const due = new Date(new Date(NOW).getTime() + 2 * MINUTE_MS);
+      expect(await passesIn(2 * MINUTE_MS - 1, due)).toBe(1);
+      expect(await passesIn(2 * MINUTE_MS, due)).toBe(2);
+    });
+
+    it('mail queued by a request goes out within 5 seconds of its response', async () => {
+      // The default gap after a wake is the 5 seconds; a shorter one keeps the test quick.
+      expect(testEnv.MAIL_DISPATCH_INTERVAL_MS).toBe(5000);
+      const env = { ...testEnv, MAIL_DISPATCH_INTERVAL_MS: 50 };
+      const mailer = new CapturingMailer();
+      const clock = new FixedClock(NOW);
+      const dispatcher = dispatcherWith(mailer, clock, env);
+      const { app } = buildTestApp({
+        clock,
+        onWrite: () => {
+          dispatcher.wake();
+        },
+      });
+      const { user: admin } = await createUser(db, { role: 'admin' });
+      dispatcher.start();
+      try {
+        await pause(200);
+        await request(app)
+          .post('/api/v1/admin/users')
+          .set(bearerFor(admin))
+          .send({ email: 'new@staffhub.test', fullName: 'New Person' })
+          .expect(201);
+        await waitUntil(() => mailer.sent.length > 0);
+      } finally {
+        await dispatcher.stop();
+      }
+      expect(mailer.sent.map((mail) => mail.to)).toEqual(['new@staffhub.test']);
+    });
+
+    it('stop waits for the pass in flight', async () => {
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const sent: string[] = [];
+      let calls = 0;
+      const dispatcher = dispatcherWith({
+        async send(message) {
+          calls += 1;
+          await gate;
+          sent.push(message.to);
+        },
+      });
+      await queue('first@staffhub.test', new Date(NOW));
+      dispatcher.start();
+      try {
+        await waitUntil(() => calls > 0);
+        const stopped = dispatcher.stop();
+        expect(await within(stopped, 30)).toBe('still running');
+        release();
+        await stopped;
+      } finally {
+        release();
+        await dispatcher.stop();
+      }
+      expect(sent).toEqual(['first@staffhub.test']);
+    });
   });
 });

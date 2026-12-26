@@ -363,6 +363,30 @@ describe('job runner', () => {
     expect(lines.map((l) => [l.level, l.msg])).toEqual([[DEBUG, 'clean-up pass finished']]);
   });
 
+  it('calls onChanged after a pass that changed something, and only then', async () => {
+    let count: number | Error = 0;
+    const onChanged = jest.fn();
+    const jobs = createJobRunner({
+      clock,
+      logger,
+      intervalMs: HOUR,
+      onChanged,
+      jobs: [
+        {
+          name: 'warn',
+          run: () => (count instanceof Error ? Promise.reject(count) : Promise.resolve(count)),
+        },
+      ],
+    });
+    await jobs.runOnce();
+    count = new Error('boom');
+    await jobs.runOnce();
+    expect(onChanged).not.toHaveBeenCalled();
+    count = 1;
+    await jobs.runOnce();
+    expect(onChanged).toHaveBeenCalledTimes(1);
+  });
+
   it('start runs a pass at once and stop waits for it', async () => {
     let runs = 0;
     const jobs = runner({

@@ -112,6 +112,15 @@ describe('loadEnv', () => {
     expect(loadEnv({ ...prod, COOKIE_SECURE: 'false' }).COOKIE_SECURE).toBe(false);
   });
 
+  it('BACKGROUND_IDLE_INTERVAL_MS defaults to an hour, between a minute and a day', () => {
+    expect(loadEnv(valid).BACKGROUND_IDLE_INTERVAL_MS).toBe(3_600_000);
+    for (const ms of ['59999', '86400001']) {
+      expect(() => loadEnv({ ...valid, BACKGROUND_IDLE_INTERVAL_MS: ms })).toThrow(
+        /BACKGROUND_IDLE_INTERVAL_MS/,
+      );
+    }
+  });
+
   it('MAIL_DAILY_RESERVE must be below MAIL_DAILY_CAP_GLOBAL', () => {
     expect(loadEnv(valid).MAIL_DAILY_RESERVE).toBe(0);
     const caps = { ...valid, MAIL_DAILY_CAP_GLOBAL: '95' };

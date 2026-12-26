@@ -56,7 +56,7 @@ const envSchema = z
     MAIL_SMTP_URL: optional(z.url({ protocol: /^smtps?$/ })),
     /** Header in which the mail provider looks for an id, to drop a message it already has. */
     MAIL_IDEMPOTENCY_HEADER: optional(z.string().regex(/^[A-Za-z0-9-]+$/, 'must be a header name')),
-    /** How often the dispatcher sends queued mail. */
+    /** The soonest gap between two mail passes. A write asks for one; an idle API makes none. */
     MAIL_DISPATCH_INTERVAL_MS: z.coerce.number().int().positive().default(5000),
     /** How long one send may take before it counts as a failed attempt. */
     MAIL_SEND_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
@@ -97,7 +97,14 @@ const envSchema = z
     LIFECYCLE_JOBS_ENABLED: booleanString.default(true),
     /** How often the clean-up jobs run. */
     LIFECYCLE_JOB_INTERVAL_MS: z.coerce.number().int().min(60_000).default(3_600_000),
-    /** How often scheduled announcements are checked and their audience notified once live. */
+    /** The longest the background loops go without looking at the database. */
+    BACKGROUND_IDLE_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .min(60_000)
+      .max(86_400_000)
+      .default(3_600_000),
+    /** The soonest gap between two passes over the scheduled announcements. */
     SCHEDULED_POSTS_INTERVAL_MS: z.coerce.number().int().min(10_000).default(60_000),
     /** Cloudflare Turnstile secret for the sign-up and sandbox bot check. */
     TURNSTILE_SECRET_KEY: optional(z.string()),

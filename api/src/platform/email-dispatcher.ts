@@ -2,6 +2,7 @@ import type { Env } from '../config/env';
 import type { Clock } from '../lib/clock';
 import type { Logger } from '../lib/logger';
 import { redactTokens, type MailMessage, type Mailer } from '../lib/mailer';
+import { createWakeableLoop, type WakeableLoop } from '../lib/wakeable-loop';
 import type { OutboxKind } from '../modules/mail/outbox.repository';
 import type { PlatformDb } from './platform-db';
 
@@ -16,16 +17,12 @@ export interface DispatchCounts {
   expired: number;
 }
 
-export interface EmailDispatcher {
+export interface EmailDispatcher extends WakeableLoop {
   /**
    * Takes the due pending rows, up to BATCH_SIZE, and sends, suppresses, expires or defers each one
    * under the daily caps. Reports what happened to them.
    */
   runOnce(): Promise<DispatchCounts>;
-  /** Runs a pass every MAIL_DISPATCH_INTERVAL_MS. Passes never overlap. */
-  start(): void;
-  /** Stops scheduling passes and waits for the one in flight, if any. */
-  stop(): Promise<void>;
 }
 
 const BATCH_SIZE = 20;
@@ -99,9 +96,6 @@ export function createEmailDispatcher(deps: {
   env: Env;
 }): EmailDispatcher {
   const { platform, mailer, clock, logger, env } = deps;
-  let timer: NodeJS.Timeout | undefined;
-  let inFlight: Promise<void> | undefined;
-  let running = false;
 
   async function runOnce(): Promise<DispatchCounts> {
     const counts: DispatchCounts = { sent: 0, deferred: 0, suppressed: 0, failed: 0, expired: 0 };
@@ -233,40 +227,29 @@ export function createEmailDispatcher(deps: {
     return counts;
   }
 
-  function schedule(): void {
-    timer = setTimeout(tick, env.MAIL_DISPATCH_INTERVAL_MS);
-    timer.unref();
+  /** One pass, then the time the next mail falls due (a retry, or mail held by a cap). */
+  async function pass(): Promise<Date | null> {
+    try {
+      await runOnce();
+      const { rows } = await platform.query<{ due: Date | null }>(
+        `select min(send_after) as due from email_outbox where status = 'pending'`,
+      );
+      return rows[0]?.due ?? null;
+    } catch (error) {
+      // The loop logs what it catches, so only the redacted form may reach it.
+      const { name, message } = redactedError(error);
+      throw Object.assign(new Error(message), { name });
+    }
   }
 
-  function tick(): void {
-    inFlight = runOnce()
-      .then(
-        () => undefined,
-        (error: unknown) => {
-          logger.error({ err: redactedError(error) }, 'Mail dispatch pass failed');
-        },
-      )
-      .finally(() => {
-        inFlight = undefined;
-        if (running) schedule();
-      });
-  }
+  const loop = createWakeableLoop({
+    run: pass,
+    clock,
+    logger,
+    name: 'Mail dispatch',
+    activeMs: env.MAIL_DISPATCH_INTERVAL_MS,
+    idleMs: env.BACKGROUND_IDLE_INTERVAL_MS,
+  });
 
-  return {
-    runOnce,
-
-    start() {
-      if (running) return;
-      running = true;
-      // A pass still finishing from before a stop() schedules the next one itself.
-      if (!inFlight) schedule();
-    },
-
-    async stop() {
-      running = false;
-      clearTimeout(timer);
-      timer = undefined;
-      await inFlight;
-    },
-  };
+  return { runOnce, ...loop };
 }

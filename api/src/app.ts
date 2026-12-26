@@ -11,6 +11,7 @@ import { serializeRequest, type Logger } from './lib/logger';
 import type { FileStorage } from './lib/storage';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { genRequestId } from './middleware/request-id';
+import { onWriteMiddleware } from './middleware/on-write';
 import { createAuditLogRouter } from './modules/audit/audit.routes';
 import { createAuditLogService } from './modules/audit/audit.service';
 import { createAuthRouter } from './modules/auth/auth.routes';
@@ -66,6 +67,8 @@ export interface AppDeps {
   clock: Clock;
   logger: Logger;
   storage: FileStorage;
+  /** Called after every write that did not fail on our side. Wakes the background loops. */
+  onWrite?: () => void;
   /** Extra routes mounted under /api/v1 (used by tests to exercise middleware). */
   extraRouter?: Router;
   /** Public cross-organisation routes (sign-up, sandboxes); built outside request code. */
@@ -94,6 +97,8 @@ export function createApp(deps: AppDeps): Express {
       res.status(503).json({ status: 'degraded', db: 'down' });
     }
   });
+
+  if (deps.onWrite) app.use(onWriteMiddleware(deps.onWrite));
 
   const openApi = buildOpenApiDocument();
   app.get('/openapi.json', (_req, res) => {

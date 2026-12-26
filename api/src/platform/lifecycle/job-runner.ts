@@ -26,6 +26,8 @@ export function createJobRunner(deps: {
   logger: Logger;
   jobs: LifecycleJob[];
   intervalMs: number;
+  /** Called after a pass that changed something, which may have queued mail. */
+  onChanged?: () => void;
   /** Names the runner in its log lines. Defaults to 'clean-up'. */
   name?: string;
 }): JobRunner {
@@ -49,6 +51,7 @@ export function createJobRunner(deps: {
     const changed = Object.values(report).some((n) => n !== 0);
     if (changed) logger.info({ report }, `${name} pass finished`);
     else logger.debug({ report }, `${name} pass finished`);
+    if (Object.values(report).some((n) => n > 0)) deps.onChanged?.();
     return report;
   }
 

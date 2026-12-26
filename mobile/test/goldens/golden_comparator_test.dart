@@ -24,4 +24,13 @@ void main() {
     expect(diff.over(50), 1);
     expect(diff.shareOver(2), 0.5);
   });
+
+  test('the rows that clearly differ are named with their columns', () {
+    final golden = Uint8List(4 * 3 * 4);
+    final test = Uint8List(4 * 3 * 4)
+      ..[(1 * 4 + 1) * 4] = 200
+      ..[(1 * 4 + 3) * 4] = 200
+      ..[(2 * 4 + 0) * 4] = 5;
+    expect(goldenDiffRows(test, golden, 4), 'y 1-1 x 1-3 (2px)');
+  });
 }

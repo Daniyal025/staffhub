@@ -46,13 +46,49 @@ class GoldenDiff {
   ].join(', ');
 }
 
-Future<Uint8List> _rgba(Uint8List png) async {
+/// Where two renders [width] pixels wide clearly differ: each run of rows,
+/// with the columns it spans and how many pixels it holds.
+String goldenDiffRows(Uint8List test, Uint8List golden, int width) {
+  final runs = <String>[];
+  var top = -1;
+  var left = width;
+  var right = -1;
+  var count = 0;
+  final height = test.length ~/ 4 ~/ width;
+  for (var y = 0; y <= height; y++) {
+    var inRow = 0;
+    for (var x = 0; y < height && x < width; x++) {
+      final i = (y * width + x) * 4;
+      final differs = [
+        for (var c = i; c < i + 4; c++) (test[c] - golden[c]).abs(),
+      ].any((by) => by > 16);
+      if (!differs) continue;
+      inRow++;
+      left = min(left, x);
+      right = max(right, x);
+    }
+    if (inRow > 0) {
+      if (top < 0) top = y;
+      count += inRow;
+    } else if (top >= 0) {
+      runs.add('y $top-${y - 1} x $left-$right (${count}px)');
+      top = -1;
+      left = width;
+      right = -1;
+      count = 0;
+    }
+  }
+  return runs.join('; ');
+}
+
+Future<(Uint8List, int)> _rgba(Uint8List png) async {
   final codec = await ui.instantiateImageCodec(png);
   final image = (await codec.getNextFrame()).image;
   codec.dispose();
+  final width = image.width;
   final bytes = await image.toByteData();
   image.dispose();
-  return bytes!.buffer.asUint8List();
+  return (bytes!.buffer.asUint8List(), width);
 }
 
 /// A [LocalFileComparator] that passes up to [goldenTolerance] of changed
@@ -73,10 +109,11 @@ class TolerantGoldenComparator extends LocalFileComparator {
     }
     final error = await generateFailureOutput(result, golden, basedir);
     result.dispose();
-    final test = await _rgba(imageBytes);
-    final master = await _rgba(goldenBytes);
+    final (test, width) = await _rgba(imageBytes);
+    final (master, _) = await _rgba(goldenBytes);
     final sizes = test.length == master.length
         ? '\nOut of 255: ${GoldenDiff.between(test, master)}.'
+              '\nClearly different at ${goldenDiffRows(test, master, width)}.'
         : '';
     throw FlutterError('$error$sizes');
   }

@@ -112,6 +112,15 @@ describe('loadEnv', () => {
     expect(loadEnv({ ...prod, COOKIE_SECURE: 'false' }).COOKIE_SECURE).toBe(false);
   });
 
+  it('MAIL_DAILY_RESERVE must be below MAIL_DAILY_CAP_GLOBAL', () => {
+    expect(loadEnv(valid).MAIL_DAILY_RESERVE).toBe(0);
+    const caps = { ...valid, MAIL_DAILY_CAP_GLOBAL: '95' };
+    expect(loadEnv({ ...caps, MAIL_DAILY_RESERVE: '94' }).MAIL_DAILY_RESERVE).toBe(94);
+    expect(() => loadEnv({ ...caps, MAIL_DAILY_RESERVE: '95' })).toThrow(
+      /MAIL_DAILY_RESERVE: must be below MAIL_DAILY_CAP_GLOBAL/,
+    );
+  });
+
   it('MAIL_SMTP_URL is optional and must be an SMTP address', () => {
     expect(loadEnv({ ...valid, MAIL_SMTP_URL: '' }).MAIL_SMTP_URL).toBeUndefined();
     expect(loadEnv({ ...valid, MAIL_SMTP_URL: 'smtps://u:p@smtp.example.com' }).MAIL_SMTP_URL).toBe(

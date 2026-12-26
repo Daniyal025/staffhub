@@ -64,6 +64,8 @@ const envSchema = z
     MAIL_DAILY_CAP_PER_WORKSPACE: z.coerce.number().int().positive().default(200),
     /** Mail sent in total per UTC day, workspace lists included. */
     MAIL_DAILY_CAP_GLOBAL: z.coerce.number().int().positive().default(300),
+    /** The last sends of the day's total, kept for sign-in mail: invitations stop short of them. */
+    MAIL_DAILY_RESERVE: z.coerce.number().int().min(0).default(0),
     /** Log mail text with its links intact (development only; links carry live tokens). */
     MAIL_LOG_FULL_TEXT: booleanString.default(false),
     /** Public base URL of this API, used in signed file links. */
@@ -110,6 +112,10 @@ const envSchema = z
         message: 'is required when STORAGE_DRIVER is s3',
       });
     }
+  })
+  .refine((env) => env.MAIL_DAILY_RESERVE < env.MAIL_DAILY_CAP_GLOBAL, {
+    path: ['MAIL_DAILY_RESERVE'],
+    error: 'must be below MAIL_DAILY_CAP_GLOBAL',
   })
   .refine((env) => env.OPERATOR_JWT_SECRET !== env.JWT_ACCESS_SECRET, {
     path: ['OPERATOR_JWT_SECRET'],

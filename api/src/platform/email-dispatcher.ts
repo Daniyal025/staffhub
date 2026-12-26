@@ -36,6 +36,11 @@ const DAY_MS = 86_400_000;
 /** last_error is a diagnostic, not a transcript: keep it short. */
 const LAST_ERROR_MAX_LENGTH = 500;
 
+/** Mail someone is waiting for to get in. It goes first, and MAIL_DAILY_RESERVE is kept for it. */
+const SIGN_IN_KINDS: readonly OutboxKind[] = ['verify_email', 'reset', 'workspace_list'];
+/** Mail whose link stops working once a newer one of the same kind is issued. */
+const ONE_LINK_KINDS: readonly OutboxKind[] = ['verify_email', 'reset', 'invite'];
+
 interface DueRow {
   id: string;
   org_id: string | null;
@@ -44,7 +49,10 @@ interface DueRow {
   subject: string;
   body: string;
   attempts: number;
-  /** The row's workspace is a sandbox, suspended, or being deleted (all but reset mail): not sent. */
+  /**
+   * Not sent: the row's workspace is a sandbox, suspended, or being deleted (all but reset mail), or
+   * a newer mail to the same person has replaced its link.
+   */
   suppress: boolean;
   /** The link in the mail has died (expires_at has passed): it would arrive useless. */
   expired: boolean;
@@ -103,21 +111,25 @@ export function createEmailDispatcher(deps: {
     // that knows them drops the copies.
     await platform.withTransaction(async (tx) => {
       const now = clock.now();
-      // created_at breaks ties: rows held to the same moment (the next midnight, after a cap) go
-      // out in the order they were queued.
+      // Sign-in mail first, then the oldest. created_at breaks ties: rows held to the same moment
+      // (the next midnight, after a cap) go out in the order they were queued.
       const { rows } = await tx.query<DueRow>(
         `select o.id, o.org_id, o.kind, o.to_address, o.subject, o.body, o.attempts,
                 coalesce(org.is_sandbox or org.status = 'suspended'
                          or (org.status = 'pending_deletion' and o.kind <> 'reset'), false)
+                  or (o.kind = any($4) and exists (
+                        select 1 from email_outbox newer
+                         where newer.to_address = o.to_address and newer.kind = o.kind
+                           and newer.org_id = o.org_id and newer.created_at > o.created_at))
                   as suppress,
                 coalesce(o.expires_at <= $1, false) as expired
            from email_outbox o
            left join organizations org on org.id = o.org_id
           where o.status = 'pending' and o.send_after <= $1
-          order by o.send_after, o.created_at, o.id
+          order by o.kind = any($3) desc, o.send_after, o.created_at, o.id
           limit $2
           for update of o skip locked`,
-        [now, BATCH_SIZE],
+        [now, BATCH_SIZE, SIGN_IN_KINDS, ONE_LINK_KINDS],
       );
       if (rows.length === 0) return;
 
@@ -158,8 +170,11 @@ export function createEmailDispatcher(deps: {
         }
 
         // Checked row by row, so the sends earlier in this pass count too.
+        const globalCap = SIGN_IN_KINDS.includes(row.kind)
+          ? env.MAIL_DAILY_CAP_GLOBAL
+          : env.MAIL_DAILY_CAP_GLOBAL - env.MAIL_DAILY_RESERVE;
         const overCap =
-          globalSent >= env.MAIL_DAILY_CAP_GLOBAL ||
+          globalSent >= globalCap ||
           (row.org_id !== null &&
             (orgSent.get(row.org_id) ?? 0) >= env.MAIL_DAILY_CAP_PER_WORKSPACE);
         if (overCap) {

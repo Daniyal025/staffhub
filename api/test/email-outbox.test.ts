@@ -441,10 +441,10 @@ describe('email outbox', () => {
     const mailer = new CapturingMailer();
     const dispatcher = dispatcherWith(mailer, clock);
 
-    // The first send reaches 300; everything after it waits, whatever its workspace.
+    // One send reaches 300, and sign-in mail leads. Everything else waits, whatever its workspace.
     expect(await dispatcher.runOnce()).toEqual({ ...EMPTY_PASS, sent: 1, deferred: 3 });
-    expect(mailer.sent.map((m) => m.to)).toEqual(['first@staffhub.test']);
-    for (const to of ['list@staffhub.test', 'third@staffhub.test', 'other@staffhub.test']) {
+    expect(mailer.sent.map((m) => m.to)).toEqual(['list@staffhub.test']);
+    for (const to of ['first@staffhub.test', 'third@staffhub.test', 'other@staffhub.test']) {
       expect(await rowFor(to)).toMatchObject({
         status: 'pending',
         send_after: new Date(NEXT_MIDNIGHT),
@@ -459,6 +459,80 @@ describe('email outbox', () => {
       'other@staffhub.test',
       'third@staffhub.test',
     ]);
+  });
+
+  /** What kind each message in mail was, in order. */
+  async function kindsOf(mail: MailMessage[]): Promise<OutboxKind[]> {
+    const { rows } = await platform.query<{ id: string; kind: OutboxKind }>(
+      'select id, kind from email_outbox',
+    );
+    const kinds = new Map(rows.map((row) => [row.id, row.kind]));
+    return mail.flatMap(({ id }) => kinds.get(id) ?? []);
+  }
+
+  it('sign-in mail goes out before older bulk mail', async () => {
+    const start = new Date(NOW).getTime();
+    for (let i = 0; i < 25; i++) await queue(`bulk${String(i)}@staffhub.test`, new Date(start));
+    await queue('sam@staffhub.test', new Date(start + MINUTE_MS), 'reset');
+    const mailer = new CapturingMailer();
+    const clock = new FixedClock(new Date(start + 2 * MINUTE_MS).toISOString());
+
+    expect(await dispatcherWith(mailer, clock).runOnce()).toEqual({ ...EMPTY_PASS, sent: 20 });
+    expect((await kindsOf(mailer.sent))[0]).toBe('reset');
+  });
+
+  it('bulk mail stops at the cap minus the reserve; sign-in mail may use the rest', async () => {
+    const other = await createOrg({ slug: 'other-org' });
+    const env = { ...testEnv, MAIL_DAILY_CAP_GLOBAL: 5, MAIL_DAILY_RESERVE: 2 };
+    const start = new Date(NOW).getTime();
+    for (let i = 0; i < 3; i++) {
+      await queue(`a${String(i)}@staffhub.test`, new Date(start - 6 + i));
+      await queueFor(other.id, `b${String(i)}@staffhub.test`, new Date(start - 3 + i));
+    }
+    const mailer = new CapturingMailer();
+    const dispatcher = dispatcherWith(mailer, new FixedClock(NOW), env);
+
+    expect(await dispatcher.runOnce()).toEqual({ ...EMPTY_PASS, sent: 3, deferred: 3 });
+    for (let i = 0; i < 3; i++) {
+      await queue(`reset${String(i)}@staffhub.test`, new Date(start - 3 + i), 'reset');
+    }
+    expect(await dispatcher.runOnce()).toEqual({ ...EMPTY_PASS, sent: 2, deferred: 1 });
+
+    expect(await kindsOf(mailer.sent)).toEqual(['invite', 'invite', 'invite', 'reset', 'reset']);
+    // Held to the next UTC day, never dropped.
+    const pending = (await outbox()).filter((row) => row.status === 'pending');
+    expect(pending).toHaveLength(4);
+    expect(pending.map((row) => row.send_after)).toEqual(Array(4).fill(new Date(NEXT_MIDNIGHT)));
+  });
+
+  it('an older link that a newer mail replaced is suppressed, not sent', async () => {
+    const env = { ...testEnv, MAIL_DAILY_CAP_GLOBAL: 1 };
+    await seedSent(null, 1, '2026-12-02T01:00:00.000Z');
+    const clock = new FixedClock(NOW);
+    const mailer = new CapturingMailer();
+    const dispatcher = dispatcherWith(mailer, clock, env);
+    await queue('sam@staffhub.test', new Date(NOW), 'reset');
+    expect(await dispatcher.runOnce()).toEqual({ ...EMPTY_PASS, deferred: 1 });
+
+    clock.advance(MINUTE_MS);
+    await queue('sam@staffhub.test', clock.now(), 'reset');
+    clock.advance(15 * HOUR_MS);
+    expect(await dispatcher.runOnce()).toEqual({ ...EMPTY_PASS, sent: 1, suppressed: 1 });
+    const [older, newer] = (await outbox()).filter((r) => r.to_address === 'sam@staffhub.test');
+    expect({ older: older?.status, newer: newer?.status }).toEqual({
+      older: 'suppressed',
+      newer: 'sent',
+    });
+    expect(older?.body).toBeNull();
+  });
+
+  it('the same address in two workspaces keeps both mails, and so do two kinds of mail', async () => {
+    const other = await createOrg({ slug: 'other-org' });
+    const start = new Date(NOW).getTime();
+    await queue('sam@staffhub.test', new Date(start - 3));
+    await queueFor(other.id, 'sam@staffhub.test', new Date(start - 2));
+    await queue('sam@staffhub.test', new Date(start - 1), 'reset');
+    expect(await deliverQueuedMail(new FixedClock(NOW))).toHaveLength(3);
   });
 
   it('mail for a sandbox or a suspended workspace is suppressed, never sent', async () => {

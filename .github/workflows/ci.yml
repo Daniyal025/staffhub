@@ -320,7 +320,7 @@ jobs:
         run: flutter gen-l10n
 
       - name: Format
-        run: dart format --output=none --set-exit-if-changed $(git ls-files 'lib/*.dart' 'test/*.dart' 'integration_test/*.dart')
+        run: git ls-files -z 'lib/*.dart' 'test/*.dart' 'integration_test/*.dart' 'tool/*.dart' | xargs -0 dart format --output=none --set-exit-if-changed
 
       - name: Analyze
         run: flutter analyze --fatal-infos

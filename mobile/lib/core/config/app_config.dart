@@ -22,6 +22,8 @@ class AppConfig {
         defaultValue: 'http://localhost:5173',
       ),
     ),
+    // Redundant only in a build that does not set it.
+    // ignore: avoid_redundant_argument_values
     demoOnly: const bool.fromEnvironment('DEMO_ONLY'),
   );
 

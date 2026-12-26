@@ -1,0 +1,17 @@
+{
+  // The Worker that serves the web address. API_ORIGIN and the domain are given at deploy time, and
+  // EDGE_PROXY_SECRET is a Worker secret: none of them belongs in the repository.
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "staffhub-web",
+  "main": "edge/worker.ts",
+  "compatibility_date": "2026-12-01",
+  // One public address: no second one on workers.dev, and none per upload.
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/files/*", "/health"],
+  },
+  "observability": { "enabled": true },
+}

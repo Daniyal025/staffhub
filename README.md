@@ -59,7 +59,7 @@ Start the API first (above), then, from the repository root:
 npm run dev -w web
 ```
 
-and open <http://localhost:5173>. The dev server forwards `/api` and `/files` to the API on port 4000, so the refresh cookie and every file link stay on one origin, as they do behind Vercel in production.
+and open <http://localhost:5173>. The dev server forwards `/api` and `/files` to the API on port 4000, so the refresh cookie and every file link stay on one origin, as they are in production.
 
 - In `api/.env`, set `APP_WEB_URL=http://localhost:5173` so emailed links open the portal, and `PUBLIC_API_URL=http://localhost:5173` so signed file links go through the same origin.
 - `VITE_TURNSTILE_SITE_KEY` (in `web/.env.local`) is optional. Without it, local development skips the bot check: the API accepts every request when `TURNSTILE_SECRET_KEY` is unset. Other builds without a key use Cloudflare's test key.

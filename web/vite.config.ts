@@ -39,8 +39,8 @@ export default defineConfig(({ mode, command }) => {
     server: {
       port: 5173,
       strictPort: true,
-      // The API and its signed file links are served through this origin, as Vercel rewrites them in
-      // production, so the refresh cookie and every file URL stay first-party.
+      // The API and its signed file links are served through this origin, as the edge
+      // Worker does in production, so the refresh cookie and every file URL stay first-party.
       proxy: { '/api': API, '/files': API },
     },
     test: {

@@ -18,5 +18,13 @@
     "baseUrl": ".",
     "paths": { "@/*": ["src/*"] }
   },
-  "include": ["src", "scripts", "e2e", "vite.config.ts", "build-env.ts", "playwright.config.ts"]
+  "include": [
+    "src",
+    "edge",
+    "scripts",
+    "e2e",
+    "vite.config.ts",
+    "build-env.ts",
+    "playwright.config.ts"
+  ]
 }

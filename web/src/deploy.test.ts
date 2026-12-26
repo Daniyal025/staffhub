@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import ts from 'typescript';
 import { z } from 'zod';
 import { checkBuildEnv } from '../build-env';
 
@@ -80,12 +81,20 @@ describe('deployment settings', () => {
       expect(Object.fromEntries(headersFor(path))).toMatchObject({
         'strict-transport-security': 'max-age=63072000; includeSubDomains',
         'x-content-type-options': 'nosniff',
-        'referrer-policy': 'strict-origin-when-cross-origin',
+        // Emailed links carry a token in the page's address, so no request may repeat that address.
+        'referrer-policy': 'strict-origin',
         'permissions-policy': 'camera=(), microphone=(), geolocation=()',
         'x-robots-tag': 'noindex',
       });
     },
   );
+
+  it('the Worker keeps no log of the headers and addresses of visits', () => {
+    const { config } = ts.parseConfigFileTextToJson('wrangler.jsonc', read('wrangler.jsonc')) as {
+      config: unknown;
+    };
+    expect(config).toMatchObject({ observability: { logs: { invocation_logs: false } } });
+  });
 
   it('the portal allows only itself and the bot check for scripts and frames', () => {
     expect(policyFor('/')).toEqual(PORTAL);

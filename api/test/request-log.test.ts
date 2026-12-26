@@ -47,6 +47,24 @@ describe('request logging', () => {
     expect(log).not.toContain('hush-');
   });
 
+  it('request logs never contain the page a call came from: emailed links carry a token there', async () => {
+    const lines: string[] = [];
+    const stream = new Writable({
+      write(chunk: Buffer, _enc, cb) {
+        lines.push(chunk.toString());
+        cb();
+      },
+    });
+    const logger = createLogger({ LOG_LEVEL: 'info', NODE_ENV: 'test' }, stream);
+    const { app } = buildTestApp({ logger });
+    await request(app)
+      .get('/api/v1/me')
+      .set('Referer', 'https://app.example.com/reset-password?token=hush-token');
+    const log = lines.join('');
+    expect(log).toContain('request completed');
+    expect(log).not.toContain('hush-token');
+  });
+
   it('redactUrl masks only the segment after /password-tokens/', () => {
     expect(redactUrl('/api/v1/auth/password-tokens/abc?x=1')).toBe(
       '/api/v1/auth/password-tokens/[REDACTED]?x=1',

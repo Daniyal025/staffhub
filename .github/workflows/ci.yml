@@ -222,7 +222,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
 
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           flutter-version: 3.50.1
           channel: stable
@@ -255,6 +255,17 @@ jobs:
         run: |
           docker compose -f deploy/stack.compose.yml up -d api
           curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://localhost:4000/health
+
+      # That login skips row-level security, so every workspace could read every other.
+      - name: The image refuses the owner's login
+        run: |
+          code=0
+          output=$(timeout 60 docker compose -f deploy/stack.compose.yml run --rm --no-deps \
+            -e DATABASE_URL="${MIGRATION_DATABASE_URL/localhost/postgres}" api 2>&1) || code=$?
+          echo "$output"
+          grep -F 'DATABASE_URL must connect as staffhub_app, not as staffhub_owner' <<< "$output"
+          # 124 is the timeout: it went on running.
+          test "$code" -ne 0 && test "$code" -ne 124
 
       - name: The image can create an operator
         run: |
@@ -307,7 +318,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           flutter-version: 3.50.1
           channel: stable

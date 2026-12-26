@@ -505,6 +505,26 @@ describe('email outbox', () => {
     expect(pending.map((row) => row.send_after)).toEqual(Array(4).fill(new Date(NEXT_MIDNIGHT)));
   });
 
+  it('a workspace that has invited many people can still reset a password', async () => {
+    const env = {
+      ...testEnv,
+      MAIL_DAILY_CAP_PER_WORKSPACE: 5,
+      MAIL_DAILY_RESERVE_PER_WORKSPACE: 2,
+    };
+    const start = new Date(NOW).getTime();
+    for (let i = 0; i < 6; i++) await queue(`a${String(i)}@staffhub.test`, new Date(start - 6 + i));
+    const mailer = new CapturingMailer();
+    const dispatcher = dispatcherWith(mailer, new FixedClock(NOW), env);
+
+    expect(await dispatcher.runOnce()).toEqual({ ...EMPTY_PASS, sent: 3, deferred: 3 });
+    for (let i = 0; i < 3; i++) {
+      await queue(`reset${String(i)}@staffhub.test`, new Date(start - 3 + i), 'reset');
+    }
+    // The reserve, and no more: the workspace's cap still holds.
+    expect(await dispatcher.runOnce()).toEqual({ ...EMPTY_PASS, sent: 2, deferred: 1 });
+    expect(await kindsOf(mailer.sent)).toEqual(['invite', 'invite', 'invite', 'reset', 'reset']);
+  });
+
   it('an older link that a newer mail replaced is suppressed, not sent', async () => {
     const env = { ...testEnv, MAIL_DAILY_CAP_GLOBAL: 1 };
     await seedSent(null, 1, '2026-12-02T01:00:00.000Z');

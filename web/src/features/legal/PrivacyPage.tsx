@@ -64,7 +64,8 @@ export function PrivacyPage() {
           </li>
           <li>
             <strong>Changes:</strong> an audit log of who changed what in a workspace and when, with
-            the IP address it came from. Server logs also hold IP addresses for a short time.
+            the IP address it came from. Server logs also hold IP addresses and the words you search
+            for, for a short time.
           </li>
           <li>
             <strong>Emails sent to you:</strong> the address, subject and date.
@@ -75,9 +76,9 @@ export function PrivacyPage() {
         </List>
         <p>
           Your browser keeps one cookie that holds you signed in, your choice of light or dark
-          theme, and which setup steps an owner has ticked off. The Android app keeps your sign-in,
-          your workspace's name and your theme on the phone. It asks for no access to your contacts,
-          location, camera or files.
+          theme, and which setup steps an owner has ticked off. The phone demo keeps its sign-in in
+          your browser’s storage. The Android app keeps your sign-in, your workspace's name and your
+          theme on the phone. It asks for no access to your contacts, location, camera or files.
         </p>
       </Section>
 

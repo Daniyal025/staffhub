@@ -141,17 +141,39 @@ describe('wakeable loop', () => {
     expect(run).toHaveBeenCalledTimes(passes);
   });
 
-  it('a pass that throws is logged and tried again after idleMs, or on a wake', async () => {
+  it('a pass that throws is logged and tried again a minute later, then after idleMs', async () => {
     const run = jest.fn(() => Promise.reject(new Error('the database is away')));
     loopOf(run).start();
-    await jest.advanceTimersByTimeAsync(HOUR - 1);
+    await jest.advanceTimersByTimeAsync(MINUTE - 1);
     expect(run).toHaveBeenCalledTimes(1);
     expect(errors).toHaveBeenCalledTimes(1);
     await jest.advanceTimersByTimeAsync(1);
     expect(run).toHaveBeenCalledTimes(2);
+    // A database that stays away is not asked every minute.
+    await jest.advanceTimersByTimeAsync(HOUR - 1);
+    expect(run).toHaveBeenCalledTimes(2);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(run).toHaveBeenCalledTimes(3);
+  });
+
+  it('after a failure, a wake or a good pass earns another quick retry', async () => {
+    const away = () => Promise.reject(new Error('the database is away'));
+    const run = jest.fn(() => Promise.resolve<Date | null>(null));
+    run.mockImplementationOnce(away).mockImplementationOnce(away).mockImplementationOnce(away);
+    loopOf(run).start();
+    await jest.advanceTimersByTimeAsync(MINUTE);
+    expect(run).toHaveBeenCalledTimes(2);
     loop?.wake();
     await jest.advanceTimersByTimeAsync(5 * SECOND);
     expect(run).toHaveBeenCalledTimes(3);
+    await jest.advanceTimersByTimeAsync(MINUTE);
+    expect(run).toHaveBeenCalledTimes(4);
+
+    run.mockImplementationOnce(away);
+    await jest.advanceTimersByTimeAsync(HOUR);
+    expect(run).toHaveBeenCalledTimes(5);
+    await jest.advanceTimersByTimeAsync(MINUTE);
+    expect(run).toHaveBeenCalledTimes(6);
   });
 
   it('a wake before start does nothing', async () => {

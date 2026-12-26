@@ -33,7 +33,7 @@ const DAY_MS = 86_400_000;
 /** last_error is a diagnostic, not a transcript: keep it short. */
 const LAST_ERROR_MAX_LENGTH = 500;
 
-/** Mail someone is waiting for to get in. It goes first, and MAIL_DAILY_RESERVE is kept for it. */
+/** Mail someone is waiting for to get in. It goes first, and part of each daily cap is kept for it. */
 const SIGN_IN_KINDS: readonly OutboxKind[] = ['verify_email', 'reset', 'workspace_list'];
 /** Mail whose link stops working once a newer one of the same kind is issued. */
 const ONE_LINK_KINDS: readonly OutboxKind[] = ['verify_email', 'reset', 'invite'];
@@ -164,13 +164,13 @@ export function createEmailDispatcher(deps: {
         }
 
         // Checked row by row, so the sends earlier in this pass count too.
-        const globalCap = SIGN_IN_KINDS.includes(row.kind)
-          ? env.MAIL_DAILY_CAP_GLOBAL
-          : env.MAIL_DAILY_CAP_GLOBAL - env.MAIL_DAILY_RESERVE;
+        const isSignIn = SIGN_IN_KINDS.includes(row.kind);
+        const globalCap = env.MAIL_DAILY_CAP_GLOBAL - (isSignIn ? 0 : env.MAIL_DAILY_RESERVE);
+        const orgCap =
+          env.MAIL_DAILY_CAP_PER_WORKSPACE - (isSignIn ? 0 : env.MAIL_DAILY_RESERVE_PER_WORKSPACE);
         const overCap =
           globalSent >= globalCap ||
-          (row.org_id !== null &&
-            (orgSent.get(row.org_id) ?? 0) >= env.MAIL_DAILY_CAP_PER_WORKSPACE);
+          (row.org_id !== null && (orgSent.get(row.org_id) ?? 0) >= orgCap);
         if (overCap) {
           // Never dropped: it waits for the next UTC day, and is expired then if its link has died.
           await tx.query('update email_outbox set send_after = $2 where id = $1', [

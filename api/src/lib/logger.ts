@@ -15,6 +15,8 @@ export function createLogger(
       paths: [
         'req.headers.authorization',
         'req.headers.cookie',
+        // The page a call came from: the address of an emailed link carries its token.
+        'req.headers.referer',
         `req.headers["${EDGE_SECRET_HEADER}"]`,
         'res.headers["set-cookie"]',
         '*.password',

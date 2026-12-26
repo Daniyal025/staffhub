@@ -126,6 +126,16 @@ describe('loadEnv', () => {
     );
   });
 
+  it('MAIL_DAILY_RESERVE_PER_WORKSPACE must be below MAIL_DAILY_CAP_PER_WORKSPACE', () => {
+    expect(loadEnv(valid).MAIL_DAILY_RESERVE_PER_WORKSPACE).toBe(0);
+    const caps = { ...valid, MAIL_DAILY_CAP_PER_WORKSPACE: '40' };
+    const reserve = (value: string) => ({ ...caps, MAIL_DAILY_RESERVE_PER_WORKSPACE: value });
+    expect(loadEnv(reserve('39')).MAIL_DAILY_RESERVE_PER_WORKSPACE).toBe(39);
+    expect(() => loadEnv(reserve('40'))).toThrow(
+      /MAIL_DAILY_RESERVE_PER_WORKSPACE: must be below MAIL_DAILY_CAP_PER_WORKSPACE/,
+    );
+  });
+
   it('MAIL_SMTP_URL is optional and must be an SMTP address', () => {
     expect(loadEnv({ ...valid, MAIL_SMTP_URL: '' }).MAIL_SMTP_URL).toBeUndefined();
     expect(loadEnv({ ...valid, MAIL_SMTP_URL: 'smtps://u:p@smtp.example.com' }).MAIL_SMTP_URL).toBe(

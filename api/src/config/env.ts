@@ -80,6 +80,8 @@ const envSchema = z
     MAIL_DAILY_CAP_GLOBAL: z.coerce.number().int().positive().default(300),
     /** The last sends of the day's total, kept for sign-in mail: invitations stop short of them. */
     MAIL_DAILY_RESERVE: z.coerce.number().int().min(0).default(0),
+    /** The same within each workspace's cap, so inviting many people never blocks a password reset. */
+    MAIL_DAILY_RESERVE_PER_WORKSPACE: z.coerce.number().int().min(0).default(0),
     /** Log mail text with its links intact (development only; links carry live tokens). */
     MAIL_LOG_FULL_TEXT: booleanString.default(false),
     /** Public base URL of this API, used in signed file links. */
@@ -137,6 +139,10 @@ const envSchema = z
   .refine((env) => env.MAIL_DAILY_RESERVE < env.MAIL_DAILY_CAP_GLOBAL, {
     path: ['MAIL_DAILY_RESERVE'],
     error: 'must be below MAIL_DAILY_CAP_GLOBAL',
+  })
+  .refine((env) => env.MAIL_DAILY_RESERVE_PER_WORKSPACE < env.MAIL_DAILY_CAP_PER_WORKSPACE, {
+    path: ['MAIL_DAILY_RESERVE_PER_WORKSPACE'],
+    error: 'must be below MAIL_DAILY_CAP_PER_WORKSPACE',
   })
   .refine((env) => env.OPERATOR_JWT_SECRET !== env.JWT_ACCESS_SECRET, {
     path: ['OPERATOR_JWT_SECRET'],

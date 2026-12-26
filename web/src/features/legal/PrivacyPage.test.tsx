@@ -52,6 +52,12 @@ describe('the privacy page', () => {
     }
   });
 
+  it('says what the phone demo keeps in the browser and what the server logs hold', async () => {
+    const text = await pageText();
+    expect(text).toMatch(/phone demo keeps its sign-in in your browser.s storage/);
+    expect(text).toMatch(/Server logs also hold IP addresses and the words you search for/);
+  });
+
   it('makes no absolute promise', async () => {
     expect(await pageText()).not.toMatch(/completely|100%|never leaves|totally secure/i);
   });

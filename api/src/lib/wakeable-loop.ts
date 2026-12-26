@@ -10,6 +10,9 @@ export interface WakeableLoop {
   stop(): Promise<void>;
 }
 
+/** How soon a pass that failed is tried again, once: a dropped connection is gone by then. */
+const RETRY_MS = 60_000;
+
 /**
  * Repeats a piece of background work only as often as there is something to do, so an idle database
  * is left alone long enough to go to sleep. Between passes it waits for the time the next work falls
@@ -23,7 +26,7 @@ export function createWakeableLoop(opts: {
   name: string;
   /** The soonest gap between passes. */
   activeMs: number;
-  /** The longest gap between passes, and the one after a pass that failed. */
+  /** The longest gap between passes, and the one after a second failure in a row. */
   idleMs: number;
 }): WakeableLoop {
   const { run, clock, logger, name, activeMs, idleMs } = opts;
@@ -33,6 +36,7 @@ export function createWakeableLoop(opts: {
   /** When the timer goes off, in the same clock the due times use. */
   let firesAt = Infinity;
   let wokenDuringPass = false;
+  let retried = false;
 
   function schedule(delayMs: number): void {
     clearTimeout(timer);
@@ -44,11 +48,14 @@ export function createWakeableLoop(opts: {
   async function next(): Promise<number> {
     try {
       const due = await run();
+      retried = false;
       if (due === null) return idleMs;
       return Math.min(idleMs, Math.max(activeMs, due.getTime() - clock.now().getTime()));
     } catch (err) {
       logger.error({ err }, `${name} pass failed`);
-      return idleMs;
+      if (retried) return idleMs;
+      retried = true;
+      return Math.min(idleMs, RETRY_MS);
     }
   }
 
@@ -70,6 +77,8 @@ export function createWakeableLoop(opts: {
 
     wake() {
       if (!started) return;
+      // There is new work, so a failure is worth a quick retry again.
+      retried = false;
       if (inFlight) wokenDuringPass = true;
       // Never later than already planned, or steady traffic would keep pushing the pass away.
       else if (clock.now().getTime() + activeMs < firesAt) schedule(activeMs);

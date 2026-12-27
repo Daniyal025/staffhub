@@ -12,6 +12,8 @@ concurrency:
 permissions:
   contents: read
   checks: read
+  # Lets AWS check that a run comes from this repository's production environment.
+  id-token: write
 
 jobs:
   deploy:
@@ -24,7 +26,7 @@ jobs:
     env:
       API_ORIGIN: ${{ vars.API_ORIGIN }}
       PORTAL_ORIGIN: https://${{ vars.APP_DOMAIN }}
-      HEROKU_APP: ${{ vars.HEROKU_APP }}
+      API_IMAGE: ${{ vars.API_IMAGE }}
       VITE_PRODUCT_NAME: ${{ vars.PRODUCT_NAME }}
       VITE_CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
       VITE_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
@@ -53,8 +55,10 @@ jobs:
       - name: Every setting is there
         env:
           APP_DOMAIN: ${{ vars.APP_DOMAIN }}
+          AWS_DEPLOY_ROLE: ${{ vars.AWS_DEPLOY_ROLE }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
         run: |
-          for name in APP_DOMAIN API_ORIGIN HEROKU_APP VITE_PRODUCT_NAME VITE_CONTACT_EMAIL VITE_TURNSTILE_SITE_KEY; do
+          for name in APP_DOMAIN API_ORIGIN API_IMAGE AWS_DEPLOY_ROLE AWS_REGION VITE_PRODUCT_NAME VITE_CONTACT_EMAIL VITE_TURNSTILE_SITE_KEY; do
             [ -n "${!name}" ] || { echo "::error::$name is empty: see docs/deploy/runbook.md"; exit 1; }
           done
 
@@ -83,11 +87,18 @@ jobs:
       - name: Build the phone demo
         run: node web/scripts/build-phone-demo.mjs
 
-      # The API host's registry takes only the older Docker manifest: no attestations, no OCI types.
       - name: Build the API image
         run: |
           docker buildx build . -f api/Dockerfile --platform linux/amd64 \
-            --provenance=false --sbom=false --output type=cacheonly
+            --provenance=false --output type=cacheonly
+
+      # Fails here, before anything changes, if AWS does not accept this workflow.
+      - name: Sign in to AWS
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE }}
+          aws-region: ${{ vars.AWS_REGION }}
+          mask-aws-account-id: true
 
       # The owner's database URL is used here and nowhere else. The API host never holds it.
       - name: Update the database
@@ -100,18 +111,13 @@ jobs:
           npm run db:migrate -w api
 
       - name: Push the API image
-        env:
-          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
         run: |
-          printf '%s' "$HEROKU_API_KEY" | docker login registry.heroku.com --username _ --password-stdin
-          docker buildx build . -f api/Dockerfile --platform linux/amd64 \
-            --provenance=false --sbom=false --metadata-file "$RUNNER_TEMP/image.json" \
-            --output "type=image,name=registry.heroku.com/$HEROKU_APP/web,push=true,oci-mediatypes=false"
+          aws ecr get-login-password | docker login --username AWS --password-stdin "${API_IMAGE%%/*}"
+          docker buildx build . -f api/Dockerfile --platform linux/amd64 --provenance=false \
+            --metadata-file "$RUNNER_TEMP/image.json" --tag "$API_IMAGE:$GITHUB_SHA" --push
 
       - name: Release the API image
-        env:
-          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
-        run: node scripts/release-api.mjs "$(jq -r '."containerimage.config.digest"' "$RUNNER_TEMP/image.json")"
+        run: scripts/release-api.sh "$API_IMAGE@$(jq -r '."containerimage.digest"' "$RUNNER_TEMP/image.json")"
 
       - name: Deploy the edge Worker
         working-directory: web

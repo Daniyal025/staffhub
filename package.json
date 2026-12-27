@@ -17,6 +17,7 @@
     "test": "npm test --workspaces --if-present"
   },
   "devDependencies": {
-    "prettier": "^3.10.1"
+    "prettier": "^3.10.1",
+    "yaml": "^2.9.1"
   }
 }

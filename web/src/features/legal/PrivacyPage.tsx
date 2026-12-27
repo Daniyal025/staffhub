@@ -109,8 +109,8 @@ export function PrivacyPage() {
         <p>These companies run parts of the service and hold data only for that purpose:</p>
         <List>
           <li>
-            <strong>Heroku</strong> (United States) runs the server. All data passes through it, and
-            it keeps recent server logs.
+            <strong>Amazon Web Services</strong> (United States) runs the server. All data passes
+            through it, and it keeps recent server logs.
           </li>
           <li>
             <strong>Neon</strong> (United States) holds the database: everything listed above except

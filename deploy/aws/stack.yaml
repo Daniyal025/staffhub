@@ -1,0 +1,348 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  The server that runs the API: one small machine with no open ports, reached through a Cloudflare
+  Tunnel. See docs/deploy/runbook.md.
+
+Parameters:
+  GitHubRepository:
+    Type: String
+    Default: Daniyal025/staffhub
+    Description: Only this repository's "production" environment may deploy.
+  AlertEmail:
+    Type: String
+    Description: Where the budget alerts go.
+  MonthlyBudget:
+    Type: Number
+    Default: 15
+    Description: US dollars a month, counted before credits. Mail goes out at 80% and when the month is heading over it.
+  GitHubOidcProviderArn:
+    Type: String
+    Default: ''
+    Description: Leave empty, unless this account already has a provider for token.actions.githubusercontent.com.
+  InstanceType:
+    Type: String
+    Default: t3.micro
+    AllowedValues: [t3.micro, t3.small]
+  Ami:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+
+Conditions:
+  CreateOidcProvider: !Equals [!Ref GitHubOidcProviderArn, '']
+
+Resources:
+  # --- The server ---------------------------------------------------------------------------------
+
+  ServerSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Nothing may connect in. The tunnel and the API only connect out.
+
+  ServerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: run-the-api
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ssm:GetParametersByPath
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/staffhub/api
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/staffhub/api/*
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: '*'
+              - Effect: Allow
+                Action: [ecr:BatchGetImage, ecr:GetDownloadUrlForLayer]
+                Resource: !GetAtt ImageRepository.Arn
+
+  ServerProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref ServerRole]
+
+  Server:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: !Ref InstanceType
+      ImageId: !Ref Ami
+      IamInstanceProfile: !Ref ServerProfile
+      SecurityGroupIds: [!GetAtt ServerSecurityGroup.GroupId]
+      # A busy spell slows the server down instead of costing money.
+      CreditSpecification: { CPUCredits: standard }
+      # One hop keeps the containers away from the machine's own credentials.
+      MetadataOptions: { HttpTokens: required, HttpPutResponseHopLimit: 1 }
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs: { VolumeSize: 10, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true }
+      Tags:
+        - { Key: Name, Value: staffhub-api }
+        - { Key: staffhub, Value: api }
+      UserData:
+        Fn::Base64: |
+          #!/bin/bash
+          set -euxo pipefail
+          dd if=/dev/zero of=/swapfile bs=1M count=1024
+          chmod 600 /swapfile
+          mkswap /swapfile
+          swapon /swapfile
+          echo '/swapfile none swap sw 0 0' >> /etc/fstab
+          dnf install -y docker jq
+          systemctl enable --now docker
+
+  # --- Releasing ----------------------------------------------------------------------------------
+
+  ImageRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: staffhub-api
+      EmptyOnDelete: true
+      LifecyclePolicy:
+        LifecyclePolicyText: |
+          {"rules":[{"rulePriority":1,"description":"Keep the last 10 images",
+          "selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":10},
+          "action":{"type":"expire"}}]}
+
+  # The one thing a deploy may run on the server. deploy/aws/release.test.sh runs this same text.
+  ReleaseDocument:
+    Type: AWS::SSM::Document
+    Properties:
+      Name: staffhub-release
+      DocumentType: Command
+      DocumentFormat: YAML
+      UpdateMethod: NewVersion
+      Content:
+        schemaVersion: '2.2'
+        description: Runs an API image, and goes back to the one before if it does not answer.
+        parameters:
+          Image:
+            type: String
+            description: The image to run, by digest. "current" starts the same image with today's settings.
+            default: current
+            allowedPattern: '^(current|[0-9]{12}\.dkr\.ecr\.[a-z0-9-]+\.amazonaws\.com/staffhub-api@sha256:[0-9a-f]{64})$'
+        mainSteps:
+          - action: aws:runShellScript
+            name: release
+            inputs:
+              timeoutSeconds: '600'
+              runCommand:
+                - |
+                  #!/bin/bash
+                  set -euo pipefail
+                  umask 077
+                  image='{{ Image }}'
+                  tunnel_image=cloudflare/cloudflared:2026.9.3
+
+                  exists() { docker container inspect "$1" > /dev/null 2>&1; }
+
+                  # Waits up to 90 seconds, or until the API has stopped by itself three times.
+                  answers() {
+                    for _ in $(seq 1 45); do
+                      sleep 2
+                      if curl -fsS --max-time 5 http://127.0.0.1:4000/health > /dev/null 2>&1; then
+                        return 0
+                      fi
+                      if [ "$(docker container inspect api | jq '.[0].RestartCount')" -ge 3 ]; then
+                        return 1
+                      fi
+                    done
+                    return 1
+                  }
+
+                  # Only one release at a time.
+                  exec 9> /run/staffhub-release.lock
+                  flock -n 9 || { echo 'Another release is running'; exit 1; }
+
+                  # A release that was cut off left the working API stopped under its other name.
+                  if exists api-previous && ! exists api; then
+                    docker rename api-previous api
+                    docker start api > /dev/null
+                  fi
+
+                  if [ "$image" = current ]; then
+                    exists api || { echo 'No API is running yet: start a deploy first'; exit 1; }
+                    image=$(docker container inspect api | jq -r '.[0].Config.Image')
+                  fi
+                  registry=${image%%/*}
+                  region=$(cut -d . -f 4 <<< "$registry")
+
+                  # Settings are read afresh each time, and kept in memory only while this runs.
+                  work=$(mktemp -d /run/staffhub.XXXXXX)
+                  swapping=no
+                  finish() {
+                    code=$?
+                    trap - EXIT
+                    if [ "$swapping" = yes ]; then
+                      echo 'The new API did not start. Its last lines:'
+                      docker logs --tail 15 api 2>&1 || true
+                      docker rm -f api > /dev/null 2>&1 || true
+                      if exists api-previous; then
+                        docker rename api-previous api
+                        docker start api > /dev/null
+                        if answers; then
+                          echo 'The API from before is running again'
+                        else
+                          echo 'The API from before was started, and does not answer either'
+                        fi
+                      fi
+                    fi
+                    rm -rf "$work"
+                    exit "$code"
+                  }
+                  trap finish EXIT
+                  trap 'exit 1' HUP INT TERM
+
+                  aws ssm get-parameters-by-path --region "$region" --path /staffhub/api \
+                    --with-decryption --output json > "$work/settings.json"
+                  # Docker reads one setting per line, so a value with a line break would be cut in two.
+                  if jq -e 'any(.Parameters[]; .Value | test("[\r\n]"))' "$work/settings.json" > /dev/null; then
+                    echo 'A setting has a line break in it: enter it again on one line'
+                    exit 1
+                  fi
+                  jq -r '.Parameters[] | "\(.Name | sub(".*/"; ""))=\(.Value)"' \
+                    "$work/settings.json" > "$work/all.env"
+                  if grep -q '^MIGRATION_DATABASE_URL=' "$work/all.env"; then
+                    echo "The owner's database URL must not be on the server: delete that parameter"
+                    exit 1
+                  fi
+                  grep '^TUNNEL_TOKEN=' "$work/all.env" > "$work/tunnel.env" || {
+                    echo '/staffhub/api/TUNNEL_TOKEN is missing'
+                    exit 1
+                  }
+                  grep -v '^TUNNEL_TOKEN=' "$work/all.env" > "$work/api.env" || {
+                    echo 'There are no API settings under /staffhub/api'
+                    exit 1
+                  }
+
+                  aws ecr get-login-password --region "$region" |
+                    docker login --username AWS --password-stdin "$registry" > /dev/null
+                  docker pull --quiet "$image"
+                  docker logout "$registry" > /dev/null
+                  docker network inspect staffhub > /dev/null 2>&1 ||
+                    docker network create staffhub > /dev/null
+
+                  # The old API stops first: two at once would each send mail and count limits.
+                  if exists api; then
+                    if exists api-previous; then docker rm -f api-previous > /dev/null; fi
+                    docker rename api api-previous
+                    swapping=yes
+                    docker stop --time 30 api-previous > /dev/null
+                  fi
+                  swapping=yes
+                  docker run --detach --name api --restart unless-stopped \
+                    --network staffhub --network-alias api --publish 127.0.0.1:4000:4000 \
+                    --env-file "$work/api.env" --memory 640m \
+                    --cap-drop ALL --security-opt no-new-privileges \
+                    --log-opt max-size=10m --log-opt max-file=3 "$image" > /dev/null
+
+                  answers || exit 1
+                  swapping=no
+
+                  # The tunnel is replaced only when its version or its token changes.
+                  want=$( (cat "$work/tunnel.env"; echo "$tunnel_image") | sha256sum | cut -c 1-64)
+                  have=$(docker container inspect tunnel 2> /dev/null | jq -r '.[0].Config.Labels.want' || true)
+                  if [ "$want" != "$have" ]; then
+                    docker pull --quiet "$tunnel_image"
+                    docker rm -f tunnel > /dev/null 2>&1 || true
+                    docker run --detach --name tunnel --restart unless-stopped \
+                      --network staffhub --env-file "$work/tunnel.env" --label "want=$want" \
+                      --memory 128m --cap-drop ALL --security-opt no-new-privileges \
+                      --log-opt max-size=10m --log-opt max-file=3 \
+                      "$tunnel_image" tunnel --no-autoupdate run > /dev/null
+                  fi
+
+                  docker image prune --all --force > /dev/null
+                  echo "Running $image"
+
+  OidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: CreateOidcProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  # GitHub proves who it is on each run, so no AWS key is stored anywhere.
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If [CreateOidcProvider, !Ref OidcProvider, !Ref GitHubOidcProviderArn]
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepository}:environment:production
+      Policies:
+        - PolicyName: deploy-the-api
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:CompleteLayerUpload
+                  - ecr:GetDownloadUrlForLayer
+                  - ecr:InitiateLayerUpload
+                  - ecr:PutImage
+                  - ecr:UploadLayerPart
+                Resource: !GetAtt ImageRepository.Arn
+              - Effect: Allow
+                Action: ssm:SendCommand
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:document/${ReleaseDocument}
+              - Effect: Allow
+                Action: ssm:SendCommand
+                Resource: !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/*
+                Condition:
+                  StringEquals: { 'ssm:resourceTag/staffhub': api }
+              - Effect: Allow
+                Action: ssm:ListCommandInvocations
+                Resource: '*'
+
+  # --- Money --------------------------------------------------------------------------------------
+
+  Budget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: { Amount: !Ref MonthlyBudget, Unit: USD }
+        # Credits would otherwise hide the spending until the day they run out.
+        CostTypes: { IncludeCredit: false }
+      NotificationsWithSubscribers:
+        - Notification:
+            { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 80 }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
+        - Notification:
+            { NotificationType: FORECASTED, ComparisonOperator: GREATER_THAN, Threshold: 100 }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
+
+Outputs:
+  Region:
+    Description: GitHub variable AWS_REGION
+    Value: !Ref AWS::Region
+  DeployRoleArn:
+    Description: GitHub variable AWS_DEPLOY_ROLE
+    Value: !GetAtt DeployRole.Arn
+  ImageRepositoryUri:
+    Description: GitHub variable API_IMAGE
+    Value: !GetAtt ImageRepository.RepositoryUri

@@ -235,6 +235,15 @@ jobs:
         run: npx playwright install --with-deps chromium
         working-directory: web
 
+      - name: Check the AWS template
+        run: |
+          pipx run cfn-lint==1.64.0 deploy/aws/stack.yaml
+          shellcheck scripts/release-api.sh deploy/aws/release.test.sh
+
+      # Uses port 4000, so it comes before the stack.
+      - name: Release script tests
+        run: sudo env "PATH=$PATH" deploy/aws/release.test.sh
+
       - name: Build the API image
         run: docker compose -f deploy/stack.compose.yml build api
 

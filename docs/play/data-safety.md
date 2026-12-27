@@ -11,7 +11,7 @@ What the Android app sends off the phone, and the code or table that proves it. 
 | Can people ask for their data to be deleted?          | Yes, in the app (Your profile → Delete my account) and at `https://app.<domain>/delete-account`         |
 | How do people create an account?                      | Username and password. An administrator invites them, or they create a workspace on the website         |
 
-The hosts that run the service (Heroku, Neon, Cloudflare, Resend) act for it. Play does not count that as sharing.
+The hosts that run the service (Amazon Web Services, Neon, Cloudflare, Resend) act for it. Play does not count that as sharing.
 
 ## Data types
 

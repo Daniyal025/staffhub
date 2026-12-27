@@ -47,7 +47,7 @@ describe('the privacy page', () => {
 
   it('names every company that handles the data', async () => {
     const text = await pageText();
-    for (const name of ['Heroku', 'Neon', 'Cloudflare', 'Resend', 'Google']) {
+    for (const name of ['Amazon Web Services', 'Neon', 'Cloudflare', 'Resend', 'Google']) {
       expect(text).toContain(name);
     }
   });

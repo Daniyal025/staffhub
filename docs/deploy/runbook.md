@@ -5,7 +5,7 @@ What runs where, how to change it, and what to do when it breaks. Replace `<doma
 | Part                                                        | Host                                       | Address                 |
 | ----------------------------------------------------------- | ------------------------------------------ | ----------------------- |
 | Web portal, phone demo, and the proxy in front of the API   | Cloudflare Worker with static assets       | `https://app.<domain>`  |
-| API and its background jobs                                 | Heroku, one Basic dyno, container stack    | `https://<api-host>`    |
+| API and its background jobs                                 | AWS, one `t3.micro` server, `us-east-1`    | `https://api-host.<domain>`, through a Cloudflare Tunnel |
 | Database                                                    | Neon, Postgres 18, `aws-us-east-1`         | private                 |
 | Uploaded files                                              | Cloudflare R2, one private bucket          | read through the API    |
 | Outgoing mail                                               | Resend, over SMTP                          |                         |
@@ -32,10 +32,19 @@ Do these in order: each needs something from the one before. Turn on two-factor 
    - Verify the domain with the SPF and DKIM records it gives you. Add DMARC: `_dmarc` TXT `v=DMARC1; p=none; rua=mailto:<your address>`.
    - Turn open tracking and click tracking off. Click tracking would rewrite sign-in links.
    - Create an API key with _Sending access_ for this domain only.
-5. **Heroku**
-   - Create one app in the US region, and set its stack to `container`. Choose the Basic dyno.
-   - Set the config vars in section 2. Set a spending alert if one is offered.
-6. **GitHub**: repository _Settings → Environments → production_
+5. **Cloudflare Tunnel**: _Zero Trust → Networks → Tunnels_
+   - Create a tunnel named `staffhub-api`, of type _Cloudflared_. Copy only the token out of the command it shows: the long text at the end.
+   - Give it one public hostname: `api-host.<domain>`, service `http://api:4000`.
+   - Leave _Bot Fight Mode_ off for the domain. It would challenge the Worker and the smoke checks.
+6. **AWS**
+   - Use the region **`us-east-1`** for everything: the database is there.
+   - Note the day the account was opened, and look at _Billing → Credits_ for the balance and its last day. **A free plan closes the account after 6 months, or when the credits run out.** Put a reminder two weeks before that to choose _Upgrade plan_. Credits that are left still count, until 12 months after the account was opened.
+   - Turn on two-factor sign-in for the root user.
+   - _CloudFormation → Create stack → Upload a template file_: `deploy/aws/stack.yaml`. Name it `staffhub`, give your address for the budget alerts, and accept that it creates IAM roles. If it fails because a provider for `token.actions.githubusercontent.com` exists, delete the stack and create it again with that provider's ARN.
+   - Its _Outputs_ tab has three values for GitHub.
+   - _Systems Manager → Parameter Store_: create each setting in section 2.
+   - It costs about $12 a month before credits: about $7.60 for the server, $3.65 for its internet address and $0.80 for its disk. Check the current prices before you start.
+7. **GitHub**: repository _Settings → Environments → production_
    - Add yourself as a required reviewer, and allow only the `main` branch.
    - Add the variables and secrets in section 2.
 
@@ -49,9 +58,9 @@ node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
 
 Database URLs end in `?sslmode=verify-full`. The API refuses to start in production without it. Percent-encode special characters in a password.
 
-### Heroku config vars
+### API settings, in AWS Parameter Store
 
-Anyone with access to the Heroku app can read these.
+Name each one `/staffhub/api/<NAME>`, for example `/staffhub/api/PRODUCT_NAME`. Choose _Standard_ and _SecureString_, with the default key. A change takes effect at the next release or restart (section 6).
 
 | Variable                       | Value                                                                                            |
 | ------------------------------ | ------------------------------------------------------------------------------------------------ |
@@ -80,30 +89,32 @@ Anyone with access to the Heroku app can read these.
 | `S3_ACCESS_KEY_ID`             | from the R2 token                                                                                |
 | `S3_SECRET_ACCESS_KEY`         | from the R2 token                                                                                |
 | `SANDBOX_MAX_LIVE`             | `200`. One demo workspace takes about 345 KB, so 200 take about 70 MB                            |
+| `TUNNEL_TOKEN`                 | from the Cloudflare Tunnel. Only the tunnel gets it, not the API                                 |
 
-Heroku sets `PORT`, and the image sets `NODE_ENV`. Every other variable keeps its default from `api/.env.example`.
+The image sets `NODE_ENV`. Leave `PORT` out: the tunnel expects 4000. Every other variable keeps its default from `api/.env.example`.
 
-**The owner's database URL is never set on Heroku.** With it, anyone who broke into the API could turn off the wall between workspaces.
+**The owner's database URL is never put in Parameter Store.** A release refuses to run if it finds it. With it, anyone who broke into the API could turn off the wall between workspaces.
 
 ### GitHub environment `production`
 
 | Kind     | Name                     | Value                                                                 |
 | -------- | ------------------------ | --------------------------------------------------------------------- |
 | Variable | `APP_DOMAIN`             | `app.<domain>`, with no `https://`                                    |
-| Variable | `API_ORIGIN`             | the Heroku app's own address, `https://…herokuapp.com`                |
-| Variable | `HEROKU_APP`             | the Heroku app's name                                                 |
+| Variable | `API_ORIGIN`             | `https://api-host.<domain>`                                           |
+| Variable | `AWS_REGION`             | the stack output `Region`                                             |
+| Variable | `AWS_DEPLOY_ROLE`        | the stack output `DeployRoleArn`                                      |
+| Variable | `API_IMAGE`              | the stack output `ImageRepositoryUri`                                 |
 | Variable | `CLOUDFLARE_ACCOUNT_ID`  | from the Cloudflare dashboard                                         |
 | Variable | `PRODUCT_NAME`           | the public name                                                       |
 | Variable | `CONTACT_EMAIL`          | the public contact address, shown on the privacy page                 |
 | Variable | `TURNSTILE_SITE_KEY`     | from Turnstile; it is public                                          |
 | Secret   | `MIGRATION_DATABASE_URL` | the owner's direct Neon URL. **Only this environment holds it**       |
-| Secret   | `DATABASE_URL`           | the same as on Heroku: the deploy sets the roles' passwords from these |
-| Secret   | `PLATFORM_DATABASE_URL`  | the same as on Heroku                                                 |
-| Secret   | `HEROKU_API_KEY`         | a Heroku authorization token (`heroku authorizations:create`)         |
+| Secret   | `DATABASE_URL`           | the same as the API's: the deploy sets the roles' passwords from these |
+| Secret   | `PLATFORM_DATABASE_URL`  | the same as the API's                                                 |
 | Secret   | `CLOUDFLARE_API_TOKEN`   | the deploy token                                                      |
-| Secret   | `EDGE_PROXY_SECRET`      | the same as on Heroku                                                 |
+| Secret   | `EDGE_PROXY_SECRET`      | the same as the API's                                                 |
 
-Only jobs in this environment can read its secrets, and each job waits for your approval.
+Only jobs in this environment can read its secrets, and each job waits for your approval. There is no AWS key: AWS trusts this environment directly, and lets it do two things only, push an image and run the release script.
 
 ## 3. Deploying
 
@@ -111,12 +122,14 @@ _Actions → Deploy → Run workflow_, on `main`, then approve it. One run at a 
 
 | Step that failed                 | What it leaves behind                                                                     | What to do                                                                                 |
 | -------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Checks, settings or any build    | Nothing has changed                                                                       | Fix it and run again                                                                       |
+| Checks, settings, any build, or signing in to AWS | Nothing has changed                                                                       | Fix it and run again                                                                       |
 | Update the database              | Migrations before the failing one are applied. Each is its own transaction. The old API runs on | Fix the migration in a new pull request, and deploy again                                  |
 | Push the API image               | The new database with the old API, which must work together                               | Run again                                                                                  |
-| Release the API image            | The new API may be failing to start                                                       | Read `heroku logs -a <app>`. A refused setting is named on the last line. Then roll back    |
+| Release the API image            | The old API, running again. The new one did not answer                                    | The step shows its last lines. A refused setting is named there. Fix it and run again      |
 | Deploy the edge Worker           | The new API with the old portal                                                           | Run again                                                                                  |
 | Smoke checks                     | Everything is deployed and something is wrong                                             | The failing line names it. Roll back if people are affected                                |
+
+The API is away for about 10 seconds during a release. The server stops the old one first, because two at once would each send mail.
 
 **Every migration must work with the release before it**, because the old API runs against the new database for a few minutes, and after a rollback for longer. To remove a column, first ship a release that no longer uses it.
 
@@ -124,46 +137,49 @@ _Actions → Deploy → Run workflow_, on `main`, then approve it. One run at a 
 
 The API and the Worker roll back on their own. The database does not: migrations are never reversed.
 
-- **API:** in the Heroku dashboard, _Activity → Roll back to here_, or `heroku releases:rollback -a <app>`. This also restores the config vars of that release.
+- **API:** in _ECR → staffhub-api_, copy the URI of an earlier image, by digest. In _Systems Manager → Run Command_, choose the document `staffhub-release` (under _Owned by me_), paste the URI as _Image_, and pick the server `staffhub-api`. Settings do not roll back with it.
 - **Portal and phone demo:** in the Cloudflare dashboard, _Workers → staffhub-web → Deployments → Rollback_, or `npx wrangler rollback` in `web/`.
 
 Then run the smoke checks from any computer:
 
 ```bash
-node scripts/smoke.mjs https://app.<domain> --api-origin https://<api-host>
+node scripts/smoke.mjs https://app.<domain> --api-origin https://api-host.<domain>
 ```
 
 ## 5. Restoring the database
 
 Neon's free plan keeps 6 hours of history. Nothing else backs the database up.
 
-1. Stop writes: `heroku ps:scale web=0 -a <app>`.
+1. Stop writes. On the server (section 7): `sudo docker stop api`.
 2. In Neon, _Restore_, and choose a time just before the mistake. Neon keeps the state it replaces as a branch.
-3. Start again: `heroku ps:scale web=1 -a <app>`, then run the smoke checks.
+3. Start again: `sudo docker start api`, then run the smoke checks.
 
 Files are not part of a restore. A file deleted since that time stays deleted, and one uploaded since stays in the bucket with nothing pointing to it.
 
 ## 6. Changing a secret
 
+"Change it on AWS" means: edit the parameter in Parameter Store, then run the document `staffhub-release` as in section 4, with _Image_ left at `current`. If the API refuses the new settings, the one before comes back with the old ones.
+
 | Secret                                  | How                                                                                                                                                                 | What people notice                                                           |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `EDGE_PROXY_SECRET`                     | Sign in with `npx wrangler login` first. Set it in GitHub, then on Heroku, then at once run `npx wrangler secret put EDGE_PROXY_SECRET` in `web/`. No deploy is needed                                                                                                                 | Every call fails with 403 between the last two steps, about a minute |
-| `JWT_ACCESS_SECRET`                     | Change it on Heroku                                                                                                                                                 | Nothing: apps renew their session on the next call                           |
-| `OPERATOR_JWT_SECRET`                   | Change it on Heroku                                                                                                                                                 | The operator signs in again                                                  |
-| `FILES_SIGNING_SECRET`                  | Change it on Heroku                                                                                                                                                 | Images on open pages break until the page reloads                            |
-| `staffhub_app` or `staffhub_platform` password | Change the URL in GitHub, and start a deploy. When its database step is done, change the URL on Heroku at once                                                                                                            | Some calls fail between the database step and the Heroku change                 |
+| `EDGE_PROXY_SECRET`                     | Sign in with `npx wrangler login` first. Set it in GitHub, then change it on AWS, then at once run `npx wrangler secret put EDGE_PROXY_SECRET` in `web/`. No deploy is needed                                                                                                                 | Every call fails with 403 between the last two steps, about a minute |
+| `JWT_ACCESS_SECRET`                     | Change it on AWS                                                                                                                                                 | Nothing: apps renew their session on the next call                           |
+| `OPERATOR_JWT_SECRET`                   | Change it on AWS                                                                                                                                                 | The operator signs in again                                                  |
+| `FILES_SIGNING_SECRET`                  | Change it on AWS                                                                                                                                                 | Images on open pages break until the page reloads                            |
+| `staffhub_app` or `staffhub_platform` password | Change the URL in GitHub, and start a deploy. When its database step is done, change both URLs on AWS at once                                                                                                            | Some calls fail between the database step and the change on AWS                 |
 | The Neon owner's password               | Reset it in Neon, then update `MIGRATION_DATABASE_URL` in GitHub                                                                                                      | Nothing                                                                      |
-| R2, Resend and Turnstile keys           | Create the new key, set it on Heroku, run the smoke checks, then delete the old key                                                                                 | Nothing                                                                      |
-| Heroku and Cloudflare tokens            | Create the new one, set it in GitHub, then revoke the old one                                                                                                       | Nothing                                                                      |
+| R2, Resend and Turnstile keys           | Create the new key, change it on AWS, run the smoke checks, then delete the old key                                                                                 | Nothing                                                                      |
+| Cloudflare deploy token                 | Create the new one, set it in GitHub, then revoke the old one | Nothing |
+| `TUNNEL_TOKEN`                          | Refresh the token in Cloudflare, then change it on AWS | Calls fail for a few seconds |
 
 If a secret leaked, revoke it first and accept the errors.
 
 ## 7. Creating an operator
 
-Do this yourself, in your own terminal. It prints a password and an authenticator secret **once**:
+Do this yourself, on the server. _EC2 → Instances → staffhub-api → Connect → Session Manager_ opens a terminal in the browser. It prints a password and an authenticator secret **once**:
 
 ```bash
-heroku run -a <app> -- node dist/cli/create-operator.js --email <your address>
+sudo docker exec api node dist/cli/create-operator.js --email <your address>
 ```
 
 Then sign in at `https://app.<domain>/operator`.
@@ -193,13 +209,19 @@ Look once a week.
 | Mail            | 95 a day, set by `MAIL_DAILY_CAP_GLOBAL`       | Mail waits for the next UTC day              |
 | R2 storage      | the plan's free amount                         | It costs money; the billing alert tells you  |
 | Worker requests | 100,000 a day, counting API and file calls only | The API is unreachable until 00:00 UTC       |
-| Heroku memory   | 512 MB                                         | `R14` errors in the log, then restarts       |
+| API memory      | 640 MB                                         | The API restarts                             |
+| AWS credits     | the balance and last day in _Billing → Credits_ | On a free plan the account closes. On a paid plan the card is charged |
+| AWS budget      | $15 a month before credits                     | Mail at 80%, and when the month is heading over it. Nothing is stopped |
 
 **No uptime monitor may call `/health` more often than once an hour.** It asks the database, so each call wakes it, and a frequent monitor would use up the month's compute hours. To watch the site more often, request `https://app.<domain>/robots.txt`, which touches neither the API nor the database.
 
+**The server's log:** on the server (section 7), `sudo docker logs --tail 100 api`, or `tunnel` in place of `api`.
+
+**Security updates:** every two months, update the CloudFormation stack with the template unchanged. It replaces the server with one on the newest Amazon Linux. Then start a deploy at once: the site's API is away until it ends, about 10 minutes. Nothing is stored on the server.
+
 ## 10. Moving to another host
 
-No code changes. The repository knows the hosts only in the deploy workflow, `web/wrangler.jsonc`, `web/public/_headers`, this file and the privacy page.
+No code changes. The repository knows the hosts only in the deploy workflow, `deploy/aws/`, `scripts/release-api.sh`, `web/wrangler.jsonc`, `web/public/_headers`, this file and the privacy page.
 
 - **API:** any host that runs a container and allows outgoing SMTP. Set the same variables, then point `API_ORIGIN` at it. Replace the push and release steps in the workflow. Run **one** instance: rate limits and background jobs live in the process.
 - **Database:** any Postgres 16 or newer whose owner may create roles. Stop writes, `pg_dump` as the owner, create the roles with `npm run db:roles -w api`, restore, then change the three URLs.

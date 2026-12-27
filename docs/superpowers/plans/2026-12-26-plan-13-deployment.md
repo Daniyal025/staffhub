@@ -27,6 +27,8 @@
 
 ## Decisions to check
 
+> **Changed on 27 Dec 2026:** the API runs on AWS instead of Heroku: one EC2 server behind a Cloudflare Tunnel, because the student credit was not claimed. The runbook has the steps. Where this plan says Heroku, read AWS.
+
 These are the choices made while planning. The owner can change any of them before work starts.
 
 | Topic | Choice | Why | Rejected |

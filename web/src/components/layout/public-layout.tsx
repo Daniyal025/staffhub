@@ -1,18 +1,33 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
+import { cn } from '@/lib/cn';
+import { productName } from '@/lib/product';
 
-/** The frame for pages outside a workspace: the wordmark and one narrow column. */
-export function PublicLayout({ children }: { children: ReactNode }) {
+/**
+ * The frame for pages outside a workspace: the wordmark, one narrow column and a link to the
+ * privacy page. `wide` suits pages of running text.
+ */
+export function PublicLayout({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
   return (
-    <div className="min-h-dvh bg-canvas">
+    <div className="flex min-h-dvh flex-col bg-canvas">
       <header className="px-gutter-narrow py-6 sm:px-gutter">
         <Link to="/" className="text-lg font-semibold text-ink">
-          StaffHub
+          {productName}
         </Link>
       </header>
-      <main className="mx-auto flex w-full max-w-md flex-col gap-6 px-gutter-narrow pb-16">
+      <main
+        className={cn(
+          'mx-auto flex w-full flex-1 flex-col gap-6 px-gutter-narrow pb-16',
+          wide ? 'max-w-2xl gap-10' : 'max-w-md',
+        )}
+      >
         {children}
       </main>
+      <footer className="px-gutter-narrow py-6 text-center text-sm">
+        <Link to="/privacy" className="text-ink-muted underline hover:text-ink">
+          Privacy
+        </Link>
+      </footer>
     </div>
   );
 }

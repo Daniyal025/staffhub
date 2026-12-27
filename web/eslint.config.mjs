@@ -4,7 +4,9 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist/**', 'coverage/**', 'eslint.config.mjs', 'src/api/schema.d.ts'] },
+  {
+    ignores: ['dist/**', '.wrangler/**', 'coverage/**', 'eslint.config.mjs', 'src/api/schema.d.ts'],
+  },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   ...tseslint.configs.stylisticTypeChecked,
@@ -12,7 +14,10 @@ export default tseslint.config(
   {
     languageOptions: {
       globals: { ...globals.browser },
-      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+      parserOptions: {
+        projectService: { allowDefaultProject: ['public/*.js', 'scripts/*.mjs'] },
+        tsconfigRootDir: import.meta.dirname,
+      },
     },
     rules: {
       '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
@@ -23,11 +28,17 @@ export default tseslint.config(
     },
   },
   {
-    files: ['scripts/**/*.ts', 'vite.config.ts'],
+    files: ['scripts/**/*.{ts,mjs}', 'vite.config.ts'],
     languageOptions: { globals: { ...globals.node } },
   },
   {
-    files: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'src/test/**', 'scripts/**/*.test.ts'],
+    files: [
+      'src/**/*.test.ts',
+      'src/**/*.test.tsx',
+      'src/test/**',
+      'scripts/**/*.test.ts',
+      'edge/**/*.test.ts',
+    ],
     languageOptions: { globals: { ...globals.node, ...globals.vitest } },
     rules: {
       '@typescript-eslint/no-non-null-assertion': 'off',
@@ -35,4 +46,6 @@ export default tseslint.config(
       '@typescript-eslint/no-unsafe-assignment': 'off',
     },
   },
+  // Plain JavaScript, with no types to check against.
+  { files: ['scripts/**/*.mjs'], ...tseslint.configs.disableTypeChecked },
 );

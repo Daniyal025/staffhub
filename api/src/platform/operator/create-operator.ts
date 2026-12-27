@@ -14,10 +14,14 @@ export interface CreatedOperator {
   uri: string;
 }
 
-/** Creates an operator with a random 24-character password and a fresh TOTP secret. */
+/**
+ * Creates an operator with a random 24-character password and a fresh TOTP secret. Authenticator apps
+ * list the entry under productName.
+ */
 export async function createOperator(
   platform: PlatformDb,
   email: string,
+  productName: string,
 ): Promise<CreatedOperator> {
   const normalised = email.trim();
   const password = randomBytes(18).toString('base64url');
@@ -28,5 +32,5 @@ export async function createOperator(
     totpSecret: secret,
   });
   if (!id) throw new Error('An operator with this email already exists');
-  return { id, password, secret, uri: otpauthUri(secret, normalised) };
+  return { id, password, secret, uri: otpauthUri(secret, normalised, productName) };
 }

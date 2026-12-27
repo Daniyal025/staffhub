@@ -6,7 +6,9 @@ import {
 } from '../../lib/lifecycle-policy';
 import type { PlatformDb } from '../platform-db';
 
-export const INACTIVITY_WARNING_SUBJECT = `Your StaffHub workspace will be deleted in ${String(INACTIVITY_DELETE_AFTER_WARN_DAYS)} days`;
+export function inactivityWarningSubject(productName: string): string {
+  return `Your ${productName} workspace will be deleted in ${String(INACTIVITY_DELETE_AFTER_WARN_DAYS)} days`;
+}
 
 /**
  * Warns the owners of workspaces nobody signed in to for 180 days, one transaction each, and returns
@@ -15,7 +17,7 @@ export const INACTIVITY_WARNING_SUBJECT = `Your StaffHub workspace will be delet
  * workspaces count: a suspended one waits for the operator, a pending one has its own clean-up.
  */
 export async function warnInactiveWorkspaces(
-  deps: { platform: PlatformDb; env: Pick<Env, 'APP_WEB_URL'> },
+  deps: { platform: PlatformDb; env: Pick<Env, 'APP_WEB_URL' | 'PRODUCT_NAME'> },
   now: Date,
   limit: number,
 ): Promise<number> {
@@ -56,8 +58,8 @@ export async function warnInactiveWorkspaces(
           [
             org.id,
             to.email,
-            INACTIVITY_WARNING_SUBJECT,
-            `Hello ${to.full_name},\n\nNobody has signed in to your StaffHub workspace ${org.name} (${org.slug}) for ${String(INACTIVITY_WARN_DAYS)} days. It and all its files will be deleted on ${date} unless someone signs in before then.\n\nSign in here to keep it: ${base}/w/${org.slug}\n`,
+            inactivityWarningSubject(env.PRODUCT_NAME),
+            `Hello ${to.full_name},\n\nNobody has signed in to your ${env.PRODUCT_NAME} workspace ${org.name} (${org.slug}) for ${String(INACTIVITY_WARN_DAYS)} days. It and all its files will be deleted on ${date} unless someone signs in before then.\n\nSign in here to keep it: ${base}/w/${org.slug}\n`,
             now,
             deletesOn,
           ],

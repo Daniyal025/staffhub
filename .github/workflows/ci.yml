@@ -32,10 +32,17 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      # An S3-compatible server, for the storage contract.
+      s3:
+        image: adobe/s3mock:5.2.3
+        ports:
+          - 9090:9090
 
-    # Throwaway values for the CI database only.
+    # Throwaway values for the CI services only.
     env:
       NODE_ENV: test
+      TEST_S3_ENDPOINT: http://localhost:9090
+      TEST_S3_REQUIRED: 'true'
       TEST_MIGRATION_DATABASE_URL: postgres://staffhub:staffhub@localhost:5432/staffhub_test?sslmode=disable
       TEST_DATABASE_URL: postgres://staffhub_app:ci-app-password@localhost:5432/staffhub_test?sslmode=disable
       DATABASE_URL: postgres://staffhub_app:ci-app-password@localhost:5432/staffhub_test?sslmode=disable
@@ -113,9 +120,12 @@ jobs:
           git diff --exit-code web/src/api/schema.d.ts
 
       - name: Build
-        # Cloudflare's always-pass test key: a production build refuses to run without a key.
+        # Cloudflare's always-pass test key: a production build refuses to run without its
+        # public settings.
         env:
           VITE_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
+          VITE_PRODUCT_NAME: StaffHub
+          VITE_CONTACT_EMAIL: contact@example.com
         run: npm run build -w web
 
   e2e:
@@ -185,6 +195,118 @@ jobs:
           path: web/playwright-report/
           retention-days: 7
 
+  stack:
+    name: Stack
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    # Throwaway values for this job only. The passwords match deploy/stack.compose.yml.
+    env:
+      EDGE_PROXY_SECRET: stack-only-edge-secret-not-used-anywhere-else
+      MIGRATION_DATABASE_URL: postgres://staffhub_owner:stack-owner-password@localhost:5432/staffhub?sslmode=disable
+      DATABASE_URL: postgres://staffhub_app:stack-app-password@localhost:5432/staffhub?sslmode=disable
+      PLATFORM_DATABASE_URL: postgres://staffhub_platform:stack-platform-password@localhost:5432/staffhub?sslmode=disable
+      VITE_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
+      VITE_PRODUCT_NAME: Rosterly
+      VITE_CONTACT_EMAIL: contact@example.com
+      WRANGLER_SEND_METRICS: 'false'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lint the workflows
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: 3.50.1
+          channel: stable
+          cache: true
+
+      - name: Install
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+        working-directory: web
+
+      - name: Build the API image
+        run: docker compose -f deploy/stack.compose.yml build api
+
+      - name: Start the database, storage and mail
+        run: |
+          docker compose -f deploy/stack.compose.yml up -d --wait postgres s3 mail
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors -X PUT http://localhost:9090/files
+
+      - name: Create database roles, twice
+        run: |
+          npm run db:roles -w api
+          npm run db:roles -w api
+
+      - name: Migrate database
+        run: npm run db:migrate -w api
+
+      - name: Start the API image
+        run: |
+          docker compose -f deploy/stack.compose.yml up -d api
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://localhost:4000/health
+
+      # That login skips row-level security, so every workspace could read every other.
+      - name: The image refuses the owner's login
+        run: |
+          code=0
+          output=$(timeout 60 docker compose -f deploy/stack.compose.yml run --rm --no-deps \
+            -e DATABASE_URL="${MIGRATION_DATABASE_URL/localhost/postgres}" api 2>&1) || code=$?
+          echo "$output"
+          grep -F 'DATABASE_URL must connect as staffhub_app, not as staffhub_owner' <<< "$output"
+          # 124 is the timeout: it went on running.
+          test "$code" -ne 0 && test "$code" -ne 124
+
+      - name: The image can create an operator
+        run: |
+          docker compose -f deploy/stack.compose.yml exec -T api \
+            node dist/cli/create-operator.js --email operator@example.com | grep -F 'Operator operator@example.com created'
+
+      - name: Build the web app
+        run: npm run build -w web
+
+      - name: Build the phone demo
+        env:
+          PORTAL_ORIGIN: http://localhost:8787
+        run: node web/scripts/build-phone-demo.mjs
+
+      - name: Start the edge Worker
+        working-directory: web
+        run: |
+          printf 'API_ORIGIN=http://127.0.0.1:4000\nEDGE_PROXY_SECRET=%s\n' "$EDGE_PROXY_SECRET" > .dev.vars
+          nohup npx wrangler dev --port 8787 > wrangler.log 2>&1 &
+          curl -fsS --retry 60 --retry-delay 1 --retry-all-errors http://localhost:8787/health
+
+      - name: Smoke checks
+        run: node scripts/smoke.mjs http://localhost:8787 --api-origin http://localhost:4000
+
+      - name: Stack tests
+        run: npm run e2e:stack -w web
+
+      - name: Show the logs
+        if: failure()
+        run: |
+          docker compose -f deploy/stack.compose.yml logs --tail 200
+          cat web/wrangler.log || true
+
+      - name: Keep the report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stack-report
+          path: web/playwright-report/
+          retention-days: 7
+
   mobile:
     name: Mobile
     runs-on: ubuntu-latest
@@ -196,7 +318,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           flutter-version: 3.50.1
           channel: stable
@@ -209,7 +331,7 @@ jobs:
         run: flutter gen-l10n
 
       - name: Format
-        run: dart format --output=none --set-exit-if-changed $(git ls-files 'lib/*.dart' 'test/*.dart' 'integration_test/*.dart')
+        run: git ls-files -z 'lib/*.dart' 'test/*.dart' 'integration_test/*.dart' 'tool/*.dart' | xargs -0 dart format --output=none --set-exit-if-changed
 
       - name: Analyze
         run: flutter analyze --fatal-infos

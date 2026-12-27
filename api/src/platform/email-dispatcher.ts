@@ -2,6 +2,7 @@ import type { Env } from '../config/env';
 import type { Clock } from '../lib/clock';
 import type { Logger } from '../lib/logger';
 import { redactTokens, type MailMessage, type Mailer } from '../lib/mailer';
+import { createWakeableLoop, type WakeableLoop } from '../lib/wakeable-loop';
 import type { OutboxKind } from '../modules/mail/outbox.repository';
 import type { PlatformDb } from './platform-db';
 
@@ -16,16 +17,12 @@ export interface DispatchCounts {
   expired: number;
 }
 
-export interface EmailDispatcher {
+export interface EmailDispatcher extends WakeableLoop {
   /**
    * Takes the due pending rows, up to BATCH_SIZE, and sends, suppresses, expires or defers each one
    * under the daily caps. Reports what happened to them.
    */
   runOnce(): Promise<DispatchCounts>;
-  /** Runs a pass every MAIL_DISPATCH_INTERVAL_MS. Passes never overlap. */
-  start(): void;
-  /** Stops scheduling passes and waits for the one in flight, if any. */
-  stop(): Promise<void>;
 }
 
 const BATCH_SIZE = 20;
@@ -36,6 +33,11 @@ const DAY_MS = 86_400_000;
 /** last_error is a diagnostic, not a transcript: keep it short. */
 const LAST_ERROR_MAX_LENGTH = 500;
 
+/** Mail someone is waiting for to get in. It goes first, and part of each daily cap is kept for it. */
+const SIGN_IN_KINDS: readonly OutboxKind[] = ['verify_email', 'reset', 'workspace_list'];
+/** Mail whose link stops working once a newer one of the same kind is issued. */
+const ONE_LINK_KINDS: readonly OutboxKind[] = ['verify_email', 'reset', 'invite'];
+
 interface DueRow {
   id: string;
   org_id: string | null;
@@ -44,7 +46,10 @@ interface DueRow {
   subject: string;
   body: string;
   attempts: number;
-  /** The row's workspace is a sandbox, suspended, or being deleted (all but reset mail): not sent. */
+  /**
+   * Not sent: the row's workspace is a sandbox, suspended, or being deleted (all but reset mail), or
+   * a newer mail to the same person has replaced its link.
+   */
   suppress: boolean;
   /** The link in the mail has died (expires_at has passed): it would arrive useless. */
   expired: boolean;
@@ -91,32 +96,34 @@ export function createEmailDispatcher(deps: {
   env: Env;
 }): EmailDispatcher {
   const { platform, mailer, clock, logger, env } = deps;
-  let timer: NodeJS.Timeout | undefined;
-  let inFlight: Promise<void> | undefined;
-  let running = false;
 
   async function runOnce(): Promise<DispatchCounts> {
     const counts: DispatchCounts = { sent: 0, deferred: 0, suppressed: 0, failed: 0, expired: 0 };
     // SKIP LOCKED: a concurrent pass takes other rows (or none) instead of sending these twice.
     // The locks last until commit, and by then a sent row is no longer pending. If the commit
-    // fails, the batch is pending again and goes out again: delivery is at least once.
+    // fails, the batch is pending again and goes out again with the same ids, so a mail provider
+    // that knows them drops the copies.
     await platform.withTransaction(async (tx) => {
       const now = clock.now();
-      // created_at breaks ties: rows held to the same moment (the next midnight, after a cap) go
-      // out in the order they were queued.
+      // Sign-in mail first, then the oldest. created_at breaks ties: rows held to the same moment
+      // (the next midnight, after a cap) go out in the order they were queued.
       const { rows } = await tx.query<DueRow>(
         `select o.id, o.org_id, o.kind, o.to_address, o.subject, o.body, o.attempts,
                 coalesce(org.is_sandbox or org.status = 'suspended'
                          or (org.status = 'pending_deletion' and o.kind <> 'reset'), false)
+                  or (o.kind = any($4) and exists (
+                        select 1 from email_outbox newer
+                         where newer.to_address = o.to_address and newer.kind = o.kind
+                           and newer.org_id = o.org_id and newer.created_at > o.created_at))
                   as suppress,
                 coalesce(o.expires_at <= $1, false) as expired
            from email_outbox o
            left join organizations org on org.id = o.org_id
           where o.status = 'pending' and o.send_after <= $1
-          order by o.send_after, o.created_at, o.id
+          order by o.kind = any($3) desc, o.send_after, o.created_at, o.id
           limit $2
           for update of o skip locked`,
-        [now, BATCH_SIZE],
+        [now, BATCH_SIZE, SIGN_IN_KINDS, ONE_LINK_KINDS],
       );
       if (rows.length === 0) return;
 
@@ -157,10 +164,13 @@ export function createEmailDispatcher(deps: {
         }
 
         // Checked row by row, so the sends earlier in this pass count too.
+        const isSignIn = SIGN_IN_KINDS.includes(row.kind);
+        const globalCap = env.MAIL_DAILY_CAP_GLOBAL - (isSignIn ? 0 : env.MAIL_DAILY_RESERVE);
+        const orgCap =
+          env.MAIL_DAILY_CAP_PER_WORKSPACE - (isSignIn ? 0 : env.MAIL_DAILY_RESERVE_PER_WORKSPACE);
         const overCap =
-          globalSent >= env.MAIL_DAILY_CAP_GLOBAL ||
-          (row.org_id !== null &&
-            (orgSent.get(row.org_id) ?? 0) >= env.MAIL_DAILY_CAP_PER_WORKSPACE);
+          globalSent >= globalCap ||
+          (row.org_id !== null && (orgSent.get(row.org_id) ?? 0) >= orgCap);
         if (overCap) {
           // Never dropped: it waits for the next UTC day, and is expired then if its link has died.
           await tx.query('update email_outbox set send_after = $2 where id = $1', [
@@ -174,7 +184,7 @@ export function createEmailDispatcher(deps: {
         try {
           await sendWithin(
             mailer,
-            { to: row.to_address, subject: row.subject, text: row.body },
+            { id: row.id, to: row.to_address, subject: row.subject, text: row.body },
             env.MAIL_SEND_TIMEOUT_MS,
           );
         } catch (error) {
@@ -217,40 +227,29 @@ export function createEmailDispatcher(deps: {
     return counts;
   }
 
-  function schedule(): void {
-    timer = setTimeout(tick, env.MAIL_DISPATCH_INTERVAL_MS);
-    timer.unref();
+  /** One pass, then the time the next mail falls due (a retry, or mail held by a cap). */
+  async function pass(): Promise<Date | null> {
+    try {
+      await runOnce();
+      const { rows } = await platform.query<{ due: Date | null }>(
+        `select min(send_after) as due from email_outbox where status = 'pending'`,
+      );
+      return rows[0]?.due ?? null;
+    } catch (error) {
+      // The loop logs what it catches, so only the redacted form may reach it.
+      const { name, message } = redactedError(error);
+      throw Object.assign(new Error(message), { name });
+    }
   }
 
-  function tick(): void {
-    inFlight = runOnce()
-      .then(
-        () => undefined,
-        (error: unknown) => {
-          logger.error({ err: redactedError(error) }, 'Mail dispatch pass failed');
-        },
-      )
-      .finally(() => {
-        inFlight = undefined;
-        if (running) schedule();
-      });
-  }
+  const loop = createWakeableLoop({
+    run: pass,
+    clock,
+    logger,
+    name: 'Mail dispatch',
+    activeMs: env.MAIL_DISPATCH_INTERVAL_MS,
+    idleMs: env.BACKGROUND_IDLE_INTERVAL_MS,
+  });
 
-  return {
-    runOnce,
-
-    start() {
-      if (running) return;
-      running = true;
-      // A pass still finishing from before a stop() schedules the next one itself.
-      if (!inFlight) schedule();
-    },
-
-    async stop() {
-      running = false;
-      clearTimeout(timer);
-      timer = undefined;
-      await inFlight;
-    },
-  };
+  return { runOnce, ...loop };
 }

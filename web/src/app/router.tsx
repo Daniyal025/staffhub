@@ -99,6 +99,13 @@ export const routes: RouteObject[] = [
         ),
       },
       {
+        path: '/privacy',
+        lazy: page(
+          () => import('@/features/legal/PrivacyPage'),
+          (m) => m.PrivacyPage,
+        ),
+      },
+      {
         path: '/w/:slug',
         element: <WorkspaceRoot />,
         children: [

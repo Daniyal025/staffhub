@@ -6,7 +6,6 @@ export const TOTP_STEP_SECONDS = 30;
 export const TOTP_DIGITS = 6;
 const SECRET_BYTES = 20;
 const WINDOW = 1;
-const ISSUER = 'StaffHub';
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
 function base32Encode(bytes: Buffer): string {
@@ -82,7 +81,8 @@ export function verifyTotp(
 }
 
 /** The provisioning URI an authenticator app reads from a QR code. */
-export function otpauthUri(secret: string, email: string): string {
-  const label = `${ISSUER}:${encodeURIComponent(email)}`;
-  return `otpauth://totp/${label}?secret=${secret}&issuer=${ISSUER}&algorithm=SHA1&digits=${TOTP_DIGITS}&period=${TOTP_STEP_SECONDS}`;
+export function otpauthUri(secret: string, email: string, issuer: string): string {
+  const name = encodeURIComponent(issuer);
+  const label = `${name}:${encodeURIComponent(email)}`;
+  return `otpauth://totp/${label}?secret=${secret}&issuer=${name}&algorithm=SHA1&digits=${TOTP_DIGITS}&period=${TOTP_STEP_SECONDS}`;
 }

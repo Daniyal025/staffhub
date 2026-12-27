@@ -5,7 +5,7 @@ import { createLogger } from '../src/lib/logger';
 import { errorHandler } from '../src/middleware/error-handler';
 import { requireBotCheck } from '../src/middleware/require-bot-check';
 import { loadEnv } from '../src/config/env';
-import { testEnv } from './helpers/env';
+import { productionEnv, testEnv } from './helpers/env';
 import { fakeBotCheck } from './helpers/bot-check';
 
 const logger = createLogger({ LOG_LEVEL: 'silent', NODE_ENV: 'test' });
@@ -142,9 +142,9 @@ describe('TURNSTILE_SECRET_KEY', () => {
   });
 
   it('is required in production', () => {
-    expect(() => loadEnv({ ...base, NODE_ENV: 'production' })).toThrow(/TURNSTILE_SECRET_KEY/);
-    expect(
-      loadEnv({ ...base, NODE_ENV: 'production', TURNSTILE_SECRET_KEY: 'k' }).TURNSTILE_SECRET_KEY,
-    ).toBe('k');
+    expect(() => loadEnv(productionEnv({ TURNSTILE_SECRET_KEY: undefined }))).toThrow(
+      /TURNSTILE_SECRET_KEY/,
+    );
+    expect(loadEnv(productionEnv({ TURNSTILE_SECRET_KEY: 'k' })).TURNSTILE_SECRET_KEY).toBe('k');
   });
 });

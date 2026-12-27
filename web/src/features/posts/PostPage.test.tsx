@@ -72,7 +72,10 @@ describe('post page', () => {
     });
 
     await router.navigate('/w/acme/posts');
-    expect(await screen.findByText('Acknowledged')).toBeVisible();
+    // The list shows what it had, then refetches and draws its rows again.
+    await waitFor(() => {
+      expect(screen.getByText('Acknowledged')).toBeVisible();
+    });
   });
 
   it('pressing Acknowledge twice quickly sends one request', async () => {

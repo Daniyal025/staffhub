@@ -1,8 +1,17 @@
+import type { Readable } from 'node:stream';
 import { AppError } from './errors';
 
-/** Where uploaded files live. The local-disk implementation can be swapped for object storage. */
+/** A stored file opened for reading. The reader must consume or destroy body. */
+export interface StoredFile {
+  body: Readable;
+  size: number;
+}
+
+/** Where uploaded files live: a local disk or an S3-compatible bucket. */
 export interface FileStorage {
   put(key: string, body: Buffer, contentType: string): Promise<void>;
+  /** Opens a stored file for reading, or null when the key does not exist. */
+  open(key: string): Promise<StoredFile | null>;
   delete(key: string): Promise<void>;
   /** Removes every file under one workspace's prefix (see orgPrefix). Nothing there is not an error. */
   deletePrefix(prefix: string): Promise<void>;

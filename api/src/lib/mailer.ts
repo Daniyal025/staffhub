@@ -1,6 +1,8 @@
 import type { Logger } from './logger';
 
 export interface MailMessage {
+  /** The outbox row, the same on every attempt to send it. */
+  id: string;
   to: string;
   subject: string;
   text: string;
@@ -8,6 +10,8 @@ export interface MailMessage {
 
 export interface Mailer {
   send(message: MailMessage): Promise<void>;
+  /** Drops open connections. Called once no more mail will be sent. */
+  close?(): void;
 }
 
 /** An org-prefixed token (`<orgId>.<secret>`), as mailed in invite, reset and verification links. */

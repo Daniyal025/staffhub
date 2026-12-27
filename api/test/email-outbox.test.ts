@@ -156,7 +156,12 @@ describe('email outbox', () => {
 
     const sent = await deliverQueuedMail(new FixedClock(NOW));
     expect(sent).toEqual([
-      { to: 'new@staffhub.test', subject: "You're invited to StaffHub", text: queued?.body },
+      {
+        id: expect.any(String) as string,
+        to: 'new@staffhub.test',
+        subject: "You're invited to StaffHub",
+        text: queued?.body,
+      },
     ]);
     expect(await outbox()).toEqual([
       { ...queued, status: 'sent', body: null, sent_at: new Date(NOW) },
@@ -436,10 +441,10 @@ describe('email outbox', () => {
     const mailer = new CapturingMailer();
     const dispatcher = dispatcherWith(mailer, clock);
 
-    // The first send reaches 300; everything after it waits, whatever its workspace.
+    // One send reaches 300, and sign-in mail leads. Everything else waits, whatever its workspace.
     expect(await dispatcher.runOnce()).toEqual({ ...EMPTY_PASS, sent: 1, deferred: 3 });
-    expect(mailer.sent.map((m) => m.to)).toEqual(['first@staffhub.test']);
-    for (const to of ['list@staffhub.test', 'third@staffhub.test', 'other@staffhub.test']) {
+    expect(mailer.sent.map((m) => m.to)).toEqual(['list@staffhub.test']);
+    for (const to of ['first@staffhub.test', 'third@staffhub.test', 'other@staffhub.test']) {
       expect(await rowFor(to)).toMatchObject({
         status: 'pending',
         send_after: new Date(NEXT_MIDNIGHT),
@@ -454,6 +459,100 @@ describe('email outbox', () => {
       'other@staffhub.test',
       'third@staffhub.test',
     ]);
+  });
+
+  /** What kind each message in mail was, in order. */
+  async function kindsOf(mail: MailMessage[]): Promise<OutboxKind[]> {
+    const { rows } = await platform.query<{ id: string; kind: OutboxKind }>(
+      'select id, kind from email_outbox',
+    );
+    const kinds = new Map(rows.map((row) => [row.id, row.kind]));
+    return mail.flatMap(({ id }) => kinds.get(id) ?? []);
+  }
+
+  it('sign-in mail goes out before older bulk mail', async () => {
+    const start = new Date(NOW).getTime();
+    for (let i = 0; i < 25; i++) await queue(`bulk${String(i)}@staffhub.test`, new Date(start));
+    await queue('sam@staffhub.test', new Date(start + MINUTE_MS), 'reset');
+    const mailer = new CapturingMailer();
+    const clock = new FixedClock(new Date(start + 2 * MINUTE_MS).toISOString());
+
+    expect(await dispatcherWith(mailer, clock).runOnce()).toEqual({ ...EMPTY_PASS, sent: 20 });
+    expect((await kindsOf(mailer.sent))[0]).toBe('reset');
+  });
+
+  it('bulk mail stops at the cap minus the reserve; sign-in mail may use the rest', async () => {
+    const other = await createOrg({ slug: 'other-org' });
+    const env = { ...testEnv, MAIL_DAILY_CAP_GLOBAL: 5, MAIL_DAILY_RESERVE: 2 };
+    const start = new Date(NOW).getTime();
+    for (let i = 0; i < 3; i++) {
+      await queue(`a${String(i)}@staffhub.test`, new Date(start - 6 + i));
+      await queueFor(other.id, `b${String(i)}@staffhub.test`, new Date(start - 3 + i));
+    }
+    const mailer = new CapturingMailer();
+    const dispatcher = dispatcherWith(mailer, new FixedClock(NOW), env);
+
+    expect(await dispatcher.runOnce()).toEqual({ ...EMPTY_PASS, sent: 3, deferred: 3 });
+    for (let i = 0; i < 3; i++) {
+      await queue(`reset${String(i)}@staffhub.test`, new Date(start - 3 + i), 'reset');
+    }
+    expect(await dispatcher.runOnce()).toEqual({ ...EMPTY_PASS, sent: 2, deferred: 1 });
+
+    expect(await kindsOf(mailer.sent)).toEqual(['invite', 'invite', 'invite', 'reset', 'reset']);
+    // Held to the next UTC day, never dropped.
+    const pending = (await outbox()).filter((row) => row.status === 'pending');
+    expect(pending).toHaveLength(4);
+    expect(pending.map((row) => row.send_after)).toEqual(Array(4).fill(new Date(NEXT_MIDNIGHT)));
+  });
+
+  it('a workspace that has invited many people can still reset a password', async () => {
+    const env = {
+      ...testEnv,
+      MAIL_DAILY_CAP_PER_WORKSPACE: 5,
+      MAIL_DAILY_RESERVE_PER_WORKSPACE: 2,
+    };
+    const start = new Date(NOW).getTime();
+    for (let i = 0; i < 6; i++) await queue(`a${String(i)}@staffhub.test`, new Date(start - 6 + i));
+    const mailer = new CapturingMailer();
+    const dispatcher = dispatcherWith(mailer, new FixedClock(NOW), env);
+
+    expect(await dispatcher.runOnce()).toEqual({ ...EMPTY_PASS, sent: 3, deferred: 3 });
+    for (let i = 0; i < 3; i++) {
+      await queue(`reset${String(i)}@staffhub.test`, new Date(start - 3 + i), 'reset');
+    }
+    // The reserve, and no more: the workspace's cap still holds.
+    expect(await dispatcher.runOnce()).toEqual({ ...EMPTY_PASS, sent: 2, deferred: 1 });
+    expect(await kindsOf(mailer.sent)).toEqual(['invite', 'invite', 'invite', 'reset', 'reset']);
+  });
+
+  it('an older link that a newer mail replaced is suppressed, not sent', async () => {
+    const env = { ...testEnv, MAIL_DAILY_CAP_GLOBAL: 1 };
+    await seedSent(null, 1, '2026-12-02T01:00:00.000Z');
+    const clock = new FixedClock(NOW);
+    const mailer = new CapturingMailer();
+    const dispatcher = dispatcherWith(mailer, clock, env);
+    await queue('sam@staffhub.test', new Date(NOW), 'reset');
+    expect(await dispatcher.runOnce()).toEqual({ ...EMPTY_PASS, deferred: 1 });
+
+    clock.advance(MINUTE_MS);
+    await queue('sam@staffhub.test', clock.now(), 'reset');
+    clock.advance(15 * HOUR_MS);
+    expect(await dispatcher.runOnce()).toEqual({ ...EMPTY_PASS, sent: 1, suppressed: 1 });
+    const [older, newer] = (await outbox()).filter((r) => r.to_address === 'sam@staffhub.test');
+    expect({ older: older?.status, newer: newer?.status }).toEqual({
+      older: 'suppressed',
+      newer: 'sent',
+    });
+    expect(older?.body).toBeNull();
+  });
+
+  it('the same address in two workspaces keeps both mails, and so do two kinds of mail', async () => {
+    const other = await createOrg({ slug: 'other-org' });
+    const start = new Date(NOW).getTime();
+    await queue('sam@staffhub.test', new Date(start - 3));
+    await queueFor(other.id, 'sam@staffhub.test', new Date(start - 2));
+    await queue('sam@staffhub.test', new Date(start - 1), 'reset');
+    expect(await deliverQueuedMail(new FixedClock(NOW))).toHaveLength(3);
   });
 
   it('mail for a sandbox or a suspended workspace is suppressed, never sent', async () => {
@@ -563,6 +662,31 @@ describe('email outbox', () => {
       send_after: new Date(new Date(NOW).getTime() + 2 * MINUTE_MS),
     });
     expect(row.last_error).toMatch(/timed out after 50 ms/);
+  });
+
+  it('a pass cut off after sending repeats the same id, so the provider drops the copy', async () => {
+    await queue('sam@staffhub.test', new Date(NOW));
+    const { rows } = await platform.query<{ id: string }>('select id from email_outbox');
+    const mailer = new CapturingMailer();
+    const cutOff: PlatformDb = {
+      ...platform,
+      withTransaction: (fn) =>
+        platform.withTransaction(async (tx) => {
+          await fn(tx);
+          throw new Error('the process was stopped');
+        }),
+    };
+    const first = createEmailDispatcher({
+      platform: cutOff,
+      mailer,
+      clock: new FixedClock(NOW),
+      logger: createLogger(testEnv),
+      env: testEnv,
+    });
+    await expect(first.runOnce()).rejects.toThrow('the process was stopped');
+    await dispatcherWith(mailer).runOnce();
+    expect(mailer.sent.map((mail) => mail.id)).toEqual([rows[0]?.id, rows[0]?.id]);
+    expect((await outbox())[0]?.status).toBe('sent');
   });
 
   it('rows that keep failing do not starve other mail', async () => {
@@ -729,80 +853,114 @@ describe('email outbox', () => {
     ).rejects.toMatchObject({ code: '23514' });
   });
 
-  it('start runs passes on the interval, never two at once, and stop waits for the pass in flight', async () => {
-    // Counts the dispatcher's transactions (one per pass) and how many are open at once.
-    let passes = 0;
-    let open = 0;
-    let mostOpen = 0;
-    const counting: PlatformDb = {
-      ...platform,
-      async withTransaction(fn) {
-        passes += 1;
-        open += 1;
-        mostOpen = Math.max(mostOpen, open);
-        try {
-          return await platform.withTransaction(fn);
-        } finally {
-          open -= 1;
-        }
-      },
-    };
-    let release: () => void = () => undefined;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const sent: string[] = [];
-    let calls = 0;
-    const gated: Mailer = {
-      async send(message) {
-        calls += 1;
-        await gate;
-        sent.push(message.to);
-      },
-    };
-    const env = { ...testEnv, MAIL_DISPATCH_INTERVAL_MS: 10 };
-    const dispatcher = createEmailDispatcher({
-      platform: counting,
-      mailer: gated,
-      clock: new FixedClock(NOW),
-      logger: createLogger(env),
-      env,
-    });
-
-    dispatcher.start();
-    let passesWhileHeld = 0;
-    try {
-      // Empty passes run on the interval.
-      await waitUntil(() => passes >= 3);
-
-      await queue('first@staffhub.test', new Date(NOW));
-      await waitUntil(() => calls > 0);
-      // Many intervals go by while that pass is held, and no other pass starts beside it.
-      passesWhileHeld = passes;
-      await pause(60);
-      expect(passes).toBe(passesWhileHeld);
-
-      const stopped = dispatcher.stop();
-      let done = false;
-      void stopped.then(() => {
-        done = true;
-      });
-      await pause(30);
-      expect(done).toBe(false);
-      release();
-      await stopped;
-    } finally {
-      release();
-      await dispatcher.stop();
+  describe('between passes', () => {
+    /** A platform whose outbox has no mail due yet. due is when the next mail falls due. */
+    function idlePlatform(due: Date | null) {
+      let passes = 0;
+      const tx = { query: () => Promise.resolve({ rows: [] }) };
+      const stub = {
+        withTransaction: (fn: (queryable: typeof tx) => Promise<unknown>) => {
+          passes += 1;
+          return fn(tx);
+        },
+        query: () => Promise.resolve({ rows: [{ due }] }),
+      } as unknown as PlatformDb;
+      return { stub, passes: () => passes };
     }
-    expect(sent).toEqual(['first@staffhub.test']);
 
-    // Stopped: nothing else is picked up.
-    await queue('second@staffhub.test', new Date(NOW));
-    await pause(50);
-    expect(passes).toBe(passesWhileHeld);
-    expect(calls).toBe(1);
-    expect(mostOpen).toBe(1);
-    expect((await outbox()).map((row) => row.status)).toEqual(['sent', 'pending']);
+    /** How many passes the running dispatcher makes in ms, all of it fake time. */
+    async function passesIn(ms: number, due: Date | null): Promise<number> {
+      jest.useFakeTimers({ now: new Date(NOW) });
+      const { stub, passes } = idlePlatform(due);
+      const dispatcher = createEmailDispatcher({
+        platform: stub,
+        mailer: new CapturingMailer(),
+        clock: { now: () => new Date() },
+        logger: createLogger(testEnv),
+        env: testEnv,
+      });
+      try {
+        dispatcher.start();
+        await jest.advanceTimersByTimeAsync(ms);
+        return passes();
+      } finally {
+        await dispatcher.stop();
+        jest.useRealTimers();
+      }
+    }
+
+    it('a day with no traffic makes at most 25 mail passes', async () => {
+      const passes = await passesIn(24 * HOUR_MS, null);
+      expect(passes).toBeGreaterThanOrEqual(24);
+      expect(passes).toBeLessThanOrEqual(25);
+    });
+
+    it('mail held for tomorrow does not keep the loop awake', async () => {
+      expect(await passesIn(HOUR_MS - 1, new Date(NEXT_MIDNIGHT))).toBe(1);
+    });
+
+    it('mail waiting for a retry goes out when it is due', async () => {
+      const due = new Date(new Date(NOW).getTime() + 2 * MINUTE_MS);
+      expect(await passesIn(2 * MINUTE_MS - 1, due)).toBe(1);
+      expect(await passesIn(2 * MINUTE_MS, due)).toBe(2);
+    });
+
+    it('mail queued by a request goes out within 5 seconds of its response', async () => {
+      // The default gap after a wake is the 5 seconds; a shorter one keeps the test quick.
+      expect(testEnv.MAIL_DISPATCH_INTERVAL_MS).toBe(5000);
+      const env = { ...testEnv, MAIL_DISPATCH_INTERVAL_MS: 50 };
+      const mailer = new CapturingMailer();
+      const clock = new FixedClock(NOW);
+      const dispatcher = dispatcherWith(mailer, clock, env);
+      const { app } = buildTestApp({
+        clock,
+        onWrite: () => {
+          dispatcher.wake();
+        },
+      });
+      const { user: admin } = await createUser(db, { role: 'admin' });
+      dispatcher.start();
+      try {
+        await pause(200);
+        await request(app)
+          .post('/api/v1/admin/users')
+          .set(bearerFor(admin))
+          .send({ email: 'new@staffhub.test', fullName: 'New Person' })
+          .expect(201);
+        await waitUntil(() => mailer.sent.length > 0);
+      } finally {
+        await dispatcher.stop();
+      }
+      expect(mailer.sent.map((mail) => mail.to)).toEqual(['new@staffhub.test']);
+    });
+
+    it('stop waits for the pass in flight', async () => {
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const sent: string[] = [];
+      let calls = 0;
+      const dispatcher = dispatcherWith({
+        async send(message) {
+          calls += 1;
+          await gate;
+          sent.push(message.to);
+        },
+      });
+      await queue('first@staffhub.test', new Date(NOW));
+      dispatcher.start();
+      try {
+        await waitUntil(() => calls > 0);
+        const stopped = dispatcher.stop();
+        expect(await within(stopped, 30)).toBe('still running');
+        release();
+        await stopped;
+      } finally {
+        release();
+        await dispatcher.stop();
+      }
+      expect(sent).toEqual(['first@staffhub.test']);
+    });
   });
 });

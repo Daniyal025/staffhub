@@ -2,6 +2,7 @@ import { format } from 'date-fns';
 import { CircleCheck, Megaphone, Newspaper, Pin, TriangleAlert } from 'lucide-react';
 import { StatusChip } from '@/components/status-chip';
 import type { FeedPost } from './api';
+import { productName } from '@/lib/product';
 
 /** Kind, pin and acknowledgement chips for a post. */
 export function PostChips({ post }: { post: FeedPost }) {
@@ -28,7 +29,7 @@ export function PostChips({ post }: { post: FeedPost }) {
 export function Byline({ post }: { post: FeedPost }) {
   return (
     <p className="flex flex-wrap gap-x-3 text-sm text-ink-muted">
-      <span>{post.author?.fullName ?? 'StaffHub'}</span>
+      <span>{post.author?.fullName ?? productName}</span>
       <time dateTime={post.publishedAt}>{format(new Date(post.publishedAt), 'd MMMM yyyy')}</time>
       {post.department ? <span>For {post.department.name}</span> : null}
     </p>

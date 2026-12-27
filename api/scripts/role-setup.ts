@@ -6,13 +6,14 @@ export interface RoleSpec {
   password: string;
 }
 
-// Attributes the app roles must not have. Only a superuser may change SUPERUSER or BYPASSRLS, so a
+// Attributes the app roles must not have. Only a superuser may change SUPERUSER, BYPASSRLS or REPLICATION, so a
 // least-privilege owner cannot reset them: an existing role that has any of these is refused instead.
 const FORBIDDEN_ATTRIBUTES = [
   ['rolsuper', 'SUPERUSER'],
   ['rolbypassrls', 'BYPASSRLS'],
   ['rolcreatedb', 'CREATEDB'],
   ['rolcreaterole', 'CREATEROLE'],
+  ['rolreplication', 'REPLICATION'],
 ] as const;
 
 type RoleFlags = Record<(typeof FORBIDDEN_ATTRIBUTES)[number][0], boolean>;
@@ -30,7 +31,7 @@ export async function ensureRole(
   const name = client.escapeIdentifier(role.name);
   const password = client.escapeLiteral(role.password);
   const { rows } = await client.query<RoleFlags>(
-    `select rolsuper, rolbypassrls, rolcreatedb, rolcreaterole from pg_roles where rolname = $1`,
+    `select rolsuper, rolbypassrls, rolcreatedb, rolcreaterole, rolreplication from pg_roles where rolname = $1`,
     [role.name],
   );
   const existing = rows[0];

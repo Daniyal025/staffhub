@@ -47,7 +47,7 @@ The API listens on `http://localhost:4000`. Interactive API docs are at `http://
 
 ### Mail in development
 
-No request sends mail itself. Messages are queued in the `email_outbox` table, and a dispatcher started with the API sends them in the background, under the daily caps in `api/.env.example`. A message whose link has died while it waited (a reset link lasts 1 hour) is marked `expired` and never sent. The only mailer so far is a console mailer, in every environment, so a queued message appears in the API log instead of being delivered; the real transport arrives with deployment, and until then the API logs a warning when it starts in production. Links and tokens in it are redacted unless you set `MAIL_LOG_FULL_TEXT=true` in `api/.env` (refused when `NODE_ENV=production`). Set it to read a verification or password-reset link while testing sign-up.
+No request sends mail itself. Messages are queued in the `email_outbox` table, and a dispatcher started with the API sends them in the background, under the daily caps in `api/.env.example`. A message whose link has died while it waited (a reset link lasts 1 hour) is marked `expired` and never sent. Without `MAIL_SMTP_URL` a queued message appears in the API log instead of being delivered. Production refuses to start without it. Links and tokens in it are redacted unless you set `MAIL_LOG_FULL_TEXT=true` in `api/.env` (refused when `NODE_ENV=production`). Set it to read a verification or password-reset link while testing sign-up.
 
 Without `TURNSTILE_SECRET_KEY`, sign-up and demo sandboxes use an allow-all bot check and the API logs a warning the first time one of those requests is made. The key is required in production.
 
@@ -59,7 +59,7 @@ Start the API first (above), then, from the repository root:
 npm run dev -w web
 ```
 
-and open <http://localhost:5173>. The dev server forwards `/api` and `/files` to the API on port 4000, so the refresh cookie and every file link stay on one origin, as they do behind Vercel in production.
+and open <http://localhost:5173>. The dev server forwards `/api` and `/files` to the API on port 4000, so the refresh cookie and every file link stay on one origin, as they are in production.
 
 - In `api/.env`, set `APP_WEB_URL=http://localhost:5173` so emailed links open the portal, and `PUBLIC_API_URL=http://localhost:5173` so signed file links go through the same origin.
 - `VITE_TURNSTILE_SITE_KEY` (in `web/.env.local`) is optional. Without it, local development skips the bot check: the API accepts every request when `TURNSTILE_SECRET_KEY` is unset. Other builds without a key use Cloudflare's test key.
@@ -97,6 +97,14 @@ npm run e2e -w web
 ```
 
 Playwright (Chromium) opens a fresh demo through **Try a demo** and walks leave (request, approve, balance and notification) and the helpdesk (raise, reply, resolve, rate) against the real API. It needs PostgreSQL running and migrated (`npm run db:migrate -w api`) and `api/.env` filled in; it starts the API and the web dev server itself, or reuses ones already running on ports 4000 and 5173. Install the browser once with `npx playwright install chromium` (from `web/`). CI runs it in its own job and keeps the report when it fails.
+
+### Stack tests
+
+`npm run e2e:stack -w web` tests the production image behind the edge Worker, with a real mail server and S3-compatible storage: sign-up mail, uploads, downloads, the phone demo and the browser policy. The **Stack** job in `.github/workflows/ci.yml` starts all of it from `deploy/stack.compose.yml` and shows the order to do it by hand.
+
+## Deploy
+
+`docs/deploy/runbook.md` covers the hosts, every setting, deploying, rolling back and moving to another host. Deploys are started by hand from `main` with the **Deploy** workflow.
 
 ## API endpoints
 

@@ -1,0 +1,58 @@
+# The production image with everything it talks to, for the Stack job in CI. Every value here is a
+# throwaway for that job.
+name: staffhub-stack
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_PASSWORD: stack-superuser-password
+    volumes:
+      - ./stack-init.sql:/docker-entrypoint-initdb.d/stack-init.sql:ro
+    ports: ['5432:5432']
+    healthcheck:
+      # Over TCP: the first start answers on its socket while the init script still runs.
+      test: pg_isready -h 127.0.0.1 -U staffhub_owner -d staffhub
+      interval: 2s
+      retries: 30
+
+  s3:
+    image: adobe/s3mock:5.2.3
+    ports: ['9090:9090']
+
+  mail:
+    image: axllent/mailpit:v1.35.1
+    ports: ['8025:8025']
+
+  api:
+    image: staffhub-api
+    build:
+      context: ..
+      dockerfile: api/Dockerfile
+    # What the production host gives it.
+    mem_limit: 512m
+    ports: ['4000:4000']
+    environment:
+      PORT: '4000'
+      PRODUCT_NAME: Rosterly
+      DATABASE_URL: postgres://staffhub_app:stack-app-password@postgres:5432/staffhub?sslmode=disable
+      PLATFORM_DATABASE_URL: postgres://staffhub_platform:stack-platform-password@postgres:5432/staffhub?sslmode=disable
+      JWT_ACCESS_SECRET: stack-only-jwt-secret-not-used-anywhere-else
+      OPERATOR_JWT_SECRET: stack-only-operator-secret-not-used-elsewhere
+      FILES_SIGNING_SECRET: stack-only-files-secret-not-used-anywhere-else
+      EDGE_PROXY_SECRET: ${EDGE_PROXY_SECRET:?}
+      # Cloudflare's published test key, which passes every token.
+      TURNSTILE_SECRET_KEY: 1x0000000000000000000000000000000AA
+      APP_WEB_URL: http://localhost:8787
+      PUBLIC_API_URL: http://localhost:8787
+      CORS_ORIGINS: ''
+      MAIL_FROM: Rosterly <no-reply@example.com>
+      MAIL_SMTP_URL: smtp://mail:1025
+      STORAGE_DRIVER: s3
+      S3_ENDPOINT: http://s3:9090
+      S3_BUCKET: files
+      S3_ACCESS_KEY_ID: stack
+      S3_SECRET_ACCESS_KEY: stack-secret
+      # Every test comes from one address.
+      SANDBOX_IP_LIMIT_PER_HOUR: '100'
+      SIGNUP_IP_LIMIT_PER_DAY: '100'

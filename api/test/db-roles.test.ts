@@ -110,7 +110,7 @@ describe('ensureRole', () => {
     expect(await canLogIn(name, 'same-Password-1')).toBe(true);
   });
 
-  it.each(['SUPERUSER', 'BYPASSRLS', 'CREATEDB', 'CREATEROLE'])(
+  it.each(['SUPERUSER', 'BYPASSRLS', 'CREATEDB', 'CREATEROLE', 'REPLICATION'])(
     'refuses an existing role that has %s, and leaves it as it was',
     async (attribute) => {
       const name = throwaway(attribute.toLowerCase());

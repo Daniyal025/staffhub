@@ -5,6 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart'
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:staffhub_mobile/app/router.dart';
+import 'package:staffhub_mobile/core/config/product.dart';
 import 'package:staffhub_mobile/core/theme/app_theme.dart';
 import 'package:staffhub_mobile/core/theme/staffhub_tokens.dart';
 import 'package:staffhub_mobile/core/theme/theme_mode.dart';
@@ -29,7 +30,7 @@ class _StaffHubAppState extends ConsumerState<StaffHubApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp.router(
-      title: 'StaffHub',
+      title: productName,
       debugShowCheckedModeBanner: false,
       theme: buildTheme(StaffHubTokens.light, Brightness.light),
       darkTheme: buildTheme(StaffHubTokens.dark, Brightness.dark),

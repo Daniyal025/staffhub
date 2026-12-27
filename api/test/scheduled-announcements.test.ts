@@ -3,7 +3,11 @@ import type { Actor } from '../src/lib/actor';
 import { FixedClock } from '../src/lib/clock';
 import { createLogger } from '../src/lib/logger';
 import { createAdminPostService } from '../src/modules/posts/posts.admin.service';
-import { deliverScheduledAnnouncements } from '../src/platform/scheduled-announcements';
+import type { PlatformDb } from '../src/platform/platform-db';
+import {
+  createAnnouncementLoop,
+  deliverScheduledAnnouncements,
+} from '../src/platform/scheduled-announcements';
 import {
   createOrg,
   getOwnerTestDb,
@@ -162,5 +166,111 @@ describe('deliverScheduledAnnouncements', () => {
       expect.any(String),
     );
     errors.mockRestore();
+  });
+});
+
+describe('the announcement loop', () => {
+  const MINUTE = 60_000;
+  const START = Date.parse(NOW);
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  /** Lets real database work finish while timers are fake: resolves once condition holds. */
+  async function until(condition: () => Promise<boolean> | boolean): Promise<void> {
+    const deadline = process.hrtime.bigint() + 5_000_000_000n;
+    while (!(await condition())) {
+      if (process.hrtime.bigint() > deadline) throw new Error('timed out waiting for the loop');
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+  }
+
+  it('an announcement scheduled 20 minutes ahead is delivered at its time', async () => {
+    const post = await service().create(a.admin, { kind: 'announcement', title: 'Soon' });
+    const at = new Date(START + 20 * MINUTE);
+    await service().publish(a.admin, post.id, { publishedAt: at.toISOString() });
+
+    // A pass ends with the query for the next due time, so its answers count finished passes.
+    let passes = 0;
+    const counting: PlatformDb = {
+      ...platform,
+      query: async (text: string, params?: unknown[]) => {
+        const result = await platform.query(text, params);
+        if (text.includes('min(published_at)')) passes += 1;
+        return result as never;
+      },
+    };
+    jest.useFakeTimers({ now: START, doNotFake: ['setImmediate', 'hrtime', 'nextTick'] });
+    const loop = createAnnouncementLoop({
+      platform: counting,
+      db,
+      logger,
+      clock: { now: () => new Date() },
+      env: testEnv,
+    });
+    loop.start();
+    try {
+      await until(() => passes === 1);
+      await jest.advanceTimersByTimeAsync(20 * MINUTE - 1);
+      expect(passes).toBe(1);
+      expect(await notifications()).toHaveLength(0);
+      await jest.advanceTimersByTimeAsync(1);
+      await until(async () => (await notifications()).length === 2);
+    } finally {
+      await loop.stop();
+    }
+  });
+
+  /** Runs the loop for ms of fake time over stubs, counting tries to deliver the overdue post. */
+  async function attemptsIn(ms: number, next: Date | null, deliver: () => Promise<number>) {
+    jest.useFakeTimers({ now: START });
+    const overdue = new Date(START - MINUTE);
+    const stub = {
+      query: (text: string) =>
+        Promise.resolve({
+          rows: text.includes('min(published_at)')
+            ? [{ earliest: overdue, next }]
+            : [{ orgId: TEST_ORG_ID, id: 'p1' }],
+        }),
+    } as unknown as PlatformDb;
+    let attempts = 0;
+    const loop = createAnnouncementLoop({
+      platform: stub,
+      db: {
+        ...db,
+        forOrg: () =>
+          ({
+            withTransaction: () => {
+              attempts += 1;
+              return deliver();
+            },
+          }) as unknown as OrgDb,
+      },
+      logger,
+      clock: { now: () => new Date() },
+      env: testEnv,
+    });
+    loop.start();
+    try {
+      await jest.advanceTimersByTimeAsync(ms);
+      return attempts;
+    } finally {
+      await loop.stop();
+    }
+  }
+  const failing = () => Promise.reject(new Error('workspace A is down'));
+
+  it('an announcement that keeps failing is retried every 15 minutes, not every minute', async () => {
+    // At 0, 15, 30, 45 and 60 minutes.
+    expect(await attemptsIn(60 * MINUTE, null, failing)).toBe(5);
+  });
+
+  it('a failing announcement does not hold up one that falls due sooner', async () => {
+    expect(await attemptsIn(4 * MINUTE, new Date(START + 4 * MINUTE), failing)).toBe(2);
+  });
+
+  it('a backlog larger than one pass is worked off a minute apart', async () => {
+    expect(await attemptsIn(3 * MINUTE, null, () => Promise.resolve(1))).toBe(4);
   });
 });

@@ -1,3 +1,4 @@
+import './lib/validation-setup';
 import '@fontsource-variable/atkinson-hyperlegible-next';
 import './styles/index.css';
 import { StrictMode } from 'react';

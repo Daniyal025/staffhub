@@ -23,7 +23,7 @@ beforeEach(async () => {
   await truncateAll();
   clock = new FixedClock(TEST_NOW);
   ({ app } = buildTestApp({ clock }));
-  operatorId = (await createOperator(platform, 'ops@staffhub.test')).id;
+  operatorId = (await createOperator(platform, 'ops@staffhub.test', 'StaffHub')).id;
 });
 
 const report = (body: Record<string, unknown> = {}): request.Test =>

@@ -293,7 +293,7 @@ export async function buildContractFixtures(): Promise<Record<string, unknown>> 
   const { app } = buildTestApp({ clock, storage });
 
   // The operator console's view: a second, suspended workspace and one open abuse report.
-  const operator = await createOperator(getPlatformTestDb(), 'ops@staffhub.test');
+  const operator = await createOperator(getPlatformTestDb(), 'ops@staffhub.test', 'StaffHub');
   await createOrg({ slug: 'northwind', name: 'Northwind Clinic', status: 'suspended' });
   const reported = await request(app).post('/api/v1/abuse-reports').send({
     workspace: 'test-org',

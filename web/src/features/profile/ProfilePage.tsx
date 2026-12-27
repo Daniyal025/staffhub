@@ -19,6 +19,7 @@ import { useProfile } from '@/features/directory/api';
 import { useAvatar, useUpdateContact } from './api';
 import { ChangePasswordForm } from './ChangePasswordForm';
 import { DeleteAccountDialog } from './DeleteAccountDialog';
+import { productName } from '@/lib/product';
 
 const schema = z.object({
   phone: z
@@ -235,8 +236,8 @@ export function MyProfilePage() {
           Signed-in devices
         </h2>
         <p className="text-sm text-ink-muted">
-          Lost a phone or used a shared computer? Sign out of StaffHub on every device, this one
-          included.
+          Lost a phone or used a shared computer? Sign out of {productName} on every device, this
+          one included.
         </p>
         <Button
           variant="secondary"

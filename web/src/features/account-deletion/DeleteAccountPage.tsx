@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { api, unwrap } from '@/api/client';
 import { useSession } from '@/app/session';
+import { ContactLink } from '@/components/contact-link';
 import { FormError } from '@/components/form-error';
 import { PageTitle, PublicLayout, panelClasses } from '@/components/layout/public-layout';
 import { Button } from '@/components/ui/button';
@@ -14,6 +15,7 @@ import { Field } from '@/components/ui/label';
 import { PasswordInput } from '@/components/ui/password-input';
 import { ACCOUNT_DELETED } from '@/features/profile/api';
 import { emailField, enteredPasswordField } from '@/lib/validation';
+import { contactEmail, productName } from '@/lib/product';
 
 const schema = z.object({
   workspace: z
@@ -81,7 +83,7 @@ export function DeleteAccountPage() {
   return (
     <PublicLayout>
       <PageTitle
-        title="Delete your StaffHub account"
+        title={`Delete your ${productName} account`}
         intro="This removes your name, email, contact details and photo, and you can no longer sign in. Your organisation keeps its own records, such as tickets and leave, under “Deleted user”."
       />
       {stage.name === 'done' ? (
@@ -133,7 +135,7 @@ export function DeleteAccountPage() {
           <Field
             id="delete-workspace"
             label="Workspace"
-            hint="The name in your StaffHub address, as in /w/acme."
+            hint={`The name in your ${productName} address, as in /w/acme.`}
             error={errors.workspace?.message}
           >
             <Input
@@ -166,6 +168,11 @@ export function DeleteAccountPage() {
           </Button>
         </form>
       )}
+      {stage.name === 'signIn' && contactEmail ? (
+        <p className="text-sm text-ink-muted">
+          Can't sign in? Write to <ContactLink /> from your work email, and name your workspace.
+        </p>
+      ) : null}
     </PublicLayout>
   );
 }

@@ -1,12 +1,15 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createLocalStorage, verifyFileSignature } from '../src/lib/local-storage';
+import { createFileLinkSigner, verifyFileSignature } from '../src/lib/file-links';
 import { orgPrefix } from '../src/lib/storage';
 import { createTestStorage, TEST_STORAGE_DIR } from './helpers/storage';
+import { describeFileStorage } from './helpers/storage-contract';
 
 const storage = createTestStorage();
 const opts = { ttlSeconds: 86_400, now: new Date('2026-12-02T09:05:00Z') };
 const SECRET = 'z'.repeat(40);
+
+describeFileStorage('local storage', () => Promise.resolve(createTestStorage()));
 
 describe('local storage', () => {
   it('signed URLs are stable within an hour and change after it', () => {
@@ -101,13 +104,9 @@ describe('workspace prefixes', () => {
 });
 
 describe('verifyFileSignature', () => {
-  const local = createLocalStorage({
-    dir: TEST_STORAGE_DIR,
-    secret: SECRET,
-    publicBaseUrl: 'http://x',
-  });
+  const signedUrl = createFileLinkSigner({ secret: SECRET, publicBaseUrl: 'http://x' });
   const now = new Date('2026-12-02T09:05:00Z');
-  const url = new URL(local.signedUrl('a/b.png', { ttlSeconds: 60, now }));
+  const url = new URL(signedUrl('a/b.png', { ttlSeconds: 60, now }));
   const exp = Number(url.searchParams.get('exp'));
   const sig = url.searchParams.get('sig') ?? '';
 

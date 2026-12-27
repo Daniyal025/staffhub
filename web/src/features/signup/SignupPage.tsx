@@ -18,6 +18,7 @@ import { useBotCheck } from '@/lib/use-bot-check';
 import { emailField, newPasswordField } from '@/lib/validation';
 import { WORKSPACE_RULE, workspaceName } from '@/features/start/StartPage';
 import { useWorkspaceAvailability } from './api';
+import { productName } from '@/lib/product';
 
 export const TEMPLATES = [
   { value: 'company', label: 'Company', hint: 'Offices and businesses' },
@@ -113,7 +114,7 @@ export function SignupPage() {
     <PublicLayout>
       <PageTitle
         title="Create a workspace"
-        intro="Set up StaffHub for your organisation. You'll confirm your email, then invite colleagues."
+        intro={`Set up ${productName} for your organisation. You'll confirm your email, then invite colleagues.`}
       />
       <form
         noValidate
@@ -222,6 +223,13 @@ export function SignupPage() {
           <BotCheck key={bot.key} onToken={bot.onToken} />
           {bot.error ? <p className="text-sm text-danger">{bot.error}</p> : null}
         </div>
+        <p className="text-sm text-ink-muted">
+          Read{' '}
+          <Link to="/privacy" className="font-semibold text-primary underline">
+            how your data is handled
+          </Link>
+          .
+        </p>
         <Button type="submit" disabled={signup.isPending}>
           Create workspace
         </Button>

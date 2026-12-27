@@ -1,4 +1,5 @@
 import { loadEnv } from '../src/config/env';
+import { productionEnv } from './helpers/env';
 
 const valid = {
   DATABASE_URL: 'postgres://u:p@localhost:5432/db',
@@ -7,12 +8,7 @@ const valid = {
   FILES_SIGNING_SECRET: 'y'.repeat(32),
 };
 
-const prod = {
-  ...valid,
-  NODE_ENV: 'production',
-  PUBLIC_API_URL: 'https://api.staffhub.test',
-  TURNSTILE_SECRET_KEY: 'turnstile-secret',
-};
+const prod = productionEnv();
 
 describe('loadEnv', () => {
   it('parses a valid environment with defaults', () => {
@@ -88,7 +84,7 @@ describe('loadEnv', () => {
 
   it('requires PUBLIC_API_URL in production only', () => {
     expect(() => loadEnv({ ...prod, PUBLIC_API_URL: undefined })).toThrow(/PUBLIC_API_URL/);
-    expect(loadEnv({ ...prod }).PUBLIC_API_URL).toBe('https://api.staffhub.test');
+    expect(loadEnv({ ...prod }).PUBLIC_API_URL).toBe('https://app.example.com');
   });
 
   it('requires a long FILES_SIGNING_SECRET', () => {
@@ -109,7 +105,122 @@ describe('loadEnv', () => {
   it('defaults COOKIE_SECURE to true only in production', () => {
     expect(loadEnv(valid).COOKIE_SECURE).toBe(false);
     expect(loadEnv({ ...prod }).COOKIE_SECURE).toBe(true);
-    expect(loadEnv({ ...prod, COOKIE_SECURE: 'false' }).COOKIE_SECURE).toBe(false);
+    expect(loadEnv({ ...valid, COOKIE_SECURE: 'true' }).COOKIE_SECURE).toBe(true);
+  });
+
+  it('BACKGROUND_IDLE_INTERVAL_MS defaults to an hour, between a minute and a day', () => {
+    expect(loadEnv(valid).BACKGROUND_IDLE_INTERVAL_MS).toBe(3_600_000);
+    for (const ms of ['59999', '86400001']) {
+      expect(() => loadEnv({ ...valid, BACKGROUND_IDLE_INTERVAL_MS: ms })).toThrow(
+        /BACKGROUND_IDLE_INTERVAL_MS/,
+      );
+    }
+  });
+
+  it('MAIL_DAILY_RESERVE must be below MAIL_DAILY_CAP_GLOBAL', () => {
+    expect(loadEnv(valid).MAIL_DAILY_RESERVE).toBe(0);
+    const caps = { ...valid, MAIL_DAILY_CAP_GLOBAL: '95' };
+    expect(loadEnv({ ...caps, MAIL_DAILY_RESERVE: '94' }).MAIL_DAILY_RESERVE).toBe(94);
+    expect(() => loadEnv({ ...caps, MAIL_DAILY_RESERVE: '95' })).toThrow(
+      /MAIL_DAILY_RESERVE: must be below MAIL_DAILY_CAP_GLOBAL/,
+    );
+  });
+
+  it('MAIL_DAILY_RESERVE_PER_WORKSPACE must be below MAIL_DAILY_CAP_PER_WORKSPACE', () => {
+    expect(loadEnv(valid).MAIL_DAILY_RESERVE_PER_WORKSPACE).toBe(0);
+    const caps = { ...valid, MAIL_DAILY_CAP_PER_WORKSPACE: '40' };
+    const reserve = (value: string) => ({ ...caps, MAIL_DAILY_RESERVE_PER_WORKSPACE: value });
+    expect(loadEnv(reserve('39')).MAIL_DAILY_RESERVE_PER_WORKSPACE).toBe(39);
+    expect(() => loadEnv(reserve('40'))).toThrow(
+      /MAIL_DAILY_RESERVE_PER_WORKSPACE: must be below MAIL_DAILY_CAP_PER_WORKSPACE/,
+    );
+  });
+
+  it('MAIL_SMTP_URL is optional and must be an SMTP address', () => {
+    expect(loadEnv({ ...valid, MAIL_SMTP_URL: '' }).MAIL_SMTP_URL).toBeUndefined();
+    expect(loadEnv({ ...valid, MAIL_SMTP_URL: 'smtps://u:p@smtp.example.com' }).MAIL_SMTP_URL).toBe(
+      'smtps://u:p@smtp.example.com',
+    );
+    expect(() => loadEnv({ ...valid, MAIL_SMTP_URL: 'https://smtp.example.com' })).toThrow(
+      /MAIL_SMTP_URL/,
+    );
+    expect(() => loadEnv({ ...valid, MAIL_IDEMPOTENCY_HEADER: 'Bad: header' })).toThrow(
+      /MAIL_IDEMPOTENCY_HEADER/,
+    );
+  });
+
+  it('STORAGE_DRIVER=s3 names every missing S3 variable in one error', () => {
+    expect(loadEnv(valid).STORAGE_DRIVER).toBe('local');
+    expect(() => loadEnv({ ...valid, STORAGE_DRIVER: 's3', S3_BUCKET: '' })).toThrow(
+      /S3_ENDPOINT[\s\S]*S3_BUCKET[\s\S]*S3_ACCESS_KEY_ID[\s\S]*S3_SECRET_ACCESS_KEY/,
+    );
+    const env = loadEnv({
+      ...valid,
+      STORAGE_DRIVER: 's3',
+      S3_ENDPOINT: 'https://store.example.com',
+      S3_BUCKET: 'files',
+      S3_ACCESS_KEY_ID: 'id',
+      S3_SECRET_ACCESS_KEY: 'key',
+    });
+    expect(env.S3_REGION).toBe('auto');
+  });
+
+  describe('in production', () => {
+    const remoteDb = 'postgres://u:p@db.example.com/app';
+
+    it.each([
+      ['EDGE_PROXY_SECRET', { EDGE_PROXY_SECRET: undefined }],
+      ['EDGE_PROXY_SECRET', { EDGE_PROXY_SECRET: 'e'.repeat(31) }],
+      ['TURNSTILE_SECRET_KEY', { TURNSTILE_SECRET_KEY: '' }],
+      ['MAIL_SMTP_URL', { MAIL_SMTP_URL: undefined }],
+      ['MAIL_FROM', { MAIL_FROM: undefined }],
+      ['STORAGE_DRIVER', { STORAGE_DRIVER: 'local' }],
+      ['STORAGE_DRIVER', { STORAGE_DRIVER: undefined }],
+      ['PRODUCT_NAME', { PRODUCT_NAME: undefined }],
+      ['DATABASE_URL', { DATABASE_URL: remoteDb }],
+      ['DATABASE_URL', { DATABASE_URL: `${remoteDb}?sslmode=require` }],
+      ['PLATFORM_DATABASE_URL', { PLATFORM_DATABASE_URL: `${remoteDb}?sslmode=no-verify` }],
+      [
+        'APP_WEB_URL',
+        { APP_WEB_URL: 'http://app.example.com', PUBLIC_API_URL: 'http://app.example.com' },
+      ],
+      ['PUBLIC_API_URL', { PUBLIC_API_URL: 'https://api.example.com' }],
+      ['PUBLIC_API_URL', { PUBLIC_API_URL: undefined }],
+      ['COOKIE_SECURE', { COOKIE_SECURE: 'false' }],
+      ['MAIL_LOG_FULL_TEXT', { MAIL_LOG_FULL_TEXT: 'true' }],
+    ])('%s is refused when it is %p', (name, change) => {
+      let problems: string[] = [];
+      try {
+        loadEnv(productionEnv(change));
+      } catch (error) {
+        problems = (error as Error).message.split('\n').slice(1);
+      }
+      expect(problems.map((problem) => problem.split(':')[0])).toEqual([name]);
+    });
+
+    it('the complete environment passes, and so does one whose services are on this machine', () => {
+      expect(loadEnv(productionEnv())).toMatchObject({
+        COOKIE_SECURE: true,
+        PRODUCT_NAME: 'Rosterly',
+        EDGE_PROXY_SECRET: 'e'.repeat(32),
+      });
+      expect(() =>
+        loadEnv(
+          productionEnv({
+            DATABASE_URL: 'postgres://u:p@postgres:5432/app?sslmode=disable',
+            PLATFORM_DATABASE_URL: 'postgres://u:p@localhost:5432/app',
+            APP_WEB_URL: 'http://localhost:8787',
+            PUBLIC_API_URL: 'http://localhost:8787',
+          }),
+        ),
+      ).not.toThrow();
+    });
+
+    it('none of it is asked for in development', () => {
+      const env = loadEnv({ ...valid, DATABASE_URL: remoteDb, EDGE_PROXY_SECRET: '' });
+      expect(env.EDGE_PROXY_SECRET).toBeUndefined();
+      expect(env.PRODUCT_NAME).toBe('StaffHub');
+    });
   });
 
   it('names every invalid key in one error', () => {

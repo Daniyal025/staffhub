@@ -9,8 +9,10 @@ import type { Db } from './db/db';
 import type { Clock } from './lib/clock';
 import { serializeRequest, type Logger } from './lib/logger';
 import type { FileStorage } from './lib/storage';
+import { createEdgeGuard } from './middleware/edge-guard';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { genRequestId } from './middleware/request-id';
+import { onWriteMiddleware } from './middleware/on-write';
 import { createAuditLogRouter } from './modules/audit/audit.routes';
 import { createAuditLogService } from './modules/audit/audit.service';
 import { createAuthRouter } from './modules/auth/auth.routes';
@@ -66,8 +68,8 @@ export interface AppDeps {
   clock: Clock;
   logger: Logger;
   storage: FileStorage;
-  /** Set when files are stored locally; mounts the signed-URL file route. */
-  files?: { dir: string; secret: string };
+  /** Called after every write that did not fail on our side. Wakes the background loops. */
+  onWrite?: () => void;
   /** Extra routes mounted under /api/v1 (used by tests to exercise middleware). */
   extraRouter?: Router;
   /** Public cross-organisation routes (sign-up, sandboxes); built outside request code. */
@@ -84,9 +86,6 @@ export function createApp(deps: AppDeps): Express {
 
   app.use(pinoHttp({ logger, genReqId: genRequestId, serializers: { req: serializeRequest } }));
   app.use(helmet());
-  app.use(cors({ origin: env.CORS_ORIGINS, credentials: true }));
-  app.use(express.json({ limit: '100kb' }));
-  app.use(cookieParser());
 
   app.get('/health', async (_req, res) => {
     try {
@@ -97,13 +96,29 @@ export function createApp(deps: AppDeps): Express {
     }
   });
 
+  // Before anything is parsed or counted: a caller who came around the proxy costs nothing.
+  if (env.EDGE_PROXY_SECRET) app.use(createEdgeGuard(env.EDGE_PROXY_SECRET));
+
+  app.use(cors({ origin: env.CORS_ORIGINS, credentials: true }));
+  app.use(express.json({ limit: '100kb' }));
+  app.use(cookieParser());
+
+  if (deps.onWrite) app.use(onWriteMiddleware(deps.onWrite));
+
   const openApi = buildOpenApiDocument();
   app.get('/openapi.json', (_req, res) => {
     res.json(openApi);
   });
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(openApi, { customSiteTitle: 'StaffHub API' }));
 
-  if (deps.files) app.use('/files', createFilesRouter({ clock: deps.clock, files: deps.files }));
+  app.use(
+    '/files',
+    createFilesRouter({
+      clock: deps.clock,
+      secret: env.FILES_SIGNING_SECRET,
+      storage: deps.storage,
+    }),
+  );
 
   app.use('/api/v1/workspaces', createWorkspacesRouter({ env, db, clock: deps.clock }));
 

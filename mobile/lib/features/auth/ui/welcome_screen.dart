@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:staffhub_mobile/app/routes.dart';
 import 'package:staffhub_mobile/core/config/app_config.dart';
+import 'package:staffhub_mobile/core/config/product.dart';
 import 'package:staffhub_mobile/core/platform/launcher.dart';
 import 'package:staffhub_mobile/core/theme/staffhub_tokens.dart';
 import 'package:staffhub_mobile/features/auth/ui/session_ended_banner.dart';
@@ -18,6 +19,7 @@ class WelcomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final text = Theme.of(context).textTheme;
+    final demoOnly = ref.watch(appConfigProvider).demoOnly;
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -30,26 +32,38 @@ class WelcomeScreen extends ConsumerWidget {
                 children: [
                   const SessionEndedBanner(),
                   Text(
-                    l10n.appTitle,
+                    productName,
                     style: text.headlineLarge,
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 12),
                   Text(l10n.welcomeTagline, textAlign: TextAlign.center),
                   const SizedBox(height: 40),
-                  FilledButton(
-                    onPressed: () => context.go(Routes.workspace),
-                    child: Text(l10n.actionEnterWorkspace),
-                  ),
-                  const SizedBox(height: 12),
-                  OutlinedButton(
-                    onPressed: () => unawaited(_createWorkspace(ref)),
-                    child: Text(l10n.actionCreateWorkspace),
-                  ),
-                  const SizedBox(height: 12),
+                  if (demoOnly)
+                    FilledButton(
+                      onPressed: () => context.go(Routes.demo),
+                      child: Text(l10n.actionTryDemo),
+                    )
+                  else ...[
+                    FilledButton(
+                      onPressed: () => context.go(Routes.workspace),
+                      child: Text(l10n.actionEnterWorkspace),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                      onPressed: () => unawaited(_openPortal(ref, '/signup')),
+                      child: Text(l10n.actionCreateWorkspace),
+                    ),
+                    const SizedBox(height: 12),
+                    TextButton(
+                      onPressed: () => context.go(Routes.demo),
+                      child: Text(l10n.actionTryDemo),
+                    ),
+                  ],
+                  const SizedBox(height: 24),
                   TextButton(
-                    onPressed: () => context.go(Routes.demo),
-                    child: Text(l10n.actionTryDemo),
+                    onPressed: () => unawaited(_openPortal(ref, '/privacy')),
+                    child: Text(l10n.actionPrivacy),
                   ),
                 ],
               ),
@@ -60,8 +74,8 @@ class WelcomeScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _createWorkspace(WidgetRef ref) async {
+  Future<void> _openPortal(WidgetRef ref, String path) async {
     final portal = ref.read(appConfigProvider).portalUrl;
-    await ref.read(launcherProvider).open(portal.resolve('/signup'));
+    await ref.read(launcherProvider).open(portal.resolve(path));
   }
 }

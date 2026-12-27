@@ -1,0 +1,130 @@
+name: Deploy
+
+# Started by hand, from main only. What each step leaves behind when it fails is in
+# docs/deploy/runbook.md.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  checks: read
+
+jobs:
+  deploy:
+    name: Deploy to production
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+
+    # Public settings. Each secret is given only to the step that needs it.
+    env:
+      API_ORIGIN: ${{ vars.API_ORIGIN }}
+      PORTAL_ORIGIN: https://${{ vars.APP_DOMAIN }}
+      HEROKU_APP: ${{ vars.HEROKU_APP }}
+      VITE_PRODUCT_NAME: ${{ vars.PRODUCT_NAME }}
+      VITE_CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
+      VITE_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+      WRANGLER_SEND_METRICS: 'false'
+
+    steps:
+      - name: Only main is deployed
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run this workflow from main, not $GITHUB_REF_NAME"
+          exit 1
+
+      - name: Every CI check passed on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" > "$RUNNER_TEMP/checks.json"
+          for name in API Web End-to-end Mobile Stack; do
+            result=$(jq -r --arg name "$name" \
+              '[.check_runs[] | select(.name == $name)] | sort_by(.started_at) | last | .conclusion // "missing"' \
+              "$RUNNER_TEMP/checks.json")
+            echo "$name: $result"
+            [ "$result" = success ] || { echo "::error::$name is not green on this commit"; exit 1; }
+          done
+
+      - name: Every setting is there
+        env:
+          APP_DOMAIN: ${{ vars.APP_DOMAIN }}
+        run: |
+          for name in APP_DOMAIN API_ORIGIN HEROKU_APP VITE_PRODUCT_NAME VITE_CONTACT_EMAIL VITE_TURNSTILE_SITE_KEY; do
+            [ -n "${!name}" ] || { echo "::error::$name is empty: see docs/deploy/runbook.md"; exit 1; }
+          done
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: 3.50.1
+          channel: stable
+          cache: true
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      # Everything is built before anything in production changes.
+      - name: Install
+        run: npm ci
+
+      - name: Build the web app
+        run: npm run build -w web
+
+      - name: Build the phone demo
+        run: node web/scripts/build-phone-demo.mjs
+
+      # The API host's registry takes only the older Docker manifest: no attestations, no OCI types.
+      - name: Build the API image
+        run: |
+          docker buildx build . -f api/Dockerfile --platform linux/amd64 \
+            --provenance=false --sbom=false --output type=cacheonly
+
+      # The owner's database URL is used here and nowhere else. The API host never holds it.
+      - name: Update the database
+        env:
+          MIGRATION_DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          PLATFORM_DATABASE_URL: ${{ secrets.PLATFORM_DATABASE_URL }}
+        run: |
+          npm run db:roles -w api
+          npm run db:migrate -w api
+
+      - name: Push the API image
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+        run: |
+          printf '%s' "$HEROKU_API_KEY" | docker login registry.heroku.com --username _ --password-stdin
+          docker buildx build . -f api/Dockerfile --platform linux/amd64 \
+            --provenance=false --sbom=false --metadata-file "$RUNNER_TEMP/image.json" \
+            --output "type=image,name=registry.heroku.com/$HEROKU_APP/web,push=true,oci-mediatypes=false"
+
+      - name: Release the API image
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+        run: node scripts/release-api.mjs "$(jq -r '."containerimage.config.digest"' "$RUNNER_TEMP/image.json")"
+
+      - name: Deploy the edge Worker
+        working-directory: web
+        env:
+          APP_DOMAIN: ${{ vars.APP_DOMAIN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          EDGE_PROXY_SECRET: ${{ secrets.EDGE_PROXY_SECRET }}
+        run: |
+          trap 'rm -f "$RUNNER_TEMP/worker-secrets.json"' EXIT
+          jq -n '{EDGE_PROXY_SECRET: env.EDGE_PROXY_SECRET}' > "$RUNNER_TEMP/worker-secrets.json"
+          npx wrangler deploy --domain "$APP_DOMAIN" --var "API_ORIGIN:$API_ORIGIN" \
+            --secrets-file "$RUNNER_TEMP/worker-secrets.json" --message "$GITHUB_SHA"
+
+      - name: Smoke checks
+        run: node scripts/smoke.mjs "$PORTAL_ORIGIN" --api-origin "$API_ORIGIN"

@@ -7,6 +7,7 @@ import { FormError } from '@/components/form-error';
 import { PageTitle, PublicLayout, panelClasses } from '@/components/layout/public-layout';
 import { Button } from '@/components/ui/button';
 import { useBotCheck } from '@/lib/use-bot-check';
+import { productName } from '@/lib/product';
 
 export function TryDemoPage() {
   const navigate = useNavigate();
@@ -24,7 +25,7 @@ export function TryDemoPage() {
   return (
     <PublicLayout>
       <PageTitle
-        title="Try StaffHub"
+        title={`Try ${productName}`}
         intro="Open a private demo workspace with eight departments and about sixty people. Try it as an admin, then switch to see what staff see."
       />
       <div className={`flex flex-col gap-4 ${panelClasses}`}>

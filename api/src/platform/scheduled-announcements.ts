@@ -1,8 +1,10 @@
 import type { Db } from '../db/db';
+import type { Env } from '../config/env';
+import type { Clock } from '../lib/clock';
 import { JOB_BATCH_SIZE } from '../lib/lifecycle-policy';
 import type { Logger } from '../lib/logger';
+import { createWakeableLoop, type WakeableLoop } from '../lib/wakeable-loop';
 import { notifyAnnouncementIfDue } from '../modules/posts/announcement-notifications';
-import type { LifecycleJob } from './lifecycle/job-runner';
 import type { PlatformDb } from './platform-db';
 
 interface Deps {
@@ -46,12 +48,33 @@ export async function deliverScheduledAnnouncements(
   return delivered;
 }
 
-/** The job that delivers scheduled announcements, for its own runner. */
-export function createScheduledAnnouncementJobs(deps: Deps): LifecycleJob[] {
-  return [
-    {
-      name: 'deliver-scheduled-announcements',
-      run: (now) => deliverScheduledAnnouncements(deps, now, JOB_BATCH_SIZE),
+/** How long to leave announcements that are overdue but could not be delivered. */
+const RETRY_MS = 15 * 60_000;
+
+/** Delivers scheduled announcements as they fall due, and sleeps until the next one. */
+export function createAnnouncementLoop(deps: Deps & { clock: Clock; env: Env }): WakeableLoop {
+  const { platform, clock, logger, env } = deps;
+  return createWakeableLoop({
+    clock,
+    logger,
+    name: 'Scheduled announcements',
+    activeMs: env.SCHEDULED_POSTS_INTERVAL_MS,
+    idleMs: env.BACKGROUND_IDLE_INTERVAL_MS,
+    async run() {
+      const now = clock.now();
+      const delivered = await deliverScheduledAnnouncements(deps, now, JOB_BATCH_SIZE);
+      const { rows } = await platform.query<{ earliest: Date | null; next: Date | null }>(
+        `select min(published_at) as earliest,
+                min(published_at) filter (where published_at > $1) as next
+           from posts
+          where kind = 'announcement' and status = 'published' and notified_at is null`,
+        [now],
+      );
+      const { earliest = null, next = null } = rows[0] ?? {};
+      if (earliest === null || earliest > now || delivered > 0) return earliest;
+      // Everything overdue failed just now. Leave it a while, but not past the next one due.
+      const retry = new Date(now.getTime() + RETRY_MS);
+      return next !== null && next < retry ? next : retry;
     },
-  ];
+  });
 }

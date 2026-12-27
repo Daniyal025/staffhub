@@ -1,9 +1,10 @@
 // Creates a platform operator and prints their one-time password and TOTP secret.
-// Usage: npm run operator:create -- --email ops@example.com
+// Usage: npm run operator:create -w api -- --email ops@example.com, or in the API image:
+//   node dist/cli/create-operator.js --email ops@example.com
 import 'dotenv/config';
 import { parseArgs } from 'node:util';
-import { createOperator } from '../src/platform/operator/create-operator';
-import { createPlatformDb } from '../src/platform/platform-db';
+import { createOperator } from '../platform/operator/create-operator';
+import { createPlatformDb } from '../platform/platform-db';
 
 async function main(): Promise<void> {
   const { values } = parseArgs({ options: { email: { type: 'string' } } });
@@ -14,7 +15,7 @@ async function main(): Promise<void> {
 
   const platform = createPlatformDb(url);
   try {
-    const created = await createOperator(platform, email);
+    const created = await createOperator(platform, email, process.env.PRODUCT_NAME ?? 'StaffHub');
     console.log(`Operator ${email} created. This is shown once; store it now.`);
     console.log(`Password:    ${created.password}`);
     console.log(`TOTP secret: ${created.secret}`);

@@ -7,7 +7,7 @@ import { fakeBotCheck } from './bot-check';
 import { getPlatformTestDb, getTestDb } from './db';
 import { TEST_NOW } from './mailer';
 import { testEnv } from './env';
-import { createTestStorage, TEST_STORAGE_DIR } from './storage';
+import { createTestStorage } from './storage';
 
 /** Builds the app on the test database. Mail it queues is read with deliverQueuedMail(). */
 export function buildTestApp(overrides: Partial<AppDeps> = {}): { app: Express; deps: AppDeps } {
@@ -31,7 +31,6 @@ export function buildTestApp(overrides: Partial<AppDeps> = {}): { app: Express; 
       storage,
     }),
     storage,
-    files: { dir: TEST_STORAGE_DIR, secret: env.FILES_SIGNING_SECRET },
     ...overrides,
   };
   return { app: createApp(deps), deps };

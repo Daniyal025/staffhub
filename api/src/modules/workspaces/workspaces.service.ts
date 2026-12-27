@@ -35,8 +35,8 @@ export function createWorkspaceService(deps: { db: Db; env: Env; clock: Clock })
       // A list still inside its cooldown is not queued again; the caller sees no difference.
       await db.enqueueWorkspaceListEmail(
         email,
-        'Your StaffHub workspaces',
-        `Hello,\n\nThis email address has a StaffHub account in these workspaces:\n\n${lines}\n\nIf you did not ask for this, you can ignore this email.\n`,
+        `Your ${env.PRODUCT_NAME} workspaces`,
+        `Hello,\n\nThis email address has a ${env.PRODUCT_NAME} account in these workspaces:\n\n${lines}\n\nIf you did not ask for this, you can ignore this email.\n`,
         clock.now(),
       );
     },

@@ -121,6 +121,7 @@ export function createPasswordTokenService(deps: {
       expiresAt,
       createdAt: now,
     });
+    const product = env.PRODUCT_NAME;
     const base = env.APP_WEB_URL.replace(/\/+$/, '');
     // Sign-in needs the workspace, so every mail says which one and links to its sign-in page.
     const workspaceLine = `Workspace: ${org.name} — ${base}/w/${org.slug}`;
@@ -130,8 +131,8 @@ export function createPasswordTokenService(deps: {
         {
           kind: 'invite',
           to: user.email,
-          subject: "You're invited to StaffHub",
-          body: `Hello ${user.fullName},\n\nYou have been invited to StaffHub. Set your password here (the link works once and expires in 72 hours):\n\n${base}/set-password?token=${token}\n\n${workspaceLine}\n`,
+          subject: `You're invited to ${product}`,
+          body: `Hello ${user.fullName},\n\nYou have been invited to ${product}. Set your password here (the link works once and expires in 72 hours):\n\n${base}/set-password?token=${token}\n\n${workspaceLine}\n`,
           expiresAt,
         },
         now,
@@ -142,8 +143,8 @@ export function createPasswordTokenService(deps: {
         {
           kind: 'verify_email',
           to: user.email,
-          subject: 'Confirm your StaffHub workspace',
-          body: `Hello ${user.fullName},\n\nConfirm your email address to open your StaffHub workspace, ${org.name}. The link works once and expires in 24 hours. When you open it, you will be asked for the password you chose when you signed up:\n\n${base}/verify-email?token=${token}\n\n${workspaceLine}\n\nIf you did not sign up for StaffHub, you can ignore this email.\n`,
+          subject: `Confirm your ${product} workspace`,
+          body: `Hello ${user.fullName},\n\nConfirm your email address to open your ${product} workspace, ${org.name}. The link works once and expires in 24 hours. When you open it, you will be asked for the password you chose when you signed up:\n\n${base}/verify-email?token=${token}\n\n${workspaceLine}\n\nIf you did not sign up for ${product}, you can ignore this email.\n`,
           expiresAt,
         },
         now,
@@ -154,8 +155,8 @@ export function createPasswordTokenService(deps: {
         {
           kind: 'reset',
           to: user.email,
-          subject: 'Reset your StaffHub password',
-          body: `Hello ${user.fullName},\n\nReset your StaffHub password here (the link works once and expires in 1 hour):\n\n${base}/reset-password?token=${token}\n\n${workspaceLine}\n\nIf you did not ask for this, you can ignore this email.\n`,
+          subject: `Reset your ${product} password`,
+          body: `Hello ${user.fullName},\n\nReset your ${product} password here (the link works once and expires in 1 hour):\n\n${base}/reset-password?token=${token}\n\n${workspaceLine}\n\nIf you did not ask for this, you can ignore this email.\n`,
           expiresAt,
         },
         now,

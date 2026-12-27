@@ -2,6 +2,7 @@ import { useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router';
 import { BotCheck } from '@/components/bot-check';
 import { allowedParentOrigin, type BridgeMessage } from './bot-check-bridge';
+import { productName } from '@/lib/product';
 
 interface BridgeWindow extends Window {
   /** The JavaScript channel the mobile app's WebView adds. */
@@ -48,7 +49,7 @@ export function BotCheckBridgePage() {
           <BotCheck onToken={onToken} />
         ) : (
           <p role="alert" className="text-ink-muted">
-            This page only works inside the StaffHub app.
+            This page only works inside the {productName} app.
           </p>
         )}
       </div>

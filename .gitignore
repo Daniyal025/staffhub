@@ -38,3 +38,7 @@ Thumbs.db
 # Playwright output
 web/test-results/
 web/playwright-report/
+
+# Local Worker state and secrets
+web/.wrangler/
+web/.dev.vars

@@ -31,7 +31,7 @@ export function createLifecycleJobs(deps: {
   platform: PlatformDb;
   storage: FileStorage;
   logger: Logger;
-  env: Pick<Env, 'APP_WEB_URL'>;
+  env: Pick<Env, 'APP_WEB_URL' | 'PRODUCT_NAME'>;
 }): LifecycleJob[] {
   return [
     {
